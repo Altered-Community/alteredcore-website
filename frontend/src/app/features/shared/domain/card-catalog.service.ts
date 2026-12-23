@@ -227,8 +227,8 @@ export class CardCatalogService {
 
   /**
    * Unified card search (`GET /api/v2/search`, page-based), falling back to legacy `/api/cards`
-   * only when `uniquesApiUrl` is unconfigured. Pages already fetched this session are replayed;
-   * errors are not cached.
+   * when `uniquesApiUrl` is unconfigured or fails with a 5xx / network error. Pages already
+   * fetched this session are replayed; errors are not cached.
    */
   search(params: CardSearchParams): Observable<CardCollection> {
     if (!this.baseUrl) return this.searchLegacy(params);
@@ -242,6 +242,12 @@ export class CardCatalogService {
         map((cards) => {
           const filtered = cards.filter((c) => matchesExactRefConstraints(c, params));
           return { member: filtered, totalItems: filtered.length, currentPage: page, itemsPerPage: limit, lastPage: 1 };
+        }),
+        catchError((err: unknown) => {
+          if (this.shouldFallbackFromUnified(err)) {
+            return this.searchLegacy(params);
+          }
+          return throwError(() => err);
         }),
       );
     }
@@ -261,6 +267,9 @@ export class CardCatalogService {
       }),
       catchError((err: unknown) => {
         this.unifiedCache.delete(key);
+        if (this.shouldFallbackFromUnified(err)) {
+          return this.searchLegacy(params);
+        }
         return throwError(() => err);
       }),
       shareReplay({ bufferSize: 1, refCount: true }),
@@ -667,16 +676,23 @@ export class CardCatalogService {
     );
   }
 
+  private shouldFallbackFromUnified(err: unknown): boolean {
+    if (!(this.legacyBaseUrl || this.cardApiBaseUrl)) return false;
+    return err instanceof HttpErrorResponse && (err.status === 0 || err.status >= 500);
+  }
+
   private searchLegacy(params: CardSearchParams): Observable<CardCollection> {
+    const legacyBase = this.legacyBaseUrl || this.cardApiBaseUrl;
+    if (!legacyBase) return throwError(() => new Error('No card API configured'));
     const hp = buildLegacyCardsSearchParams(params);
     if (params.order === 'random') {
-      return this.http.get<CardCollection | Card[]>(`${this.legacyBaseUrl}/api/cards`, { params: hp }).pipe(map(normalizeCollection));
+      return this.http.get<CardCollection | Card[]>(`${legacyBase}/api/cards`, { params: hp }).pipe(map(normalizeCollection));
     }
     const key = hp.toString();
     const hit = this.legacyCache.get(key);
     if (hit) return hit;
 
-    const page$ = this.http.get<CardCollection | Card[]>(`${this.legacyBaseUrl}/api/cards`, { params: hp }).pipe(
+    const page$ = this.http.get<CardCollection | Card[]>(`${legacyBase}/api/cards`, { params: hp }).pipe(
       map(normalizeCollection),
       tap((col) => this.commonBaseline.seedMany(col.member, params.locale)),
       catchError((err: unknown) => {

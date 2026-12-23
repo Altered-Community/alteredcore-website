@@ -11,7 +11,10 @@ use sqlx::Row;
 use tracing::warn;
 
 use crate::auth::cipher::{random_hex, sha256_hex};
-use crate::auth::extractors::{OptionalConnectInfo, RequestMeta, ResolvedUser, SessionContext};
+use crate::auth::extractors::{
+    ManagedSession, OptionalConnectInfo, OptionalSessionSlot, RequestMeta, ResolvedUser,
+    SessionContext,
+};
 use crate::auth::session::{
     SessionData, build_expired_cookie, build_global_logout_cookie, build_http_cookie,
     parse_timestamp_setting, unix_now,
@@ -366,6 +369,7 @@ pub async fn handle_login(
     method: Method,
     headers: HeaderMap,
     connect_info: OptionalConnectInfo,
+    slot: OptionalSessionSlot,
     body: axum::body::Bytes,
 ) -> Response {
     let wants_json = RequestMeta::wants_json(&headers);
@@ -383,7 +387,7 @@ pub async fn handle_login(
         return redirect_302(&format!("{}/pages/login", state.config.base_url));
     }
 
-    let mut ctx = SessionContext::load(&state, &headers, connect_info, None).await;
+    let mut ctx = ManagedSession::load(&state, &headers, connect_info, None, slot.0).await;
     let input = parse_input_map(&headers, &body);
     let csrf = input
         .get("csrf_token")
@@ -397,14 +401,13 @@ pub async fn handle_login(
     if !ctx.data.csrf_valid(csrf.as_deref()) {
         return local_fail(
             &state,
-            ctx,
+            &mut ctx,
             wants_json,
             StatusCode::FORBIDDEN,
             "Invalid form token.",
             "/pages/login",
             None,
-        )
-        .await;
+        );
     }
 
     let now = unix_now();
@@ -415,14 +418,13 @@ pub async fn handle_login(
         let retry = (FAIL_WINDOW_SECS - (now - ctx.data.login_fails[0])).max(1);
         return local_fail(
             &state,
-            ctx,
+            &mut ctx,
             wants_json,
             StatusCode::TOO_MANY_REQUESTS,
             "Too many login attempts. Please try again shortly.",
             "/pages/login",
             Some(retry),
-        )
-        .await;
+        );
     }
 
     let identifier = input
@@ -437,14 +439,13 @@ pub async fn handle_login(
     if identifier.is_empty() || password.is_empty() {
         return local_fail(
             &state,
-            ctx,
+            &mut ctx,
             wants_json,
             StatusCode::UNPROCESSABLE_ENTITY,
             "Please fill in all fields.",
             "/pages/login",
             None,
-        )
-        .await;
+        );
     }
 
     let id_key = identifier_throttle_key(&ctx.meta.client_ip_hash, &identifier);
@@ -469,14 +470,13 @@ pub async fn handle_login(
     if retry_after > 0 {
         return local_fail(
             &state,
-            ctx,
+            &mut ctx,
             wants_json,
             StatusCode::TOO_MANY_REQUESTS,
             "Too many login attempts. Please try again shortly.",
             "/pages/login",
             Some(retry_after),
-        )
-        .await;
+        );
     }
 
     if identifier.len() > 254 || password.len() > 256 {
@@ -486,27 +486,25 @@ pub async fn handle_login(
         ip_throttle_record(state.db.as_ref(), &id_key, now, FAIL_WINDOW_SECS).await;
         return local_fail(
             &state,
-            ctx,
+            &mut ctx,
             wants_json,
             StatusCode::UNAUTHORIZED,
             "Incorrect credentials.",
             "/pages/login",
             None,
-        )
-        .await;
+        );
     }
 
     let Some(ref db) = state.db else {
         return local_fail(
             &state,
-            ctx,
+            &mut ctx,
             wants_json,
             StatusCode::SERVICE_UNAVAILABLE,
             "Service temporarily unavailable.",
             "/pages/login",
             None,
-        )
-        .await;
+        );
     };
 
     // 1. Break-glass Super Admin account (`admin_username` + `is_admin = 1` + `admin_password_hash`)
@@ -545,8 +543,7 @@ pub async fn handle_login(
             ctx.dirty = true;
 
             return local_success(
-                &state,
-                ctx,
+                &mut ctx,
                 LocalSuccessParams {
                     wants_json,
                     user_id: admin_id,
@@ -555,8 +552,7 @@ pub async fn handle_login(
                     return_url: &return_url,
                     is_admin: true,
                 },
-            )
-            .await;
+            );
         }
     }
 
@@ -568,14 +564,13 @@ pub async fn handle_login(
         ip_throttle_record(Some(db), &id_key, now, FAIL_WINDOW_SECS).await;
         return local_fail(
             &state,
-            ctx,
+            &mut ctx,
             wants_json,
             StatusCode::UNAUTHORIZED,
             "Incorrect credentials.",
             "/pages/login",
             None,
-        )
-        .await;
+        );
     }
 
     // 2. Regular local account (email or username + local_password_hash)
@@ -598,14 +593,13 @@ pub async fn handle_login(
         ip_throttle_record(Some(db), &id_key, now, FAIL_WINDOW_SECS).await;
         return local_fail(
             &state,
-            ctx,
+            &mut ctx,
             wants_json,
             StatusCode::UNAUTHORIZED,
             "Incorrect credentials.",
             "/pages/login",
             None,
-        )
-        .await;
+        );
     };
 
     let user_id: i64 = row.try_get::<i32, _>(0).map(i64::from).unwrap_or(0);
@@ -620,14 +614,13 @@ pub async fn handle_login(
         ip_throttle_record(Some(db), &id_key, now, FAIL_WINDOW_SECS).await;
         return local_fail(
             &state,
-            ctx,
+            &mut ctx,
             wants_json,
             StatusCode::UNAUTHORIZED,
             "Incorrect credentials.",
             "/pages/login",
             None,
-        )
-        .await;
+        );
     }
 
     let return_url = safe_return_url(ctx.data.kc_return_url.as_deref(), &state.config.base_url);
@@ -654,6 +647,7 @@ pub async fn handle_login(
         let upd = db.q(
             "UPDATE {users} SET local_remember_token = ?, local_remember_expiry = ? WHERE id = ?",
         );
+        let is_https = ctx.meta.is_https;
         if sqlx::query(&upd)
             .bind(sha256_hex(&token))
             .bind(expiry)
@@ -667,7 +661,7 @@ pub async fn handle_login(
                 token,
                 state.config.remember_cookie_path(),
                 Some(lifetime_secs),
-                ctx.meta.is_https,
+                is_https,
                 true,
             ));
         }
@@ -677,8 +671,7 @@ pub async fn handle_login(
     let is_admin = real_group.is_some_and(|g| g.can_access_admin);
 
     local_success(
-        &state,
-        ctx,
+        &mut ctx,
         LocalSuccessParams {
             wants_json,
             user_id,
@@ -688,7 +681,6 @@ pub async fn handle_login(
             is_admin,
         },
     )
-    .await
 }
 
 /// `POST /auth/local-register` (exact port of `auth/local-register.php`).
@@ -697,6 +689,7 @@ pub async fn handle_register(
     method: Method,
     headers: HeaderMap,
     connect_info: OptionalConnectInfo,
+    slot: OptionalSessionSlot,
     body: axum::body::Bytes,
 ) -> Response {
     let wants_json = RequestMeta::wants_json(&headers);
@@ -714,30 +707,28 @@ pub async fn handle_register(
         return redirect_302(&format!("{}/pages/register", state.config.base_url));
     }
 
-    let mut ctx = SessionContext::load(&state, &headers, connect_info, None).await;
+    let mut ctx = ManagedSession::load(&state, &headers, connect_info, None, slot.0).await;
     if state.config.keycloak.is_enabled() {
         return local_fail(
             &state,
-            ctx,
+            &mut ctx,
             wants_json,
             StatusCode::FORBIDDEN,
             "Registration is disabled when Keycloak authentication is enabled.",
             "/pages/register",
             None,
-        )
-        .await;
+        );
     }
     if !state.config.local_allow_register {
         return local_fail(
             &state,
-            ctx,
+            &mut ctx,
             wants_json,
             StatusCode::FORBIDDEN,
             "Registration is currently disabled.",
             "/pages/register",
             None,
-        )
-        .await;
+        );
     }
 
     let settings = state.settings.all().await;
@@ -746,14 +737,13 @@ pub async fn handle_register(
     {
         return local_fail(
             &state,
-            ctx,
+            &mut ctx,
             wants_json,
             StatusCode::SERVICE_UNAVAILABLE,
             "Site is currently under maintenance.",
             "/pages/maintenance",
             Some(3600),
-        )
-        .await;
+        );
     }
 
     let input = parse_input_map(&headers, &body);
@@ -769,14 +759,13 @@ pub async fn handle_register(
     if !ctx.data.csrf_valid(csrf.as_deref()) {
         return local_fail(
             &state,
-            ctx,
+            &mut ctx,
             wants_json,
             StatusCode::FORBIDDEN,
             "Invalid form token.",
             "/pages/register",
             None,
-        )
-        .await;
+        );
     }
 
     let now = unix_now();
@@ -792,14 +781,13 @@ pub async fn handle_register(
         let retry = (FAIL_WINDOW_SECS - (now - ctx.data.reg_attempts[0])).max(1);
         return local_fail(
             &state,
-            ctx,
+            &mut ctx,
             wants_json,
             StatusCode::TOO_MANY_REQUESTS,
             "Too many registration attempts. Please try again shortly.",
             "/pages/register",
             Some(retry),
-        )
-        .await;
+        );
     }
     let ip_retry = ip_throttle_check(
         state.db.as_ref(),
@@ -812,14 +800,13 @@ pub async fn handle_register(
     if ip_retry > 0 {
         return local_fail(
             &state,
-            ctx,
+            &mut ctx,
             wants_json,
             StatusCode::TOO_MANY_REQUESTS,
             "Too many registration attempts. Please try again shortly.",
             "/pages/register",
             Some(ip_retry),
-        )
-        .await;
+        );
     }
     ctx.data.reg_attempts.push(now);
     ctx.dirty = true;
@@ -848,40 +835,35 @@ pub async fn handle_register(
                 header::CACHE_CONTROL,
                 HeaderValue::from_static("private, no-store"),
             );
-            ctx.commit(&state, resp.headers_mut()).await;
             return resp;
         }
         ctx.data.set_flash(errors[0].clone(), "danger");
         ctx.dirty = true;
-        let mut resp = redirect_302(&format!("{}/pages/register", state.config.base_url));
-        ctx.commit(&state, resp.headers_mut()).await;
-        return resp;
+        return redirect_302(&format!("{}/pages/register", state.config.base_url));
     }
 
     let Some(ref db) = state.db else {
         return local_fail(
             &state,
-            ctx,
+            &mut ctx,
             wants_json,
             StatusCode::SERVICE_UNAVAILABLE,
             "Service temporarily unavailable.",
             "/pages/register",
             None,
-        )
-        .await;
+        );
     };
 
     let Ok(pw_hash) = hash_password_blocking(password.clone()).await else {
         return local_fail(
             &state,
-            ctx,
+            &mut ctx,
             wants_json,
             StatusCode::INTERNAL_SERVER_ERROR,
             "Account creation failed. Please try again.",
             "/pages/register",
             None,
-        )
-        .await;
+        );
     };
 
     let mut lock_guard = match AdvisoryLockGuard::acquire(db.pool(), "ac_local_register", 5).await {
@@ -889,14 +871,13 @@ pub async fn handle_register(
         _ => {
             return local_fail(
                 &state,
-                ctx,
+                &mut ctx,
                 wants_json,
                 StatusCode::SERVICE_UNAVAILABLE,
                 "Registration is busy. Please try again shortly.",
                 "/pages/register",
                 None,
-            )
-            .await;
+            );
         }
     };
 
@@ -948,31 +929,28 @@ pub async fn handle_register(
                     header::CACHE_CONTROL,
                     HeaderValue::from_static("private, no-store"),
                 );
-                ctx.commit(&state, resp.headers_mut()).await;
                 return resp;
             }
             return local_fail(
                 &state,
-                ctx,
+                &mut ctx,
                 false,
                 StatusCode::CONFLICT,
                 msg,
                 "/pages/register",
                 None,
-            )
-            .await;
+            );
         }
         _ => {
             return local_fail(
                 &state,
-                ctx,
+                &mut ctx,
                 wants_json,
                 StatusCode::INTERNAL_SERVER_ERROR,
                 "Account creation failed. Please try again.",
                 "/pages/register",
                 None,
-            )
-            .await;
+            );
         }
     };
 
@@ -992,8 +970,7 @@ pub async fn handle_register(
 
     let home = format!("{}/", state.config.base_url);
     local_success(
-        &state,
-        ctx,
+        &mut ctx,
         LocalSuccessParams {
             wants_json,
             user_id: new_id,
@@ -1003,7 +980,6 @@ pub async fn handle_register(
             is_admin: false,
         },
     )
-    .await
 }
 
 /// `POST /auth/local-logout` (exact port of `auth/local-logout.php`).
@@ -1012,6 +988,7 @@ pub async fn handle_logout(
     method: Method,
     headers: HeaderMap,
     connect_info: OptionalConnectInfo,
+    slot: OptionalSessionSlot,
     body: axum::body::Bytes,
 ) -> Response {
     let wants_json = RequestMeta::wants_json(&headers);
@@ -1030,29 +1007,29 @@ pub async fn handle_logout(
         return resp;
     }
 
-    let mut ctx = SessionContext::load(&state, &headers, connect_info, None).await;
+    let mut ctx = ManagedSession::load(&state, &headers, connect_info, None, slot.0).await;
     let csrf = crate::auth::keycloak::extract_csrf_from_body_or_header(&headers, &body);
     if !ctx.data.csrf_valid(csrf.as_deref()) {
         return local_fail(
             &state,
-            ctx,
+            &mut ctx,
             wants_json,
             StatusCode::FORBIDDEN,
             "Invalid form token.",
             "/",
             None,
-        )
-        .await;
+        );
     }
 
     let now = unix_now();
     let user_id = ctx.data.user_id.unwrap_or(0);
     let raw_rem = ctx.meta.cookie("local_remember").map(str::to_string);
 
+    let is_https = ctx.meta.is_https;
     ctx.pending_cookies
-        .push(build_global_logout_cookie(now, ctx.meta.is_https));
+        .push(build_global_logout_cookie(now, is_https));
     ctx.destroy(&state).await;
-    expire_local_remember_cookies(&state, ctx.meta.is_https, &mut ctx.pending_cookies);
+    expire_local_remember_cookies(&state, is_https, &mut ctx.pending_cookies);
 
     if let Some(ref db) = state.db {
         if user_id > 0 {
@@ -1088,7 +1065,6 @@ pub async fn handle_logout(
         header::CACHE_CONTROL,
         HeaderValue::from_static("private, no-store"),
     );
-    ctx.commit(&state, resp.headers_mut()).await;
     resp
 }
 
@@ -1143,9 +1119,9 @@ pub async fn verify_bcrypt(password: &str, hash: &str) -> bool {
         .unwrap_or(false)
 }
 
-async fn local_fail(
+fn local_fail(
     state: &HostState,
-    mut ctx: SessionContext,
+    ctx: &mut SessionContext,
     wants_json: bool,
     status: StatusCode,
     msg: &str,
@@ -1163,7 +1139,6 @@ async fn local_fail(
         {
             resp.headers_mut().insert(header::RETRY_AFTER, v);
         }
-        ctx.commit(state, resp.headers_mut()).await;
         return resp;
     }
     ctx.data.set_flash(msg, "danger");
@@ -1174,7 +1149,6 @@ async fn local_fail(
     {
         resp.headers_mut().insert(header::RETRY_AFTER, v);
     }
-    ctx.commit(state, resp.headers_mut()).await;
     resp
 }
 
@@ -1187,11 +1161,7 @@ struct LocalSuccessParams<'a> {
     is_admin: bool,
 }
 
-async fn local_success(
-    state: &HostState,
-    mut ctx: SessionContext,
-    params: LocalSuccessParams<'_>,
-) -> Response {
+fn local_success(ctx: &mut SessionContext, params: LocalSuccessParams<'_>) -> Response {
     let LocalSuccessParams {
         wants_json,
         user_id,
@@ -1222,12 +1192,9 @@ async fn local_success(
             header::CACHE_CONTROL,
             HeaderValue::from_static("private, no-store"),
         );
-        ctx.commit(state, resp.headers_mut()).await;
         return resp;
     }
-    let mut resp = redirect_302(return_url);
-    ctx.commit(state, resp.headers_mut()).await;
-    resp
+    redirect_302(return_url)
 }
 
 #[cfg(test)]

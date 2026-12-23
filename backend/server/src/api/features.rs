@@ -16,7 +16,7 @@ use axum::response::{IntoResponse, Response};
 use axum::routing::any;
 use serde_json::{Value, json};
 
-use crate::auth::extractors::{OptionalConnectInfo, SessionContext};
+use crate::auth::extractors::{ManagedSession, OptionalConnectInfo, SessionContext, SessionSlot};
 use crate::auth::keycloak::{self, extract_csrf_from_body_or_header};
 use crate::auth::session::unix_now;
 use crate::error::ApiError;
@@ -443,7 +443,7 @@ pub async fn authed_service_request_with_client(
         return ServiceCallResult {
             status: 401,
             body: None,
-            auth_expired: true,
+            auth_expired: !ctx.admin.is_super_admin,
             unreachable: false,
         };
     }
@@ -471,7 +471,7 @@ pub async fn authed_service_request_with_client(
         return ServiceCallResult {
             status: 401,
             body: None,
-            auth_expired: true,
+            auth_expired: !ctx.admin.is_super_admin,
             unreachable: false,
         };
     };
@@ -501,7 +501,7 @@ pub async fn authed_service_request_with_client(
         return ServiceCallResult {
             status: 401,
             body: None,
-            auth_expired: true,
+            auth_expired: !ctx.admin.is_super_admin,
             unreachable: false,
         };
     };
@@ -603,16 +603,16 @@ async fn handle_feature_api(
 
     let method = req.method().clone();
     let headers = req.headers().clone();
+    let slot = req.extensions().get::<SessionSlot>().cloned();
     let query = MultiQuery::parse(uri.query());
     let settings = state.settings.all().await;
-    let ctx = SessionContext::load(&state, &headers, connect_info, query.scalar("lang")).await;
+    let mut ctx =
+        ManagedSession::load(&state, &headers, connect_info, query.scalar("lang"), slot).await;
     let is_admin = ctx.admin.can_view_admin_panel_effective();
 
     // Enforce maintenance mode before feature/method/CSRF checks (matching includes/_api_router.php:44-52).
     if is_maintenance_enabled(&settings) && !is_admin {
-        let mut resp = ApiError::maintenance().into_response();
-        ctx.commit(&state, resp.headers_mut()).await;
-        return resp;
+        return ApiError::maintenance().into_response();
     }
 
     let policy = state
@@ -625,9 +625,7 @@ async fn handle_feature_api(
             .iter()
             .any(|rf| !policy.is_feature_active(rf))
     {
-        let mut resp = ApiError::not_found("feature_disabled").into_response();
-        ctx.commit(&state, resp.headers_mut()).await;
-        return resp;
+        return ApiError::not_found("feature_disabled").into_response();
     }
 
     if !spec.methods.contains(&method) {
@@ -637,19 +635,14 @@ async fn handle_feature_api(
             .map(Method::as_str)
             .collect::<Vec<_>>()
             .join(", ");
-        let mut resp = ApiError::method_not_allowed(&allow).into_response();
-        ctx.commit(&state, resp.headers_mut()).await;
-        return resp;
+        return ApiError::method_not_allowed(&allow).into_response();
     }
 
     if let Some(svc) = spec.service
         && state.config.services.proxy_target(svc).is_none()
     {
-        let mut resp =
-            ApiError::service_unavailable(format!("{} not configured", service_label(svc)))
-                .into_response();
-        ctx.commit(&state, resp.headers_mut()).await;
-        return resp;
+        return ApiError::service_unavailable(format!("{} not configured", service_label(svc)))
+            .into_response();
     }
 
     // Multipart upload endpoints (`custom_csrf == true`) enforce auth BEFORE parsing large
@@ -658,30 +651,26 @@ async fn handle_feature_api(
         && matches!(spec.canonical_endpoint, "upload-images" | "upload-logo")
     {
         if !is_admin {
-            let mut resp = if ctx.is_logged_in() {
+            return if ctx.is_logged_in() {
                 ApiError::forbidden("forbidden").into_response()
             } else {
                 ApiError::unauthenticated(true).into_response()
             };
-            ctx.commit(&state, resp.headers_mut()).await;
-            return resp;
         }
         let multipart = match Multipart::from_request(req, &state).await {
             Ok(mp) => mp,
             Err(_) => {
-                let mut resp = card_referential::cr_error_response(
+                return card_referential::cr_error_response(
                     StatusCode::UNPROCESSABLE_ENTITY,
                     "upload_error",
                     "Expected a valid multipart/form-data payload.",
                 );
-                ctx.commit(&state, resp.headers_mut()).await;
-                return resp;
             }
         };
         let mut resp = if spec.canonical_endpoint == "upload-images" {
-            card_referential::handle_upload_images(&state, ctx, &headers, &query, multipart).await
+            card_referential::handle_upload_images(&state, &ctx, &headers, &query, multipart).await
         } else {
-            card_referential::handle_upload_logo(&state, ctx, &headers, &query, multipart).await
+            card_referential::handle_upload_logo(&state, &ctx, &headers, &query, multipart).await
         };
         if spec.no_store && !resp.headers().contains_key(header::CACHE_CONTROL) {
             resp.headers_mut().insert(
@@ -695,10 +684,8 @@ async fn handle_feature_api(
     let body = match Bytes::from_request(req, &state).await {
         Ok(b) => b,
         Err(_) => {
-            let mut resp = ApiError::new(StatusCode::PAYLOAD_TOO_LARGE, "Payload too large")
+            return ApiError::new(StatusCode::PAYLOAD_TOO_LARGE, "Payload too large")
                 .into_response();
-            ctx.commit(&state, resp.headers_mut()).await;
-            return resp;
         }
     };
 
@@ -706,9 +693,7 @@ async fn handle_feature_api(
     if !spec.custom_csrf && !matches!(method, Method::GET | Method::HEAD | Method::OPTIONS) {
         let csrf = extract_csrf_from_body_or_header(&headers, &body);
         if !ctx.data.csrf_valid(csrf.as_deref()) {
-            let mut resp = ApiError::forbidden("csrf").into_response();
-            ctx.commit(&state, resp.headers_mut()).await;
-            return resp;
+            return ApiError::forbidden("csrf").into_response();
         }
     }
 
@@ -716,75 +701,74 @@ async fn handle_feature_api(
         FeatureAuthLevel::None => {}
         FeatureAuthLevel::User => {
             if !ctx.is_logged_in() {
-                let mut resp = ApiError::unauthenticated(true).into_response();
-                ctx.commit(&state, resp.headers_mut()).await;
-                return resp;
+                // Break-glass local Super Admin in Keycloak mode has an active admin session
+                // (not an expired user session); return 401 without `X-Ac-Auth-State: unauthenticated`
+                // so the SPA does not force-logout or spin in a 401 -> bootstrap refresh loop.
+                return ApiError::unauthenticated(!ctx.admin.is_super_admin).into_response();
             }
         }
         FeatureAuthLevel::Admin => {
             if !is_admin {
-                let mut resp = if ctx.is_logged_in() {
+                return if ctx.is_logged_in() {
                     ApiError::forbidden("forbidden").into_response()
                 } else {
                     ApiError::unauthenticated(true).into_response()
                 };
-                ctx.commit(&state, resp.headers_mut()).await;
-                return resp;
             }
         }
     }
 
     let mut resp = match (spec.domain, spec.canonical_endpoint) {
         ("cards", "collection-search") => {
-            cards::handle_collection_search(&state, ctx, &query).await
+            cards::handle_collection_search(&state, &mut ctx, &query).await
         }
         ("cards", "ownership-search") => {
-            cards::handle_ownership_search(&state, ctx, &query).await
+            cards::handle_ownership_search(&state, &mut ctx, &query).await
         }
         ("cards", "favorites-search") => {
-            cards::handle_favorites_search(&state, ctx, &query).await
+            cards::handle_favorites_search(&state, &ctx, &query).await
         }
         ("cards", "favorites-toggle") => {
-            cards::handle_favorites_toggle(&state, ctx, &headers, &body).await
+            cards::handle_favorites_toggle(&state, &ctx, &headers, &body).await
         }
-        ("cards", "playset") => cards::handle_playset(&state, ctx, &query).await,
-        ("cards", "playset-cards") => cards::handle_playset_cards(&state, ctx, &query).await,
+        ("cards", "playset") => cards::handle_playset(&state, &mut ctx, &query).await,
+        ("cards", "playset-cards") => cards::handle_playset_cards(&state, &mut ctx, &query).await,
         ("cards", "deck-image") => {
-            cards::handle_deck_image(&state, ctx, &method, &query, &body).await
+            cards::handle_deck_image(&state, &mut ctx, &method, &query, &body).await
         }
-        ("cards", "deck-oembed") => cards::handle_deck_oembed(&state, ctx, &query).await,
+        ("cards", "deck-oembed") => cards::handle_deck_oembed(&state, &mut ctx, &query).await,
         ("cards", "frontier-format") => {
-            cards::handle_frontier_format(&state, ctx, &method, &settings).await
+            cards::handle_frontier_format(&state, &ctx, &method, &settings).await
         }
         ("rebuilder", "community-builders") => {
-            cards::handle_community_builders(&state, ctx, &query).await
+            cards::handle_community_builders(&state, &ctx, &query).await
         }
-        ("rebuilder", "my-deck-ids") => cards::handle_my_deck_ids(&state, ctx).await,
-        ("ownership", "boosters-list") => ownership::handle_boosters_list(&state, ctx).await,
+        ("rebuilder", "my-deck-ids") => cards::handle_my_deck_ids(&state, &mut ctx).await,
+        ("ownership", "boosters-list") => ownership::handle_boosters_list(&state, &mut ctx).await,
         ("ownership", "boosters-open") => {
-            ownership::handle_boosters_open(&state, ctx, &body).await
+            ownership::handle_boosters_open(&state, &mut ctx, &body).await
         }
         ("tournaments", "list") => {
-            tournaments::handle_list(&state, ctx, &settings, &query).await
+            tournaments::handle_list(&state, &mut ctx, &settings, &query).await
         }
         ("tournaments", "detail") => {
-            tournaments::handle_detail(&state, ctx, &settings, &query).await
+            tournaments::handle_detail(&state, &mut ctx, &settings, &query).await
         }
-        ("events", "events") => events::handle_events_data(&state, ctx, &settings).await,
-        ("events", "state") => events::handle_events_state(&state, ctx, &settings, &query).await,
+        ("events", "events") => events::handle_events_data(&state, &ctx, &settings).await,
+        ("events", "state") => events::handle_events_state(&state, &ctx, &settings, &query).await,
         ("deck-vote", "state") => {
-            deck_vote::handle_state(&state, ctx, &settings, &policy).await
+            deck_vote::handle_state(&state, &ctx, &settings, &policy).await
         }
-        ("deck-vote", "vote") => deck_vote::handle_vote(&state, ctx, &settings, &body).await,
+        ("deck-vote", "vote") => deck_vote::handle_vote(&state, &ctx, &settings, &body).await,
         ("card-referential", "cardapi") => {
-            card_referential::handle_cardapi(&state, ctx, &method, &headers, &query, &body).await
+            card_referential::handle_cardapi(&state, &ctx, &method, &headers, &query, &body).await
         }
-        ("card-referential", "context") => card_referential::handle_context(&state, ctx).await,
+        ("card-referential", "context") => card_referential::handle_context(&state, &ctx).await,
         ("card-referential", "source-art") => {
-            card_referential::handle_source_art(&state, ctx, &query).await
+            card_referential::handle_source_art(&state, &ctx, &query).await
         }
         ("card-referential", "revert") => {
-            card_referential::handle_revert(&state, ctx, &headers, &body).await
+            card_referential::handle_revert(&state, &ctx, &headers, &body).await
         }
         _ => ApiError::not_found("Feature API endpoint not found").into_response(),
     };

@@ -8,7 +8,7 @@ use serde_json::{Value, json};
 use sqlx::Row;
 
 use crate::api::site::{
-    asset_url, format_date_localized, format_people_list, json_ok_with_session, news_url,
+    asset_url, format_date_localized, format_people_list, json_private, news_url,
     parse_mysql_datetime, parse_people_list, render_rich_shortcodes, resolve_url_lang,
     search_matches, spawn_rss_background_refresh, youtube_embed_url,
 };
@@ -508,7 +508,7 @@ async fn load_news_categories(db: Option<&Database>, ui_lang: &str) -> Vec<Value
 /// `GET /api/v1/site/home` — exact port of `api/v1/site/home.php`.
 pub async fn handle_home(
     state: &Arc<HostState>,
-    ctx: SessionContext,
+    ctx: &SessionContext,
     settings: &HashMap<String, String>,
 ) -> Response {
     let ui_lang = ctx.ui_lang();
@@ -595,9 +595,7 @@ pub async fn handle_home(
 
     spawn_rss_background_refresh(state);
 
-    json_ok_with_session(
-        state,
-        ctx,
+    json_private(
         StatusCode::OK,
         json!({
             "banner": {
@@ -619,13 +617,12 @@ pub async fn handle_home(
             "hasAccountEmail": has_account_email,
         }),
     )
-    .await
 }
 
 /// `GET /api/v1/site/news` — exact port of `api/v1/site/news.php`.
 pub async fn handle_news(
     state: &Arc<HostState>,
-    ctx: SessionContext,
+    ctx: &SessionContext,
     settings: &HashMap<String, String>,
     query: &HashMap<String, String>,
 ) -> Response {
@@ -689,9 +686,7 @@ pub async fn handle_news(
     let total_pages = ((total + per_page - 1) / per_page).max(1);
     spawn_rss_background_refresh(state);
 
-    json_ok_with_session(
-        state,
-        ctx,
+    json_private(
         StatusCode::OK,
         json!({
             "items": items,
@@ -703,13 +698,12 @@ pub async fn handle_news(
             "categories": categories,
         }),
     )
-    .await
 }
 
 /// `GET /api/v1/site/news-detail` — exact port of `api/v1/site/news-detail.php`.
 pub async fn handle_news_detail(
     state: &Arc<HostState>,
-    ctx: SessionContext,
+    ctx: &SessionContext,
     settings: &HashMap<String, String>,
     query: &HashMap<String, String>,
 ) -> Response {
@@ -730,9 +724,7 @@ pub async fn handle_news_detail(
         .evaluate(settings, is_admin, &state.config.base_url, &ctx.meta.host);
 
     let Some(ref db) = state.db else {
-        let mut resp = ApiError::not_found("News article not found.").into_response();
-        ctx.commit(state, resp.headers_mut()).await;
-        return resp;
+        return ApiError::not_found("News article not found.").into_response();
     };
 
     let col_ui = if ui_lang == "fr" { "fr" } else { "en" };
@@ -784,9 +776,7 @@ pub async fn handle_news_detail(
     };
 
     let Some(r) = row else {
-        let mut resp = ApiError::not_found("News article not found.").into_response();
-        ctx.commit(state, resp.headers_mut()).await;
-        return resp;
+        return ApiError::not_found("News article not found.").into_response();
     };
 
     let pick = |fr_col: &str, en_col: &str| -> String {
@@ -867,9 +857,7 @@ pub async fn handle_news_detail(
         .flatten()
         .unwrap_or_default();
 
-    json_ok_with_session(
-        state,
-        ctx,
+    json_private(
         StatusCode::OK,
         json!({
             "id": news_id,
@@ -888,13 +876,12 @@ pub async fn handle_news_detail(
             "translators": translators,
         }),
     )
-    .await
 }
 
 /// `GET /api/v1/site/page` — exact port of `api/v1/site/page.php`.
 pub async fn handle_page(
     state: &Arc<HostState>,
-    ctx: SessionContext,
+    ctx: &SessionContext,
     settings: &HashMap<String, String>,
     query: &HashMap<String, String>,
 ) -> Response {
@@ -928,9 +915,7 @@ pub async fn handle_page(
         } else {
             render_rich_shortcodes(state, &policy, &lang, raw)
         };
-        return json_ok_with_session(
-            state,
-            ctx,
+        return json_private(
             StatusCode::OK,
             json!({
                 "type": "privacy",
@@ -938,21 +923,16 @@ pub async fn handle_page(
                 "title": if ui_lang == "fr" { "Politique de confidentialité" } else { "Privacy Policy" },
                 "contentHtml": rendered,
             }),
-        )
-        .await;
+        );
     }
 
     // 2. Iframe nav page
     if nav_id > 0 || slug == "iframe" {
         if nav_id <= 0 {
-            let mut resp = ApiError::not_found("Iframe page not found.").into_response();
-            ctx.commit(state, resp.headers_mut()).await;
-            return resp;
+            return ApiError::not_found("Iframe page not found.").into_response();
         }
         let Some(ref db) = state.db else {
-            let mut resp = ApiError::not_found("Iframe page not found.").into_response();
-            ctx.commit(state, resp.headers_mut()).await;
-            return resp;
+            return ApiError::not_found("Iframe page not found.").into_response();
         };
         let sql = db.q(
             "SELECT label_en, label_fr, url, is_fullwidth FROM {nav_items} \
@@ -963,16 +943,12 @@ pub async fn handle_page(
             .fetch_optional(db.pool())
             .await
         else {
-            let mut resp = ApiError::not_found("Iframe page not found.").into_response();
-            ctx.commit(state, resp.headers_mut()).await;
-            return resp;
+            return ApiError::not_found("Iframe page not found.").into_response();
         };
         let raw_url: String = row.try_get("url").unwrap_or_default();
         let iframe_url = resolve_url_lang(&raw_url, &lang);
         if policy.is_url_blocked(&iframe_url) {
-            let mut resp = ApiError::not_found("Iframe page not found.").into_response();
-            ctx.commit(state, resp.headers_mut()).await;
-            return resp;
+            return ApiError::not_found("Iframe page not found.").into_response();
         }
         let label_fr: String = row.try_get("label_fr").unwrap_or_default();
         let label_en: String = row.try_get("label_en").unwrap_or_default();
@@ -982,9 +958,7 @@ pub async fn handle_page(
             label_en
         };
         let is_fullwidth = row.try_get::<i8, _>("is_fullwidth").unwrap_or(0) != 0;
-        return json_ok_with_session(
-            state,
-            ctx,
+        return json_private(
             StatusCode::OK,
             json!({
                 "type": "iframe",
@@ -993,8 +967,7 @@ pub async fn handle_page(
                 "iframeUrl": iframe_url,
                 "isFullwidth": is_fullwidth,
             }),
-        )
-        .await;
+        );
     }
 
     // 3. Custom CMS content page
@@ -1003,14 +976,10 @@ pub async fn handle_page(
             .bytes()
             .all(|b| b.is_ascii_lowercase() || b.is_ascii_digit() || b == b'_' || b == b'-')
     {
-        let mut resp = ApiError::not_found("Page not found.").into_response();
-        ctx.commit(state, resp.headers_mut()).await;
-        return resp;
+        return ApiError::not_found("Page not found.").into_response();
     }
     let Some(ref db) = state.db else {
-        let mut resp = ApiError::not_found("Page not found.").into_response();
-        ctx.commit(state, resp.headers_mut()).await;
-        return resp;
+        return ApiError::not_found("Page not found.").into_response();
     };
     let sql = db.q(
         "SELECT title_en, title_fr, content_en, content_fr, is_visible, allow_scripts \
@@ -1021,16 +990,12 @@ pub async fn handle_page(
         .fetch_optional(db.pool())
         .await
     else {
-        let mut resp = ApiError::not_found("Page not found.").into_response();
-        ctx.commit(state, resp.headers_mut()).await;
-        return resp;
+        return ApiError::not_found("Page not found.").into_response();
     };
 
     let is_visible = row.try_get::<i8, _>("is_visible").unwrap_or(0) != 0;
     if !is_visible && !can_view_draft {
-        let mut resp = ApiError::not_found("Page not found.").into_response();
-        ctx.commit(state, resp.headers_mut()).await;
-        return resp;
+        return ApiError::not_found("Page not found.").into_response();
     }
 
     let title_en: String = row.try_get("title_en").unwrap_or_default();
@@ -1058,9 +1023,7 @@ pub async fn handle_page(
     };
     let allow_scripts = slug != "privacy" && row.try_get::<i8, _>("allow_scripts").unwrap_or(0) != 0;
 
-    json_ok_with_session(
-        state,
-        ctx,
+    json_private(
         StatusCode::OK,
         json!({
             "type": "content",
@@ -1070,5 +1033,4 @@ pub async fn handle_page(
             "allowScripts": allow_scripts,
         }),
     )
-    .await
 }

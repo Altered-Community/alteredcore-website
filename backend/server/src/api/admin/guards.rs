@@ -5,14 +5,13 @@ use axum::extract::{FromRequestParts, Request};
 use axum::http::request::Parts;
 use axum::http::{HeaderMap, HeaderValue, StatusCode, header};
 use axum::middleware::Next;
-use axum::response::{IntoResponse, Response};
-use axum::Json;
+use axum::response::Response;
 use serde::de::DeserializeOwned;
 use serde_json::Value;
 use url::Url;
 
 use crate::api::API_JSON_MAX_BODY;
-use crate::auth::extractors::{OptionalConnectInfo, SessionContext};
+pub use crate::auth::extractors::{ManagedSession, OptionalConnectInfo, SessionContext, SessionSlot};
 use crate::auth::rbac::UserGroup;
 use crate::db::Database;
 use crate::error::{ApiError, AppError};
@@ -23,80 +22,24 @@ pub use crate::repositories::{
 };
 
 // ---------------------------------------------------------------------------
-// Admin Session Auto-Commit Middleware & Typed RBAC Extractors
+// Admin Security Headers Middleware & Typed RBAC Extractors
 // ---------------------------------------------------------------------------
 
-/// Request-scoped commit slot installed by [`admin_session_middleware`].
-/// Extractors return their [`ManagedSession`] to this slot on drop or rejection
-/// so cookies are committed once and security headers are applied unconditionally.
-type SessionSlotCell = Arc<std::sync::Mutex<Option<(Arc<HostState>, SessionContext)>>>;
+/// Alias kept for backwards compatibility with callers referencing `AdminSessionSlot`.
+pub type AdminSessionSlot = SessionSlot;
 
-#[derive(Clone, Default)]
-pub struct AdminSessionSlot(SessionSlotCell);
-
-impl AdminSessionSlot {
-    pub fn store(&self, state: Arc<HostState>, ctx: SessionContext) {
-        let mut guard = self.0.lock().unwrap_or_else(|e| e.into_inner());
-        *guard = Some((state, ctx));
-    }
-
-    fn take(&self) -> Option<(Arc<HostState>, SessionContext)> {
-        self.0.lock().unwrap_or_else(|e| e.into_inner()).take()
-    }
-}
-
-/// Deref wrapper over [`SessionContext`] that hands the session back to
-/// [`AdminSessionSlot`] on drop so handlers returning `Result<_, AppError>` never lose cookies.
-pub struct ManagedSession {
-    inner: Option<SessionContext>,
-    slot: Option<AdminSessionSlot>,
-    state: Arc<HostState>,
-}
-
-impl ManagedSession {
-    fn new(state: Arc<HostState>, ctx: SessionContext, slot: Option<AdminSessionSlot>) -> Self {
-        Self {
-            inner: Some(ctx),
-            slot,
-            state,
-        }
-    }
-}
-
-impl std::ops::Deref for ManagedSession {
-    type Target = SessionContext;
-
-    fn deref(&self) -> &Self::Target {
-        self.inner.as_ref().expect("ManagedSession active")
-    }
-}
-
-impl std::ops::DerefMut for ManagedSession {
-    fn deref_mut(&mut self) -> &mut Self::Target {
-        self.inner.as_mut().expect("ManagedSession active")
-    }
-}
-
-impl Drop for ManagedSession {
-    fn drop(&mut self) {
-        if let Some(ctx) = self.inner.take() {
-            if let Some(slot) = self.slot.take() {
-                slot.store(Arc::clone(&self.state), ctx);
-            } else if ctx.dirty || !ctx.pending_cookies.is_empty() {
-                tracing::warn!(
-                    "ManagedSession dropped without AdminSessionSlot; ensure admin_session_middleware is mounted"
-                );
-            }
-        }
-    }
-}
-
-/// Axum middleware mounted on `/api/v1/admin/*` that installs [`AdminSessionSlot`],
-/// auto-commits any extracted [`SessionContext`] (including on `Err` rejections),
-/// and enforces `Cache-Control: private, no-store` and `X-Content-Type-Options: nosniff`.
+/// Axum middleware mounted on `/api/v1/admin/*` that enforces `Cache-Control: private, no-store`
+/// and `X-Content-Type-Options: nosniff`. When `/api/v1/admin/*` is mounted standalone in tests
+/// without the global [`crate::auth::extractors::session_commit_middleware`], it also installs
+/// and commits a local [`SessionSlot`].
 pub async fn admin_session_middleware(mut req: Request, next: Next) -> Response {
-    let slot = AdminSessionSlot::default();
-    req.extensions_mut().insert(slot.clone());
+    let owned_slot = if req.extensions().get::<SessionSlot>().is_none() {
+        let slot = SessionSlot::default();
+        req.extensions_mut().insert(slot.clone());
+        Some(slot)
+    } else {
+        None
+    };
     let mut resp = next.run(req).await;
     let headers = resp.headers_mut();
     headers.insert(
@@ -107,7 +50,9 @@ pub async fn admin_session_middleware(mut req: Request, next: Next) -> Response 
         header::X_CONTENT_TYPE_OPTIONS,
         HeaderValue::from_static("nosniff"),
     );
-    if let Some((state, ctx)) = slot.take() {
+    if let Some(slot) = owned_slot
+        && let Some((state, ctx)) = slot.take()
+    {
         ctx.commit(&state, headers).await;
     }
     resp
@@ -204,9 +149,8 @@ async fn load_managed_session(parts: &mut Parts, state: &Arc<HostState>) -> Mana
     let connect_info = OptionalConnectInfo::from_request_parts(parts, state)
         .await
         .unwrap_or_default();
-    let slot = parts.extensions.get::<AdminSessionSlot>().cloned();
-    let ctx = SessionContext::load(state, &parts.headers, connect_info, None).await;
-    ManagedSession::new(Arc::clone(state), ctx, slot)
+    let slot = parts.extensions.get::<SessionSlot>().cloned();
+    ManagedSession::load(state, &parts.headers, connect_info, None, slot).await
 }
 
 /// Extractor verifying admin panel access (`can_view_admin_panel()`) without requiring a specific section or DB.
@@ -420,41 +364,6 @@ pub fn multipart_error_to_admin(err: axum::extract::multipart::MultipartError) -
             "malformed_multipart",
         )
     }
-}
-
-/// Apply standard no-store / nosniff security headers and commit session cookies.
-pub async fn finish_admin_response(
-    state: &HostState,
-    ctx: SessionContext,
-    mut resp: Response,
-) -> Response {
-    let headers = resp.headers_mut();
-    headers.insert(
-        header::CACHE_CONTROL,
-        HeaderValue::from_static("private, no-store"),
-    );
-    headers.insert(
-        header::X_CONTENT_TYPE_OPTIONS,
-        HeaderValue::from_static("nosniff"),
-    );
-    ctx.commit(state, headers).await;
-    resp
-}
-
-/// Build a JSON `Response` with security headers and committed session cookies.
-pub async fn admin_json(
-    state: &HostState,
-    ctx: SessionContext,
-    status: StatusCode,
-    payload: Value,
-) -> Response {
-    let resp = (status, Json(payload)).into_response();
-    finish_admin_response(state, ctx, resp).await
-}
-
-/// Convert an `ApiError` into a committed admin `Response`.
-pub async fn admin_err_resp(state: &HostState, ctx: SessionContext, err: ApiError) -> Response {
-    finish_admin_response(state, ctx, err.into_response()).await
 }
 
 /// Guard verifying caller has real admin panel access (`canViewAdminPanel()`).

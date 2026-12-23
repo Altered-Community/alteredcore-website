@@ -1189,3 +1189,97 @@ async fn mysql_dashboard_parallel_conditional_aggregation() {
 
     teardown_db(db, &db_name, prefix).await;
 }
+
+// ===========================================================================
+// 6. Concurrent MySQL `{prefix}sessions` CAS writes prevent lost updates
+// ===========================================================================
+
+#[tokio::test]
+async fn mysql_concurrent_session_writes_preserve_both_updates_via_cas() {
+    let Some(url) =
+        test_database_url("mysql_concurrent_session_writes_preserve_both_updates_via_cas")
+    else {
+        return;
+    };
+    let prefix = "t_mi_sess_";
+    let (db_name, db, _tmp_root) = setup_bootstrapped_db(&url, prefix).await;
+    let store = SessionStore::mysql(db.clone());
+    let tok = SessionStore::generate_token();
+    let now = unix_now();
+    let exp = now + 3600;
+
+    let mut initial = SessionData {
+        user_id: Some(1),
+        lang: Some("en".into()),
+        ..Default::default()
+    };
+    initial.ensure_csrf_token();
+    store.save(&tok, &initial, exp).await.unwrap();
+
+    // Two concurrent requests load the exact same session version.
+    let alteredcore_server::auth::session::SessionLoadOutcome::Found(loaded_a) =
+        store.load_with_version(&tok, now).await
+    else {
+        panic!("expected initial session for writer A");
+    };
+    let alteredcore_server::auth::session::SessionLoadOutcome::Found(loaded_b) =
+        store.load_with_version(&tok, now).await
+    else {
+        panic!("expected initial session for writer B");
+    };
+    assert_eq!(loaded_a.version, 1);
+    assert_eq!(loaded_b.version, 1);
+
+    let mut desired_a = loaded_a.data.clone();
+    desired_a.lang = Some("fr".into());
+    desired_a.rate_limits.insert("projects".into(), now);
+
+    let mut desired_b = loaded_b.data.clone();
+    desired_b.set_flash("Welcome back", "success");
+    desired_b.rate_limits.insert("newsletter".into(), now + 1);
+
+    // Run both CAS saves concurrently against real MySQL 8.0.
+    let (res_a, res_b) = tokio::join!(
+        store.save_cas(&tok, &loaded_a.data, &desired_a, Some(loaded_a.version), exp, now),
+        store.save_cas(&tok, &loaded_b.data, &desired_b, Some(loaded_b.version), exp, now),
+    );
+    res_a.expect("writer A save_cas");
+    res_b.expect("writer B save_cas");
+
+    let alteredcore_server::auth::session::SessionLoadOutcome::Found(final_state) =
+        store.load_with_version(&tok, now).await
+    else {
+        panic!("expected final merged session");
+    };
+    assert_eq!(final_state.version, 3, "both writes should have incremented version");
+    assert_eq!(final_state.data.lang.as_deref(), Some("fr"), "writer A lang preserved");
+    assert_eq!(
+        final_state.data.flash.as_ref().map(|f| f.msg.as_str()),
+        Some("Welcome back"),
+        "writer B flash preserved"
+    );
+    assert_eq!(final_state.data.rate_limits.get("projects"), Some(&now));
+    assert_eq!(final_state.data.rate_limits.get("newsletter"), Some(&(now + 1)));
+
+    // Concurrent logout (delete) must NOT be resurrected by a racing CAS write.
+    store.delete(&tok).await.unwrap();
+    let mut stale_desired = final_state.data.clone();
+    stale_desired.lang = Some("de".into());
+    store
+        .save_cas(
+            &tok,
+            &final_state.data,
+            &stale_desired,
+            Some(final_state.version),
+            exp,
+            now,
+        )
+        .await
+        .expect("CAS after delete should no-op cleanly");
+    assert!(matches!(
+        store.load_with_version(&tok, now).await,
+        alteredcore_server::auth::session::SessionLoadOutcome::NotFound
+    ));
+
+    teardown_db(db, &db_name, prefix).await;
+}

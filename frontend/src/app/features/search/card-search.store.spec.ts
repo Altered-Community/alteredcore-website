@@ -150,6 +150,10 @@ describe('CardSearchStore (infinite scroll)', () => {
     store.configure('all', 'AX');
     const [req] = pending();
     req.flush('error code: 504', { status: 504, statusText: 'Gateway Timeout' });
+    // SearchApi 5xx triggers fallback to legacy /api/cards; when both time out, expose retryable error.
+    http
+      .expectOne((r) => r.url.endsWith('/api/cards'))
+      .flush('error code: 504', { status: 504, statusText: 'Gateway Timeout' });
     await settle();
     expect(store.error()).toContain('trop de temps');
     store.retry();

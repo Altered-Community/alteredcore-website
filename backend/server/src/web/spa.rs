@@ -11,7 +11,7 @@ use axum::http::{HeaderMap, HeaderValue, Method, StatusCode, header};
 use axum::response::{IntoResponse, Response};
 use serde_json::Value;
 
-use crate::auth::extractors::{OptionalConnectInfo, SessionContext};
+use crate::auth::extractors::{ManagedSession, OptionalConnectInfo, OptionalSessionSlot};
 use crate::auth::keycloak;
 use crate::policy::maintenance::{maintenance_content, should_enforce_maintenance, strip_base_url};
 use crate::state::HostState;
@@ -78,6 +78,7 @@ pub async fn handle_spa_entry(
     OriginalUri(uri): OriginalUri,
     headers: HeaderMap,
     connect_info: OptionalConnectInfo,
+    slot: OptionalSessionSlot,
 ) -> Response {
     let request_path = uri.path();
     let raw_query = uri.query();
@@ -92,11 +93,12 @@ pub async fn handle_spa_entry(
         .map(|pairs| pairs.into_iter().collect())
         .unwrap_or_default();
 
-    let mut ctx = SessionContext::load(
+    let mut ctx = ManagedSession::load(
         &state,
         &headers,
         connect_info,
         query.get("lang").map(String::as_str),
+        slot.0,
     )
     .await;
 
@@ -138,7 +140,6 @@ pub async fn handle_spa_entry(
                 header::CACHE_CONTROL,
                 HeaderValue::from_static("private, no-store"),
             );
-            ctx.commit(&state, resp.headers_mut()).await;
             return resp;
         }
         if !ctx.admin.can_view_admin_panel() {
@@ -159,7 +160,6 @@ pub async fn handle_spa_entry(
                 header::CACHE_CONTROL,
                 HeaderValue::from_static("private, no-store"),
             );
-            ctx.commit(&state, resp.headers_mut()).await;
             return resp;
         }
     }
@@ -172,7 +172,6 @@ pub async fn handle_spa_entry(
         let mut resp = redirect_302(&loc);
         resp.headers_mut()
             .insert(header::CACHE_CONTROL, HeaderValue::from_static("no-store"));
-        ctx.commit(&state, resp.headers_mut()).await;
         return resp;
     }
 
@@ -281,9 +280,7 @@ pub async fn handle_spa_entry(
         && route_meta.status != 404
         && let Some(target) = feature_redirect_url(request_path, &query, base, &policy)
     {
-        let mut resp = redirect_302(&target);
-        ctx.commit(&state, resp.headers_mut()).await;
-        return resp;
+        return redirect_302(&target);
     }
 
     let bootstrap =
@@ -334,7 +331,6 @@ pub async fn handle_spa_entry(
             HeaderValue::from_static("noindex, nofollow"),
         );
     }
-    ctx.commit(&state, resp_headers).await;
     resp
 }
 

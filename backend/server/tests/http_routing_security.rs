@@ -671,3 +671,37 @@ async fn legacy_rules_assets_redirect_301_and_blocks_traversal() {
         .unwrap();
     assert_eq!(bad_resp.status(), StatusCode::NOT_FOUND);
 }
+
+#[tokio::test]
+async fn spa_html_links_webmanifest_not_manifest_php() {
+    let dir = tempfile::tempdir().unwrap();
+    std::fs::create_dir_all(dir.path().join("frontend/dist/browser")).unwrap();
+    std::fs::write(
+        dir.path().join("frontend/dist/browser/index.html"),
+        "<!doctype html><html><head><title>App</title></head><body><app-root></app-root></body></html>",
+    )
+    .unwrap();
+
+    let state = make_state(
+        HashMap::from([(
+            "AC_STATIC_DIR".into(),
+            dir.path().to_string_lossy().into_owned(),
+        )]),
+        HashMap::new(),
+    );
+    let app = build_router(state);
+    let resp = app
+        .oneshot(Request::get("/?lang=fr").body(Body::empty()).unwrap())
+        .await
+        .unwrap();
+    assert_eq!(resp.status(), StatusCode::OK);
+    let html = body_string(resp).await;
+    assert!(
+        html.contains("/manifest.webmanifest?lang=fr"),
+        "SSR HTML must reference /manifest.webmanifest"
+    );
+    assert!(
+        !html.contains("manifest.php"),
+        "SSR HTML must not contain legacy manifest.php links"
+    );
+}

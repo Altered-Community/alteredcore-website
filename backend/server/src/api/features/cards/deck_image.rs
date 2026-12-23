@@ -22,9 +22,65 @@ use super::search::hydrate_cards;
 
 struct SearchCardProvider {
     state: Arc<HostState>,
+    prefetched: tokio::sync::Mutex<Option<HashMap<String, Value>>>,
+}
+
+impl SearchCardProvider {
+    fn new(state: Arc<HostState>) -> Self {
+        Self {
+            state,
+            prefetched: tokio::sync::Mutex::new(None),
+        }
+    }
+
+    async fn lookup_cards(&self, refs: &[String], lang: &str) -> Vec<Value> {
+        let mut missing = Vec::new();
+        let mut out = Vec::new();
+        {
+            let guard = self.prefetched.lock().await;
+            if let Some(ref map) = *guard {
+                for r in refs {
+                    let key = r.trim().to_ascii_uppercase();
+                    if let Some(card) = map.get(&key) {
+                        out.push(card.clone());
+                    }
+                }
+                return out;
+            }
+        }
+        missing.extend_from_slice(refs);
+        hydrate_cards(&self.state, &missing, lang).await.cards
+    }
 }
 
 impl UniqueCardProvider for SearchCardProvider {
+    fn prefetch_cards<'life0, 'life1, 'life2, 'async_trait>(
+        &'life0 self,
+        refs: &'life1 [String],
+        lang: &'life2 str,
+    ) -> Pin<Box<dyn Future<Output = ()> + Send + 'async_trait>>
+    where
+        'life0: 'async_trait,
+        'life1: 'async_trait,
+        'life2: 'async_trait,
+        Self: 'async_trait,
+    {
+        let refs_owned = refs.to_vec();
+        let lang_owned = lang.to_string();
+        Box::pin(async move {
+            let cards = hydrate_cards(&self.state, &refs_owned, &lang_owned)
+                .await
+                .cards;
+            let mut map = HashMap::with_capacity(cards.len());
+            for c in cards {
+                if let Some(r) = c.get("reference").and_then(Value::as_str) {
+                    map.insert(r.trim().to_ascii_uppercase(), c);
+                }
+            }
+            *self.prefetched.lock().await = Some(map);
+        })
+    }
+
     fn fetch_uniques<'life0, 'life1, 'life2, 'async_trait>(
         &'life0 self,
         refs: &'life1 [String],
@@ -38,9 +94,8 @@ impl UniqueCardProvider for SearchCardProvider {
     {
         let refs_owned = refs.to_vec();
         let lang_owned = lang.to_string();
-        let state = Arc::clone(&self.state);
         Box::pin(async move {
-            let cards = hydrate_cards(&state, &refs_owned, &lang_owned).await.cards;
+            let cards = self.lookup_cards(&refs_owned, &lang_owned).await;
             let mut map = HashMap::new();
             for c in cards {
                 if let Some(r) = c.get("reference").and_then(Value::as_str)
@@ -66,9 +121,8 @@ impl UniqueCardProvider for SearchCardProvider {
     {
         let refs_owned = refs.to_vec();
         let lang_owned = lang.to_string();
-        let state = Arc::clone(&self.state);
         Box::pin(async move {
-            let cards = hydrate_cards(&state, &refs_owned, &lang_owned).await.cards;
+            let cards = self.lookup_cards(&refs_owned, &lang_owned).await;
             let mut map = HashMap::new();
             for c in cards {
                 if let Some(r) = c.get("reference").and_then(Value::as_str) {
@@ -204,7 +258,7 @@ pub(super) async fn fetch_deck_json(
 /// `GET` / `HEAD` / `POST /api/cards/deck-image` — exact port of `features/cards/api/deck-image.php`.
 pub async fn handle_deck_image(
     state: &Arc<HostState>,
-    mut ctx: SessionContext,
+    ctx: &mut SessionContext,
     method: &Method,
     query: &MultiQuery,
     body: &[u8],
@@ -236,9 +290,7 @@ pub async fn handle_deck_image(
         let Some(deck) = parse_guest_deck(&raw_json, lang, &renderer.assets().catalog) else {
             return deck_image_fail(StatusCode::BAD_REQUEST, "Invalid deck");
         };
-        let provider = SearchCardProvider {
-            state: Arc::clone(state),
-        };
+        let provider = SearchCardProvider::new(Arc::clone(state));
         return match renderer
             .render_deck(
                 &deck,
@@ -286,10 +338,10 @@ pub async fn handle_deck_image(
     }
 
     let mut use_auth = ctx.user_id() > 0 && state.config.keycloak.is_enabled();
-    let (mut deck_val, mut status) = fetch_deck_json(state, &mut ctx, id, lang, use_auth).await;
+    let (mut deck_val, mut status) = fetch_deck_json(state, ctx, id, lang, use_auth).await;
     if deck_val.is_none() && use_auth && status == 401 {
         use_auth = false;
-        let retry = fetch_deck_json(state, &mut ctx, id, lang, false).await;
+        let retry = fetch_deck_json(state, ctx, id, lang, false).await;
         deck_val = retry.0;
         status = retry.1;
     }
@@ -338,9 +390,7 @@ pub async fn handle_deck_image(
     let Some(ref renderer) = state.deck_image else {
         return deck_image_fail(StatusCode::INTERNAL_SERVER_ERROR, "Image unavailable");
     };
-    let provider = SearchCardProvider {
-        state: Arc::clone(state),
-    };
+    let provider = SearchCardProvider::new(Arc::clone(state));
     let allow_cache = is_public && ttl_secs > 0;
     let out = match renderer
         .render_or_cached(RenderOrCachedRequest {
@@ -359,15 +409,13 @@ pub async fn handle_deck_image(
         Err(_) => return deck_image_fail(StatusCode::INTERNAL_SERVER_ERROR, "Image unavailable"),
     };
 
-    let cache_header = if !is_public {
+    let cache_header = if !is_public || !out.complete {
         "private, no-store".to_string()
-    } else if version.is_some() && out.complete && http_max_age > 0 {
+    } else if version.is_some() && http_max_age > 0 {
         format!("public, max-age={http_max_age}")
     } else {
         "public, max-age=300".to_string()
     };
 
-    let mut resp = deck_image_send_jpeg(out.jpeg, &cache_header, is_public && vary_host, head_only);
-    ctx.commit(state, resp.headers_mut()).await;
-    resp
+    deck_image_send_jpeg(out.jpeg, &cache_header, is_public && vary_host, head_only)
 }

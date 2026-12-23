@@ -126,12 +126,12 @@ async fn load_re_setting(
 /// `GET /api/events/events` — exact port of `features/events/api/data.php`.
 pub async fn handle_events_data(
     state: &Arc<HostState>,
-    ctx: SessionContext,
+    _ctx: &SessionContext,
     settings: &HashMap<String, String>,
 ) -> Response {
     let api_key = resolve_att_api_key(state, settings).await;
     if api_key.is_none() {
-        let mut resp = ApiError::with_body(
+        return ApiError::with_body(
             StatusCode::SERVICE_UNAVAILABLE,
             json!({
                 "error": "API key not configured",
@@ -139,8 +139,6 @@ pub async fn handle_events_data(
             }),
         )
         .into_response();
-        ctx.commit(state, resp.headers_mut()).await;
-        return resp;
     }
 
     match state
@@ -148,27 +146,17 @@ pub async fn handle_events_data(
         .fetch_events_data_with_key(50, 0, api_key.as_deref())
         .await
     {
-        Ok(data) => {
-            let mut resp = (StatusCode::OK, axum::Json(data)).into_response();
-            ctx.commit(state, resp.headers_mut()).await;
-            resp
-        }
-        Err(EventsDataError::NoApiKey) => {
-            let mut resp = ApiError::with_body(
-                StatusCode::SERVICE_UNAVAILABLE,
-                json!({
-                    "error": "API key not configured",
-                    "code": "NO_API_KEY",
-                }),
-            )
-            .into_response();
-            ctx.commit(state, resp.headers_mut()).await;
-            resp
-        }
+        Ok(data) => (StatusCode::OK, axum::Json(data)).into_response(),
+        Err(EventsDataError::NoApiKey) => ApiError::with_body(
+            StatusCode::SERVICE_UNAVAILABLE,
+            json!({
+                "error": "API key not configured",
+                "code": "NO_API_KEY",
+            }),
+        )
+        .into_response(),
         Err(EventsDataError::UpstreamError) => {
-            let mut resp = ApiError::bad_gateway("Upstream API error").into_response();
-            ctx.commit(state, resp.headers_mut()).await;
-            resp
+            ApiError::bad_gateway("Upstream API error").into_response()
         }
     }
 }
@@ -176,7 +164,7 @@ pub async fn handle_events_data(
 /// `GET /api/events/state` — exact port of `features/events/api/state.php` via `events-sync`.
 pub async fn handle_events_state(
     state: &Arc<HostState>,
-    ctx: SessionContext,
+    ctx: &SessionContext,
     settings: &HashMap<String, String>,
     query: &MultiQuery,
 ) -> Response {
@@ -246,7 +234,6 @@ pub async fn handle_events_state(
         header::CACHE_CONTROL,
         HeaderValue::from_static("private, no-store"),
     );
-    ctx.commit(state, resp.headers_mut()).await;
     resp
 }
 

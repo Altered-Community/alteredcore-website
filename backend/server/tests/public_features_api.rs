@@ -618,6 +618,13 @@ async fn card_referential_proxy_allowlist_frontier_sync_source_art_and_uploads()
                     ch.fetch_add(1, Ordering::SeqCst);
                     assert_eq!(headers.get("x-api-key").unwrap(), "secret-cardapi-key");
                     assert_eq!(headers.get("x-actor").unwrap(), "local-admin");
+                    assert!(
+                        headers
+                            .get("x-actor-readable-domains")
+                            .and_then(|v| v.to_str().ok())
+                            .is_some_and(|v| v.contains("cards")),
+                        "GET routes must forward X-Actor-Readable-Domains"
+                    );
                     axum::Json(json!({ "reference": r, "isPublic": true }))
                 }
             }),
@@ -640,7 +647,14 @@ async fn card_referential_proxy_allowlist_frontier_sync_source_art_and_uploads()
         )
         .route(
             "/api/admin/prints/{reference}/source-art",
-            get(|Path(r): Path<String>| async move {
+            get(|headers: HeaderMap, Path(r): Path<String>| async move {
+                assert!(
+                    headers
+                        .get("x-actor-readable-domains")
+                        .and_then(|v| v.to_str().ok())
+                        .is_some_and(|v| v.contains("cards")),
+                    "source-art must forward X-Actor-Readable-Domains"
+                );
                 if r == "ALT_BAD_B_AX_01_C" {
                     let mut resp = (StatusCode::OK, "<html>nope</html>").into_response();
                     resp.headers_mut().insert(
@@ -688,7 +702,14 @@ async fn card_referential_proxy_allowlist_frontier_sync_source_art_and_uploads()
         )
         .route(
             "/api/admin/sets/{reference}/logo",
-            post(|Path(r): Path<String>| async move {
+            post(|headers: HeaderMap, Path(r): Path<String>| async move {
+                assert!(
+                    headers
+                        .get("x-actor-editable-domains")
+                        .and_then(|v| v.to_str().ok())
+                        .is_some_and(|v| v.contains("catalog")),
+                    "upload-logo must forward X-Actor-Editable-Domains"
+                );
                 axum::Json(json!({ "logoUpdated": r }))
             }),
         );
@@ -929,4 +950,261 @@ async fn card_referential_proxy_allowlist_frontier_sync_source_art_and_uploads()
         .unwrap();
     assert_eq!(logo_ok.status(), StatusCode::OK);
     assert_eq!(body_json(logo_ok).await["logoUpdated"], "CORE");
+}
+
+#[tokio::test]
+async fn break_glass_super_admin_in_keycloak_mode_does_not_emit_auth_expired_header() {
+    let mock_collection = Router::new().route(
+        "/api/collection",
+        get(|| async { axum::Json(json!([])) }),
+    );
+    let col_url = spawn_mock_server(mock_collection).await;
+
+    let state = make_public_state(
+        HashMap::from([
+            ("KC_URL".into(), "http://kc.invalid".into()),
+            ("KC_REALM".into(), "players".into()),
+            ("KC_CLIENT_ID".into(), "main-site".into()),
+            ("KC_CLIENT_SECRET".into(), "secret".into()),
+            ("COLLECTION_API_URL".into(), col_url),
+        ]),
+        HashMap::new(),
+    );
+    let (admin_cookie, _) = seed_session(&state, super_admin_session()).await;
+    let app = build_router(Arc::clone(&state));
+
+    // Break-glass local Super Admin in Keycloak mode gets 401 WITHOUT X-Ac-Auth-State: unauthenticated
+    for path in [
+        "/api/cards/favorites-search",
+        "/api/v1/services/collection/api/collection",
+        "/api/v1/site/account",
+    ] {
+        let admin_resp = app
+            .clone()
+            .oneshot(
+                Request::get(path)
+                    .header(header::COOKIE, &admin_cookie)
+                    .body(Body::empty())
+                    .unwrap(),
+            )
+            .await
+            .unwrap();
+        assert_eq!(admin_resp.status(), StatusCode::UNAUTHORIZED, "{path}");
+        assert!(
+            admin_resp.headers().get("x-ac-auth-state").is_none(),
+            "{path} must NOT emit X-Ac-Auth-State: unauthenticated for active break-glass Super Admin"
+        );
+
+        // Unauthenticated guest still receives X-Ac-Auth-State: unauthenticated
+        let guest_resp = app
+            .clone()
+            .oneshot(Request::get(path).body(Body::empty()).unwrap())
+            .await
+            .unwrap();
+        assert_eq!(guest_resp.status(), StatusCode::UNAUTHORIZED, "{path} guest");
+        assert_eq!(
+            guest_resp
+                .headers()
+                .get("x-ac-auth-state")
+                .and_then(|v| v.to_str().ok()),
+            Some("unauthenticated"),
+            "{path} guest must still receive X-Ac-Auth-State: unauthenticated"
+        );
+    }
+}
+
+#[tokio::test]
+async fn ownership_search_degrades_gracefully_when_search_api_fails() {
+    let failing_search = Router::new().route(
+        "/api/v2/search",
+        post(|| async { (StatusCode::SERVICE_UNAVAILABLE, "down") }),
+    );
+    let search_url = spawn_mock_server(failing_search).await;
+
+    let mock_ownership = Router::new().route(
+        "/api/collection",
+        get(|Query(q): Query<HashMap<String, String>>| async move {
+            let is_unfiltered = !q.keys().any(|k| k.starts_with("faction"));
+            let common = json!({
+                "cardReference": "ALT_TEST_B_AX_01_C",
+                "quantity": 3,
+                "card": {
+                    "reference": "ALT_TEST_B_AX_01_C",
+                    "name": "Kelon",
+                    "mainFaction": { "reference": "AX" },
+                    "rarity": { "reference": "COMMON" },
+                    "elements": { "MAIN_COST": "1" },
+                }
+            });
+            let unique = json!({
+                "cardReference": "ALT_TEST_B_AX_04_U_1",
+                "quantity": 1,
+                "isUnique": true,
+            });
+            let list = if is_unfiltered {
+                vec![common, unique]
+            } else {
+                vec![common]
+            };
+            axum::Json(list)
+        }),
+    );
+    let ownership_url = spawn_mock_server(mock_ownership).await;
+
+    let state = make_public_state(
+        HashMap::from([
+            ("UNIQUES_API_URL".into(), search_url),
+            ("OWNERSHIP_API_URL".into(), ownership_url),
+            ("KC_URL".into(), "http://kc.invalid".into()),
+            ("KC_REALM".into(), "players".into()),
+            ("KC_CLIENT_ID".into(), "main-site".into()),
+            ("KC_CLIENT_SECRET".into(), "secret".into()),
+        ]),
+        HashMap::new(),
+    );
+    let (cookie, _) = seed_session(
+        &state,
+        kc_user_session(20, "sub-owner", "owner@example.com"),
+    )
+    .await;
+    let app = build_router(state);
+
+    let resp = app
+        .oneshot(
+            Request::get("/api/cards/ownership-search?faction[]=AX&locale=en")
+                .header(header::COOKIE, &cookie)
+                .body(Body::empty())
+                .unwrap(),
+        )
+        .await
+        .unwrap();
+    assert_eq!(resp.status(), StatusCode::OK);
+    let json = body_json(resp).await;
+    assert_eq!(json["degraded"], true);
+    let members = json["member"].as_array().unwrap();
+    assert_eq!(members.len(), 1);
+    assert_eq!(members[0]["reference"], "ALT_TEST_B_AX_01_C");
+}
+
+#[tokio::test]
+async fn deck_image_coalesces_search_api_batch_and_sets_no_store_when_incomplete() {
+    let batch_calls = Arc::new(AtomicUsize::new(0));
+    let bc = Arc::clone(&batch_calls);
+    let fail_search = Arc::new(std::sync::atomic::AtomicBool::new(false));
+    let fs = Arc::clone(&fail_search);
+
+    let mock_search = Router::new().route(
+        "/api/v2/search",
+        post(move |Form(form): Form<FormPairs>| {
+            let bc = Arc::clone(&bc);
+            let fs = Arc::clone(&fs);
+            async move {
+                bc.fetch_add(1, Ordering::SeqCst);
+                if fs.load(Ordering::SeqCst) {
+                    return (StatusCode::SERVICE_UNAVAILABLE, "down").into_response();
+                }
+                let refs: Vec<String> = form
+                    .into_iter()
+                    .filter_map(|(k, v)| (k == "ref[]").then_some(v))
+                    .collect();
+                let cards: Vec<Value> = refs
+                    .into_iter()
+                    .map(|r| {
+                        json!({
+                            "reference": r,
+                            "name": { "en_US": "Mock Card" },
+                            "rarity": { "reference": if r.contains("_U_") { "UNIQUE" } else { "COMMON" } },
+                            "cardType": { "reference": "CHARACTER" },
+                            "faction": { "code": "AX", "name": "Axiom" },
+                            "set": { "reference": "CORE", "name": "Core" },
+                            "mainCost": 2,
+                            "recallCost": 2,
+                            "forestPower": 2,
+                            "mountainPower": 2,
+                            "oceanPower": 2,
+                        })
+                    })
+                    .collect();
+                (
+                    StatusCode::OK,
+                    axum::Json(json!({ "iter": { "total": cards.len() }, "cards": cards })),
+                )
+                    .into_response()
+            }
+        }),
+    );
+    let search_url = spawn_mock_server(mock_search).await;
+
+    let mock_decks = Router::new().route(
+        "/api/decks/{id}",
+        get(|Path(id): Path<String>| async move {
+            axum::Json(json!({
+                "id": id,
+                "name": "Coalesced Deck",
+                "authorName": "Alice",
+                "isPublic": true,
+                "updatedAt": "2026-06-01T12:00:00Z",
+                "cards": [
+                    { "cardReference": "ALT_CORE_B_AX_01_C", "quantity": 1, "cardTypeReference": "HERO", "name": "Sierra & Oddball", "faction": "AX" },
+                    { "cardReference": "ALT_CORE_B_AX_05_C", "quantity": 3, "cardTypeReference": "CHARACTER", "name": "Kelon", "faction": "AX" },
+                    { "cardReference": "ALT_CORE_B_AX_04_U_1", "quantity": 1, "cardTypeReference": "CHARACTER", "rarity": "UNIQUE", "faction": "AX" }
+                ]
+            }))
+        }),
+    );
+    let decks_url = spawn_mock_server(mock_decks).await;
+
+    let repo_root = std::path::PathBuf::from(env!("CARGO_MANIFEST_DIR"))
+        .parent()
+        .unwrap()
+        .parent()
+        .unwrap()
+        .to_string_lossy()
+        .into_owned();
+    let state = make_public_state(
+        HashMap::from([
+            ("AC_SITE_ROOT".into(), repo_root),
+            ("UNIQUES_API_URL".into(), search_url),
+            ("DECKS_API_URL".into(), decks_url),
+        ]),
+        HashMap::new(),
+    );
+    let app = build_router(Arc::clone(&state));
+
+    // 1. Healthy SearchApi: both missing non-Unique meta and Unique must be fetched in ONE SearchApi batch round-trip
+    let ok_resp = app
+        .clone()
+        .oneshot(
+            Request::get("/api/cards/deck-image?id=01960000-0000-7000-8000-000000000011&lang=en")
+                .body(Body::empty())
+                .unwrap(),
+        )
+        .await
+        .unwrap();
+    assert_eq!(ok_resp.status(), StatusCode::OK);
+    assert_eq!(
+        batch_calls.load(Ordering::SeqCst),
+        1,
+        "fetch_card_meta and fetch_uniques must coalesce into 1 SearchApi batch call"
+    );
+
+    // 2. Failing SearchApi: incomplete render MUST send Cache-Control: private, no-store
+    fail_search.store(true, Ordering::SeqCst);
+    let degraded_resp = app
+        .oneshot(
+            Request::get("/api/cards/deck-image?id=01960000-0000-7000-8000-000000000012&lang=en")
+                .body(Body::empty())
+                .unwrap(),
+        )
+        .await
+        .unwrap();
+    assert_eq!(degraded_resp.status(), StatusCode::OK);
+    assert_eq!(
+        degraded_resp
+            .headers()
+            .get(header::CACHE_CONTROL)
+            .and_then(|v| v.to_str().ok()),
+        Some("private, no-store"),
+        "incomplete deck-image render must NEVER be publicly cached"
+    );
 }

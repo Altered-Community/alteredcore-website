@@ -39,6 +39,11 @@ docker compose up -d --build --wait
 
 Site available at **http://localhost:8080** (`WEB_PORT` to override). Optional phpMyAdmin at **http://localhost:8081** via `docker compose --profile tools up -d`. Ports bind to `127.0.0.1` by default (override `BIND_ADDR` to expose). The demo admin account (`admin` / `admin`) comes from `AC_INIT_ADMIN_PASSWORD` in the local dev Compose files only — override or unset it before any public deployment.
 
+Persistent volumes declared in `docker-compose.yml` (mount these in production OCI deployments so runtime state survives container restarts):
+- `/data/uploads` — user & admin media uploads
+- `/app/data` — deck-image cache and runtime data
+- `/app/features/cards/data`, `/app/features/events/data`, `/app/features/tournaments/data` — feature-specific runtime caches & metadata
+
 To reset the database: `docker compose down -v && docker compose up -d --wait`
 
 ---

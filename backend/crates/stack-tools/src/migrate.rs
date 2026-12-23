@@ -24,11 +24,28 @@ CREATE TABLE IF NOT EXISTS `{prefix}sessions` (
     `user_id`    INT             DEFAULT NULL,
     `data`       MEDIUMTEXT      NOT NULL,
     `expires_at` BIGINT UNSIGNED NOT NULL,
+    `version`    BIGINT UNSIGNED NOT NULL DEFAULT 1,
     `created_at` DATETIME        NOT NULL DEFAULT CURRENT_TIMESTAMP,
     `updated_at` DATETIME        NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
     KEY `idx_sessions_expires` (`expires_at`),
     KEY `idx_sessions_user`    (`user_id`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+
+SET @col_exists = (
+    SELECT COUNT(*)
+    FROM INFORMATION_SCHEMA.COLUMNS
+    WHERE TABLE_SCHEMA = DATABASE()
+      AND TABLE_NAME = '{prefix}sessions'
+      AND COLUMN_NAME = 'version'
+);
+SET @sql = IF(
+    @col_exists = 0,
+    'ALTER TABLE `{prefix}sessions` ADD COLUMN `version` BIGINT UNSIGNED NOT NULL DEFAULT 1 AFTER `expires_at`',
+    'DO 1'
+);
+PREPARE _stmt FROM @sql;
+EXECUTE _stmt;
+DEALLOCATE PREPARE _stmt;
 "#;
 
 /// Where a migration file was discovered relative to `sql_dir`.

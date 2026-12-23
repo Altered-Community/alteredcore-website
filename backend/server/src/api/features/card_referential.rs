@@ -575,7 +575,7 @@ fn relay_cardapi_json(result: Result<(u16, String, String), String>) -> Response
 /// `GET/POST/PATCH/PUT/DELETE /api/card-referential/cardapi?path=/api/...`
 pub async fn handle_cardapi(
     state: &Arc<HostState>,
-    ctx: SessionContext,
+    ctx: &SessionContext,
     method: &Method,
     headers: &HeaderMap,
     query: &MultiQuery,
@@ -583,13 +583,11 @@ pub async fn handle_cardapi(
 ) -> Response {
     let path = query.scalar("path").unwrap_or("");
     let Some(rule) = match_cardapi_route(method, path) else {
-        let mut resp = cr_error_response(
+        return cr_error_response(
             StatusCode::NOT_FOUND,
             "route_not_allowed",
             "Unsupported CardApi proxy path or method.",
         );
-        ctx.commit(state, resp.headers_mut()).await;
-        return resp;
     };
 
     let has_sec = match rule.any_of_sections {
@@ -597,56 +595,44 @@ pub async fn handle_cardapi(
         None => ctx.admin.has_section(rule.section),
     };
     if !has_sec {
-        let mut resp = cr_error_response(
+        return cr_error_response(
             StatusCode::FORBIDDEN,
             "forbidden",
             "You do not have access to this section.",
         );
-        ctx.commit(state, resp.headers_mut()).await;
-        return resp;
     }
 
     let is_true_super = ctx.admin.is_super_admin && !ctx.admin.is_previewing;
     let mut reencoded_body: Option<String> = None;
-    let mut extra_headers: Vec<(&'static str, String)> = Vec::new();
 
-    if rule.write {
+    let extra_headers: Vec<(&'static str, String)> = if rule.write {
         if body.len() > MAX_WRITE_BODY_BYTES {
-            let mut resp = cr_error_response(
+            return cr_error_response(
                 StatusCode::PAYLOAD_TOO_LARGE,
                 "payload_too_large",
                 "Request body exceeds the 1 MiB limit.",
             );
-            ctx.commit(state, resp.headers_mut()).await;
-            return resp;
         }
         let csrf = extract_csrf_from_body_or_header(headers, body);
         if !ctx.data.csrf_valid(csrf.as_deref()) {
-            let mut resp =
-                cr_error_response(StatusCode::FORBIDDEN, "csrf", "Invalid CSRF token.");
-            ctx.commit(state, resp.headers_mut()).await;
-            return resp;
+            return cr_error_response(StatusCode::FORBIDDEN, "csrf", "Invalid CSRF token.");
         }
         if !evaluate_write_perm(ctx.admin.effective_group.as_ref(), is_true_super, rule.section, false) {
-            let mut resp = cr_error_response(
+            return cr_error_response(
                 StatusCode::FORBIDDEN,
                 "forbidden",
                 "You do not have permission to edit this section.",
             );
-            ctx.commit(state, resp.headers_mut()).await;
-            return resp;
         }
         if !body.is_empty() {
             let decoded: Value = match serde_json::from_slice::<Value>(body) {
                 Ok(v) if v.is_object() || v.is_array() => v,
                 _ => {
-                    let mut resp = cr_error_response(
+                    return cr_error_response(
                         StatusCode::BAD_REQUEST,
                         "invalid_json",
                         "Expected a valid JSON object or array body.",
                     );
-                    ctx.commit(state, resp.headers_mut()).await;
-                    return resp;
                 }
             };
             let req_pub = payload_requests_publish(&decoded);
@@ -664,28 +650,23 @@ pub async fn handle_cardapi(
                 } else {
                     "Changing publication status (isPublic) requires publish permission."
                 };
-                let mut resp =
-                    cr_error_response(StatusCode::FORBIDDEN, "publish_forbidden", detail);
-                ctx.commit(state, resp.headers_mut()).await;
-                return resp;
+                return cr_error_response(StatusCode::FORBIDDEN, "publish_forbidden", detail);
             }
             reencoded_body = serde_json::to_string(&decoded).ok();
         }
         let caps = evaluate_actor_capabilities(&ctx.admin);
-        extra_headers = format_capability_headers(&caps, true);
-    } else if *method == Method::GET && path.starts_with("/api/admin/history") {
+        format_capability_headers(&caps, true)
+    } else {
         let caps = evaluate_actor_capabilities(&ctx.admin);
-        extra_headers = format_capability_headers(&caps, false);
-    }
+        format_capability_headers(&caps, false)
+    };
 
     if !is_configured(state) {
-        let mut resp = cr_error_response(
+        return cr_error_response(
             StatusCode::SERVICE_UNAVAILABLE,
             "not_configured",
             "CardApi is not configured on this server.",
         );
-        ctx.commit(state, resp.headers_mut()).await;
-        return resp;
     }
 
     let fwd_query: Vec<(String, String)> = query
@@ -697,7 +678,7 @@ pub async fn handle_cardapi(
 
     let res = call_cardapi_json(
         state,
-        &ctx,
+        ctx,
         method.clone(),
         path,
         &fwd_query,
@@ -736,13 +717,11 @@ pub async fn handle_cardapi(
             .await;
     }
 
-    let mut resp = relay_cardapi_json(res);
-    ctx.commit(state, resp.headers_mut()).await;
-    resp
+    relay_cardapi_json(res)
 }
 
 /// `GET /api/card-referential/context` — exact port of `features/card-referential/api/context.php`.
-pub async fn handle_context(state: &Arc<HostState>, ctx: SessionContext) -> Response {
+pub async fn handle_context(state: &Arc<HostState>, ctx: &SessionContext) -> Response {
     let is_true_super = ctx.admin.is_super_admin && !ctx.admin.is_previewing;
     let actor_sub = ctx
         .data
@@ -819,52 +798,43 @@ pub async fn handle_context(state: &Arc<HostState>, ctx: SessionContext) -> Resp
         header::CACHE_CONTROL,
         HeaderValue::from_static("private, no-store"),
     );
-    ctx.commit(state, resp.headers_mut()).await;
     resp
 }
 
 /// `POST /api/card-referential/revert` — exact port of `features/card-referential/api/revert.php`.
 pub async fn handle_revert(
     state: &Arc<HostState>,
-    ctx: SessionContext,
+    ctx: &SessionContext,
     headers: &HeaderMap,
     body: &[u8],
 ) -> Response {
     if !HISTORY_READ_SECTIONS.iter().any(|s| ctx.admin.has_section(s)) {
-        let mut resp = cr_error_response(
+        return cr_error_response(
             StatusCode::FORBIDDEN,
             "forbidden",
             "History section access required.",
         );
-        ctx.commit(state, resp.headers_mut()).await;
-        return resp;
     }
     if !can_edit_any_domain(&ctx.admin) {
-        let mut resp = cr_error_response(
+        return cr_error_response(
             StatusCode::FORBIDDEN,
             "forbidden",
             "Edit permission required to revert changes.",
         );
-        ctx.commit(state, resp.headers_mut()).await;
-        return resp;
     }
     let parsed: Value = match serde_json::from_slice::<Value>(body) {
         Ok(v) if v.is_object() => v,
         _ => {
-            let mut resp = cr_error_response(
+            return cr_error_response(
                 StatusCode::BAD_REQUEST,
                 "invalid_json",
                 "Expected a JSON body.",
             );
-            ctx.commit(state, resp.headers_mut()).await;
-            return resp;
         }
     };
     let csrf = extract_csrf_from_body_or_header(headers, body);
     if !ctx.data.csrf_valid(csrf.as_deref()) {
-        let mut resp = cr_error_response(StatusCode::FORBIDDEN, "csrf", "Invalid CSRF token.");
-        ctx.commit(state, resp.headers_mut()).await;
-        return resp;
+        return cr_error_response(StatusCode::FORBIDDEN, "csrf", "Invalid CSRF token.");
     }
 
     let kind = parsed.get("kind").and_then(Value::as_str).unwrap_or("");
@@ -884,23 +854,19 @@ pub async fn handle_revert(
             } else if t == "discard_draft" || t == "create_revert_draft" {
                 Some(t.to_string())
             } else {
-                let mut resp = cr_error_response(
+                return cr_error_response(
                     StatusCode::BAD_REQUEST,
                     "invalid_mode",
                     "Expected expectedMode to be discard_draft or create_revert_draft.",
                 );
-                ctx.commit(state, resp.headers_mut()).await;
-                return resp;
             }
         }
         _ => {
-            let mut resp = cr_error_response(
+            return cr_error_response(
                 StatusCode::BAD_REQUEST,
                 "invalid_mode",
                 "Expected expectedMode to be a string or null.",
             );
-            ctx.commit(state, resp.headers_mut()).await;
-            return resp;
         }
     };
 
@@ -911,25 +877,21 @@ pub async fn handle_revert(
             if t.is_empty() {
                 None
             } else if t.chars().count() > 500 {
-                let mut resp = cr_error_response(
+                return cr_error_response(
                     StatusCode::BAD_REQUEST,
                     "invalid_reason",
                     "Reason must not exceed 500 characters.",
                 );
-                ctx.commit(state, resp.headers_mut()).await;
-                return resp;
             } else {
                 Some(t.to_string())
             }
         }
         _ => {
-            let mut resp = cr_error_response(
+            return cr_error_response(
                 StatusCode::BAD_REQUEST,
                 "invalid_reason",
                 "Expected reason to be a string or null.",
             );
-            ctx.commit(state, resp.headers_mut()).await;
-            return resp;
         }
     };
 
@@ -951,23 +913,19 @@ pub async fn handle_revert(
     {
         format!("/api/admin/history/batches/{id}/revert")
     } else {
-        let mut resp = cr_error_response(
+        return cr_error_response(
             StatusCode::BAD_REQUEST,
             "invalid_target",
             "Expected kind=change with positive numeric id or kind=batch with UUID id.",
         );
-        ctx.commit(state, resp.headers_mut()).await;
-        return resp;
     };
 
     if !is_configured(state) {
-        let mut resp = cr_error_response(
+        return cr_error_response(
             StatusCode::SERVICE_UNAVAILABLE,
             "not_configured",
             "CardApi is not configured on this server.",
         );
-        ctx.commit(state, resp.headers_mut()).await;
-        return resp;
     }
 
     let payload = json!({
@@ -981,7 +939,7 @@ pub async fn handle_revert(
 
     let res = call_cardapi_json(
         state,
-        &ctx,
+        ctx,
         Method::POST,
         &target_path,
         &[],
@@ -989,45 +947,37 @@ pub async fn handle_revert(
         &cap_headers,
     )
     .await;
-    let mut resp = relay_cardapi_json(res);
-    ctx.commit(state, resp.headers_mut()).await;
-    resp
+    relay_cardapi_json(res)
 }
 
 /// `GET /api/card-referential/source-art?reference=REF` — streaming up to 20 MiB + color space header.
 pub async fn handle_source_art(
     state: &Arc<HostState>,
-    ctx: SessionContext,
+    ctx: &SessionContext,
     query: &MultiQuery,
 ) -> Response {
     if !ctx.admin.has_section("cardref-cards") && !ctx.admin.has_section("cardref-releases") {
-        let mut resp = cr_error_response(
+        return cr_error_response(
             StatusCode::FORBIDDEN,
             "forbidden",
             "Card or Releases section access required.",
         );
-        ctx.commit(state, resp.headers_mut()).await;
-        return resp;
     }
     if !is_configured(state) {
-        let mut resp = cr_error_response(
+        return cr_error_response(
             StatusCode::SERVICE_UNAVAILABLE,
             "not_configured",
             "CardApi is not configured on this server.",
         );
-        ctx.commit(state, resp.headers_mut()).await;
-        return resp;
     }
 
     let reference = query.scalar("reference").map(str::trim).unwrap_or("");
     if !is_valid_print_ref(reference) {
-        let mut resp = cr_error_response(
+        return cr_error_response(
             StatusCode::UNPROCESSABLE_ENTITY,
             "invalid_reference",
             "Invalid print reference.",
         );
-        ctx.commit(state, resp.headers_mut()).await;
-        return resp;
     }
 
     let base = state.config.services.cardapi_url.trim().trim_end_matches('/');
@@ -1039,7 +989,7 @@ pub async fn handle_source_art(
         .get(&url)
         .timeout(Duration::from_secs(30))
         .header("X-Api-Key", state.config.services.cardapi_admin_key.trim());
-    for (k, v) in actor_headers(&ctx) {
+    for (k, v) in actor_headers(ctx) {
         req = req.header(k, v);
     }
     let caps = evaluate_actor_capabilities(&ctx.admin);
@@ -1049,13 +999,11 @@ pub async fn handle_source_art(
     let mut upstream = match req.send().await {
         Ok(r) => r,
         Err(err) => {
-            let mut resp = cr_error_response(
+            return cr_error_response(
                 StatusCode::BAD_GATEWAY,
                 "cardapi_unreachable",
                 &format!("Unable to reach CardApi: {err}"),
             );
-            ctx.commit(state, resp.headers_mut()).await;
-            return resp;
         }
     };
 
@@ -1075,32 +1023,26 @@ pub async fn handle_source_art(
     let mut buf: Vec<u8> = Vec::new();
     while let Ok(Some(chunk)) = upstream.chunk().await {
         if buf.len() + chunk.len() > SOURCE_ART_MAX_BYTES {
-            let mut resp = cr_error_response(
+            return cr_error_response(
                 StatusCode::BAD_GATEWAY,
                 "upstream_too_large",
                 "Upstream source-art response exceeded the maximum allowed size.",
             );
-            ctx.commit(state, resp.headers_mut()).await;
-            return resp;
         }
         buf.extend_from_slice(&chunk);
     }
 
     if !(200..300).contains(&status) {
         let body_str = String::from_utf8_lossy(&buf).into_owned();
-        let mut resp = relay_cardapi_json(Ok((status, ct, body_str)));
-        ctx.commit(state, resp.headers_mut()).await;
-        return resp;
+        return relay_cardapi_json(Ok((status, ct, body_str)));
     }
 
     let Some(safe_mime) = normalize_source_art_mime(&ct) else {
-        let mut resp = cr_error_response(
+        return cr_error_response(
             StatusCode::BAD_GATEWAY,
             "invalid_upstream_media_type",
             "Upstream source-art returned an unsupported Content-Type.",
         );
-        ctx.commit(state, resp.headers_mut()).await;
-        return resp;
     };
 
     let mut resp = (StatusCode::OK, buf).into_response();
@@ -1118,26 +1060,23 @@ pub async fn handle_source_art(
         header::CACHE_CONTROL,
         HeaderValue::from_static("no-store"),
     );
-    ctx.commit(state, resp.headers_mut()).await;
     resp
 }
 
 /// `POST /api/card-referential/upload-images?reference=REF` — multipart PNG/JPEG/WebP proxy.
 pub async fn handle_upload_images(
     state: &Arc<HostState>,
-    ctx: SessionContext,
+    ctx: &SessionContext,
     headers: &HeaderMap,
     query: &MultiQuery,
     mut multipart: Multipart,
 ) -> Response {
     if !ctx.admin.has_section("cardref-cards") && !ctx.admin.has_section("cardref-releases") {
-        let mut resp = cr_error_response(
+        return cr_error_response(
             StatusCode::FORBIDDEN,
             "forbidden",
             "Card or Releases section access required.",
         );
-        ctx.commit(state, resp.headers_mut()).await;
-        return resp;
     }
 
     let is_true_super = ctx.admin.is_super_admin && !ctx.admin.is_previewing;
@@ -1150,13 +1089,11 @@ pub async fn handle_upload_images(
         false,
     );
     if !can_edit_cards && !can_edit_releases {
-        let mut resp = cr_error_response(
+        return cr_error_response(
             StatusCode::FORBIDDEN,
             "forbidden",
             "You do not have permission to edit cards or publish releases.",
         );
-        ctx.commit(state, resp.headers_mut()).await;
-        return resp;
     }
 
     let mut csrf_token = headers
@@ -1175,11 +1112,7 @@ pub async fn handle_upload_images(
         let field = match multipart.next_field().await {
             Ok(Some(f)) => f,
             Ok(None) => break,
-            Err(err) => {
-                let mut resp = multipart_error_response(err);
-                ctx.commit(state, resp.headers_mut()).await;
-                return resp;
-            }
+            Err(err) => return multipart_error_response(err),
         };
         let Some(name) = field.name().map(str::to_string) else {
             continue;
@@ -1187,11 +1120,7 @@ pub async fn handle_upload_images(
         if name == "csrf_token" {
             let t = match field.text().await {
                 Ok(t) => t,
-                Err(err) => {
-                    let mut resp = multipart_error_response(err);
-                    ctx.commit(state, resp.headers_mut()).await;
-                    return resp;
-                }
+                Err(err) => return multipart_error_response(err),
             };
             if csrf_token.is_none() {
                 csrf_token = Some(t);
@@ -1201,11 +1130,7 @@ pub async fn handle_upload_images(
         if name == "reference" {
             let t = match field.text().await {
                 Ok(t) => t,
-                Err(err) => {
-                    let mut resp = multipart_error_response(err);
-                    ctx.commit(state, resp.headers_mut()).await;
-                    return resp;
-                }
+                Err(err) => return multipart_error_response(err),
             };
             if reference.is_empty() {
                 reference = t.trim().to_string();
@@ -1215,22 +1140,16 @@ pub async fn handle_upload_images(
         if name == "artConfig" {
             let t = match field.text().await {
                 Ok(t) => t,
-                Err(err) => {
-                    let mut resp = multipart_error_response(err);
-                    ctx.commit(state, resp.headers_mut()).await;
-                    return resp;
-                }
+                Err(err) => return multipart_error_response(err),
             };
             let tr = t.trim().to_string();
             if !tr.is_empty() {
                 if !can_edit_cards {
-                    let mut resp = cr_error_response(
+                    return cr_error_response(
                         StatusCode::FORBIDDEN,
                         "forbidden",
                         "Updating artConfig requires cardref-cards edit permission.",
                     );
-                    ctx.commit(state, resp.headers_mut()).await;
-                    return resp;
                 }
                 art_config = Some(tr);
             }
@@ -1239,11 +1158,7 @@ pub async fn handle_upload_images(
         if name == "reason" {
             let t = match field.text().await {
                 Ok(t) => t,
-                Err(err) => {
-                    let mut resp = multipart_error_response(err);
-                    ctx.commit(state, resp.headers_mut()).await;
-                    return resp;
-                }
+                Err(err) => return multipart_error_response(err),
             };
             reason = Some(t);
             continue;
@@ -1252,13 +1167,11 @@ pub async fn handle_upload_images(
             continue;
         }
         if name == "source" && !can_edit_cards {
-            let mut resp = cr_error_response(
+            return cr_error_response(
                 StatusCode::FORBIDDEN,
                 "forbidden",
                 "Uploading raw source artwork requires cardref-cards edit permission.",
             );
-            ctx.commit(state, resp.headers_mut()).await;
-            return resp;
         }
         let fname = field
             .file_name()
@@ -1268,64 +1181,48 @@ pub async fn handle_upload_images(
             .to_string();
         let bytes = match field.bytes().await {
             Ok(b) => b,
-            Err(err) => {
-                let mut resp = multipart_error_response(err);
-                ctx.commit(state, resp.headers_mut()).await;
-                return resp;
-            }
+            Err(err) => return multipart_error_response(err),
         };
         if bytes.is_empty() || bytes.len() > UPLOAD_MAX_SIZE {
-            let mut resp = cr_error_response(
+            return cr_error_response(
                 StatusCode::UNPROCESSABLE_ENTITY,
                 "upload_error",
                 &format!("Uploaded file for {name} must be non-empty and within 5 MiB."),
             );
-            ctx.commit(state, resp.headers_mut()).await;
-            return resp;
         }
         let Some(mime) = detect_image_magic_mime(&bytes) else {
-            let mut resp = cr_error_response(
+            return cr_error_response(
                 StatusCode::UNPROCESSABLE_ENTITY,
                 "unsupported_media_type",
                 &format!("Unsupported image format for {name}. Expected PNG, JPEG, or WebP."),
             );
-            ctx.commit(state, resp.headers_mut()).await;
-            return resp;
         };
         files.push((name, fname, mime, bytes.to_vec()));
     }
 
     if !ctx.data.csrf_valid(csrf_token.as_deref()) {
-        let mut resp = cr_error_response(StatusCode::FORBIDDEN, "csrf", "Invalid CSRF token.");
-        ctx.commit(state, resp.headers_mut()).await;
-        return resp;
+        return cr_error_response(StatusCode::FORBIDDEN, "csrf", "Invalid CSRF token.");
     }
     if !is_valid_print_ref(&reference) {
-        let mut resp = cr_error_response(
+        return cr_error_response(
             StatusCode::UNPROCESSABLE_ENTITY,
             "invalid_reference",
             "Invalid print reference.",
         );
-        ctx.commit(state, resp.headers_mut()).await;
-        return resp;
     }
     if files.is_empty() && art_config.is_none() {
-        let mut resp = cr_error_response(
+        return cr_error_response(
             StatusCode::UNPROCESSABLE_ENTITY,
             "empty_upload",
             "No files or artConfig supplied.",
         );
-        ctx.commit(state, resp.headers_mut()).await;
-        return resp;
     }
     if !is_configured(state) {
-        let mut resp = cr_error_response(
+        return cr_error_response(
             StatusCode::SERVICE_UNAVAILABLE,
             "not_configured",
             "CardApi is not configured on this server.",
         );
-        ctx.commit(state, resp.headers_mut()).await;
-        return resp;
     }
 
     let mut form = Form::new();
@@ -1352,7 +1249,7 @@ pub async fn handle_upload_images(
         .header(header::ACCEPT, "application/json")
         .header("X-Api-Key", state.config.services.cardapi_admin_key.trim())
         .multipart(form);
-    for (k, v) in actor_headers(&ctx) {
+    for (k, v) in actor_headers(ctx) {
         req = req.header(k, v);
     }
     let caps = evaluate_actor_capabilities(&ctx.admin);
@@ -1374,27 +1271,23 @@ pub async fn handle_upload_images(
         }
         Err(e) => Err(format!("Unable to reach CardApi: {e}")),
     };
-    let mut resp = relay_cardapi_json(res);
-    ctx.commit(state, resp.headers_mut()).await;
-    resp
+    relay_cardapi_json(res)
 }
 
 /// `POST /api/card-referential/upload-logo?reference=SET` — multipart SVG/PNG set logo proxy.
 pub async fn handle_upload_logo(
     state: &Arc<HostState>,
-    ctx: SessionContext,
+    ctx: &SessionContext,
     headers: &HeaderMap,
     query: &MultiQuery,
     mut multipart: Multipart,
 ) -> Response {
     if !ctx.admin.has_section("cardref-catalog") {
-        let mut resp = cr_error_response(
+        return cr_error_response(
             StatusCode::FORBIDDEN,
             "forbidden",
             "Catalog section access required.",
         );
-        ctx.commit(state, resp.headers_mut()).await;
-        return resp;
     }
     let is_true_super = ctx.admin.is_super_admin && !ctx.admin.is_previewing;
     if !evaluate_write_perm(
@@ -1403,13 +1296,11 @@ pub async fn handle_upload_logo(
         "cardref-catalog",
         false,
     ) {
-        let mut resp = cr_error_response(
+        return cr_error_response(
             StatusCode::FORBIDDEN,
             "forbidden",
             "You do not have permission to edit catalog sets.",
         );
-        ctx.commit(state, resp.headers_mut()).await;
-        return resp;
     }
 
     let mut csrf_token = headers
@@ -1427,11 +1318,7 @@ pub async fn handle_upload_logo(
         let field = match multipart.next_field().await {
             Ok(Some(f)) => f,
             Ok(None) => break,
-            Err(err) => {
-                let mut resp = multipart_error_response(err);
-                ctx.commit(state, resp.headers_mut()).await;
-                return resp;
-            }
+            Err(err) => return multipart_error_response(err),
         };
         let Some(name) = field.name().map(str::to_string) else {
             continue;
@@ -1439,11 +1326,7 @@ pub async fn handle_upload_logo(
         if name == "csrf_token" {
             let t = match field.text().await {
                 Ok(t) => t,
-                Err(err) => {
-                    let mut resp = multipart_error_response(err);
-                    ctx.commit(state, resp.headers_mut()).await;
-                    return resp;
-                }
+                Err(err) => return multipart_error_response(err),
             };
             if csrf_token.is_none() {
                 csrf_token = Some(t);
@@ -1453,11 +1336,7 @@ pub async fn handle_upload_logo(
         if name == "reference" {
             let t = match field.text().await {
                 Ok(t) => t,
-                Err(err) => {
-                    let mut resp = multipart_error_response(err);
-                    ctx.commit(state, resp.headers_mut()).await;
-                    return resp;
-                }
+                Err(err) => return multipart_error_response(err),
             };
             if reference.is_empty() {
                 reference = t.trim().to_ascii_uppercase();
@@ -1467,11 +1346,7 @@ pub async fn handle_upload_logo(
         if name == "reason" {
             let t = match field.text().await {
                 Ok(t) => t,
-                Err(err) => {
-                    let mut resp = multipart_error_response(err);
-                    ctx.commit(state, resp.headers_mut()).await;
-                    return resp;
-                }
+                Err(err) => return multipart_error_response(err),
             };
             let tr = t.trim().to_string();
             if !tr.is_empty() {
@@ -1488,47 +1363,35 @@ pub async fn handle_upload_logo(
                 .to_string();
             let bytes = match field.bytes().await {
                 Ok(b) => b,
-                Err(err) => {
-                    let mut resp = multipart_error_response(err);
-                    ctx.commit(state, resp.headers_mut()).await;
-                    return resp;
-                }
+                Err(err) => return multipart_error_response(err),
             };
             logo_file = Some((fname, bytes.to_vec()));
         }
     }
 
     if !ctx.data.csrf_valid(csrf_token.as_deref()) {
-        let mut resp = cr_error_response(StatusCode::FORBIDDEN, "csrf", "Invalid CSRF token.");
-        ctx.commit(state, resp.headers_mut()).await;
-        return resp;
+        return cr_error_response(StatusCode::FORBIDDEN, "csrf", "Invalid CSRF token.");
     }
     if !is_valid_set_ref(&reference) {
-        let mut resp = cr_error_response(
+        return cr_error_response(
             StatusCode::UNPROCESSABLE_ENTITY,
             "invalid_reference",
             "Invalid set reference.",
         );
-        ctx.commit(state, resp.headers_mut()).await;
-        return resp;
     }
     let Some((fname, bytes)) = logo_file else {
-        let mut resp = cr_error_response(
+        return cr_error_response(
             StatusCode::UNPROCESSABLE_ENTITY,
             "upload_error",
             "Logo file is required.",
         );
-        ctx.commit(state, resp.headers_mut()).await;
-        return resp;
     };
     if bytes.is_empty() || bytes.len() > UPLOAD_MAX_SIZE {
-        let mut resp = cr_error_response(
+        return cr_error_response(
             StatusCode::UNPROCESSABLE_ENTITY,
             "upload_error",
             "Logo file must be non-empty and under 5 MiB.",
         );
-        ctx.commit(state, resp.headers_mut()).await;
-        return resp;
     }
 
     let is_png = bytes.starts_with(PNG_MAGIC);
@@ -1540,54 +1403,44 @@ pub async fn handle_upload_logo(
 
     let send_mime = if looks_svg {
         if bytes.len() > UPLOAD_MAX_SIZE_SVG {
-            let mut resp = cr_error_response(
+            return cr_error_response(
                 StatusCode::UNPROCESSABLE_ENTITY,
                 "svg_too_large",
                 "SVG logo exceeds the maximum allowed size.",
             );
-            ctx.commit(state, resp.headers_mut()).await;
-            return resp;
         }
         if !validate_safe_svg(&bytes) {
-            let mut resp = cr_error_response(
+            return cr_error_response(
                 StatusCode::UNPROCESSABLE_ENTITY,
                 "unsafe_svg",
                 "SVG contains disallowed elements or attributes.",
             );
-            ctx.commit(state, resp.headers_mut()).await;
-            return resp;
         }
         "image/svg+xml"
     } else if is_png {
         "image/png"
     } else {
-        let mut resp = cr_error_response(
+        return cr_error_response(
             StatusCode::UNPROCESSABLE_ENTITY,
             "unsupported_format",
             "Only SVG or PNG set logos are supported.",
         );
-        ctx.commit(state, resp.headers_mut()).await;
-        return resp;
     };
 
     if !is_configured(state) {
-        let mut resp = cr_error_response(
+        return cr_error_response(
             StatusCode::SERVICE_UNAVAILABLE,
             "not_configured",
             "CardApi is not configured on this server.",
         );
-        ctx.commit(state, resp.headers_mut()).await;
-        return resp;
     }
 
     let Ok(part) = Part::bytes(bytes).file_name(fname).mime_str(send_mime) else {
-        let mut resp = cr_error_response(
+        return cr_error_response(
             StatusCode::INTERNAL_SERVER_ERROR,
             "upload_error",
             "Failed to build multipart payload.",
         );
-        ctx.commit(state, resp.headers_mut()).await;
-        return resp;
     };
     let mut form = Form::new().part("file", part);
     if let Some(r) = reason {
@@ -1604,7 +1457,7 @@ pub async fn handle_upload_logo(
         .header(header::ACCEPT, "application/json")
         .header("X-Api-Key", state.config.services.cardapi_admin_key.trim())
         .multipart(form);
-    for (k, v) in actor_headers(&ctx) {
+    for (k, v) in actor_headers(ctx) {
         req = req.header(k, v);
     }
     let caps = evaluate_actor_capabilities(&ctx.admin);
@@ -1626,9 +1479,7 @@ pub async fn handle_upload_logo(
         }
         Err(e) => Err(format!("Unable to reach CardApi: {e}")),
     };
-    let mut resp = relay_cardapi_json(res);
-    ctx.commit(state, resp.headers_mut()).await;
-    resp
+    relay_cardapi_json(res)
 }
 
 #[cfg(test)]

@@ -336,7 +336,7 @@ async fn count_placed_votes(db: &Database, user_id: i64) -> i64 {
 /// `GET /api/deck-vote/state` — exact port of `features/deck-vote/api/state.php`.
 pub async fn handle_state(
     state: &Arc<HostState>,
-    ctx: SessionContext,
+    ctx: &SessionContext,
     settings: &HashMap<String, String>,
     policy: &FeaturePolicy,
 ) -> Response {
@@ -477,14 +477,13 @@ pub async fn handle_state(
         header::CACHE_CONTROL,
         HeaderValue::from_static("private, no-store"),
     );
-    ctx.commit(state, resp.headers_mut()).await;
     resp
 }
 
 /// `POST /api/deck-vote/vote` — exact port of `features/deck-vote/api/vote.php`.
 pub async fn handle_vote(
     state: &Arc<HostState>,
-    ctx: SessionContext,
+    ctx: &SessionContext,
     settings: &HashMap<String, String>,
     body: &[u8],
 ) -> Response {
@@ -495,19 +494,16 @@ pub async fn handle_vote(
             header::CACHE_CONTROL,
             HeaderValue::from_static("private, no-store"),
         );
-        ctx.commit(state, resp.headers_mut()).await;
         return resp;
     }
 
     let user_id = ctx.user_id();
     if user_id <= 0 {
-        let mut resp = (
+        return (
             StatusCode::BAD_REQUEST,
             axum::Json(json!({ "error": "invalid" })),
         )
             .into_response();
-        ctx.commit(state, resp.headers_mut()).await;
-        return resp;
     }
     if !dcv_rate_limit_allow(state, user_id, &ctx.meta.client_ip_hash, unix_now()) {
         let mut resp = (
@@ -521,20 +517,17 @@ pub async fn handle_vote(
             header::CACHE_CONTROL,
             HeaderValue::from_static("private, no-store"),
         );
-        ctx.commit(state, resp.headers_mut()).await;
         return resp;
     }
 
     let parsed = match decode_json_body(body, API_JSON_MAX_BODY) {
         Ok(v) => v,
         Err(_) => {
-            let mut resp = (
+            return (
                 StatusCode::BAD_REQUEST,
                 axum::Json(json!({ "error": "invalid" })),
             )
                 .into_response();
-            ctx.commit(state, resp.headers_mut()).await;
-            return resp;
         }
     };
 
@@ -554,23 +547,19 @@ pub async fn handle_vote(
     };
 
     let (Some(deck_id), Ok(tier), Some(frustrating)) = (deck_id, tier, frustrating) else {
-        let mut resp = (
+        return (
             StatusCode::BAD_REQUEST,
             axum::Json(json!({ "error": "invalid" })),
         )
             .into_response();
-        ctx.commit(state, resp.headers_mut()).await;
-        return resp;
     };
 
     let Some(ref db) = state.db else {
-        let mut resp = (
+        return (
             StatusCode::BAD_REQUEST,
             axum::Json(json!({ "error": "invalid" })),
         )
             .into_response();
-        ctx.commit(state, resp.headers_mut()).await;
-        return resp;
     };
 
     let exists_sql = db.q("SELECT 1 FROM {plugin_dcv_decks} WHERE id = ? AND active = 1 LIMIT 1");
@@ -582,13 +571,11 @@ pub async fn handle_vote(
         .flatten()
         .is_some();
     if !exists {
-        let mut resp = (
+        return (
             StatusCode::BAD_REQUEST,
             axum::Json(json!({ "error": "invalid" })),
         )
             .into_response();
-        ctx.commit(state, resp.headers_mut()).await;
-        return resp;
     }
 
     let ok = if tier.is_none() && !frustrating {
@@ -615,13 +602,11 @@ pub async fn handle_vote(
     };
 
     if !ok {
-        let mut resp = (
+        return (
             StatusCode::BAD_REQUEST,
             axum::Json(json!({ "error": "invalid" })),
         )
             .into_response();
-        ctx.commit(state, resp.headers_mut()).await;
-        return resp;
     }
 
     let placed = count_placed_votes(db, user_id).await;
@@ -634,7 +619,6 @@ pub async fn handle_vote(
         header::CACHE_CONTROL,
         HeaderValue::from_static("private, no-store"),
     );
-    ctx.commit(state, resp.headers_mut()).await;
     resp
 }
 

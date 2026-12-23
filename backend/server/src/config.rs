@@ -505,13 +505,16 @@ impl AppConfig {
             .map(PathBuf::from)
             .unwrap_or_else(|| static_dir.join("includes").join("features-manifest.json"));
 
+        let uniques_api_url = crate::search::validate_base_url(&get_or(
+            &["UNIQUES_API_URL", "AC_UNIQUES_API_URL"],
+            "https://search.altered.re",
+        ))
+        .map_err(|msg| anyhow::anyhow!("{msg}"))?;
+
         let services = ServiceUrls {
             cards_api_url: get_or(&["CARDS_API_URL", "AC_CARDS_API_URL"], "https://cards.alteredcore.org"),
             cards_api_public_url: get(&["CARDS_API_PUBLIC_URL", "AC_CARDS_API_PUBLIC_URL"]),
-            uniques_api_url: get_or(
-                &["UNIQUES_API_URL", "AC_UNIQUES_API_URL"],
-                "https://search.altered.re",
-            ),
+            uniques_api_url,
             uniques_api_public_url: get(&[
                 "UNIQUES_API_PUBLIC_URL",
                 "AC_UNIQUES_PUBLIC_URL",

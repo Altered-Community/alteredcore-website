@@ -15,30 +15,24 @@ use super::deck_image::fetch_deck_json;
 /// `GET` / `HEAD /api/cards/deck-oembed` — exact port of `features/cards/api/deck-oembed.php`.
 pub async fn handle_deck_oembed(
     state: &Arc<HostState>,
-    mut ctx: SessionContext,
+    ctx: &mut SessionContext,
     query: &MultiQuery,
 ) -> Response {
     let id = query.scalar("id").unwrap_or("");
     if !deck_preview_valid_id(id) {
-        let mut resp = ApiError::not_found("Deck not found").into_response();
-        ctx.commit(state, resp.headers_mut()).await;
-        return resp;
+        return ApiError::not_found("Deck not found").into_response();
     }
     let lang = deck_preview_lang(query.scalar("lang").unwrap_or(""));
-    let (deck_opt, _) = fetch_deck_json(state, &mut ctx, id, lang, false).await;
+    let (deck_opt, _) = fetch_deck_json(state, ctx, id, lang, false).await;
     let Some(deck_json) = deck_opt else {
-        let mut resp = ApiError::not_found("Deck not found").into_response();
-        ctx.commit(state, resp.headers_mut()).await;
-        return resp;
+        return ApiError::not_found("Deck not found").into_response();
     };
     if !deck_json
         .get("isPublic")
         .and_then(Value::as_bool)
         .unwrap_or(false)
     {
-        let mut resp = ApiError::not_found("Deck not found").into_response();
-        ctx.commit(state, resp.headers_mut()).await;
-        return resp;
+        return ApiError::not_found("Deck not found").into_response();
     }
 
     let site_name = state
