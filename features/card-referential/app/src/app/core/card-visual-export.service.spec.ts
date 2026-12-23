@@ -75,10 +75,13 @@ describe('CardVisualExportService', () => {
   };
 
   beforeEach(() => {
-    hostFetch = vi.fn().mockResolvedValue(
-      new Response(new Blob(['img'], { type: 'image/png' }), {
+    hostFetch = vi.fn().mockImplementation(async () =>
+      new Response('img', {
         status: 200,
-        headers: { 'X-Source-Color-Space': 'adobe-rgb' },
+        headers: {
+          'Content-Type': 'image/png',
+          'X-Source-Color-Space': 'adobe-rgb',
+        },
       }),
     );
     apiMock = {

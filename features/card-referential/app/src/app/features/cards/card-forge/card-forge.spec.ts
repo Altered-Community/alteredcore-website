@@ -883,7 +883,7 @@ describe('CardForge hardening (I4, I5, I10, DestroyRef)', () => {
 
   it('preserves unsaved edits across levels after saveLevel1, saveLevel2, and saveLevel3', async () => {
     vi.spyOn(globalThis, 'fetch').mockImplementation(
-      async () => new Response(new Blob(['webp'], { type: 'image/webp' }), { status: 200 }),
+      async () => new Response('webp', { status: 200, headers: { 'Content-Type': 'image/webp' } }),
     );
     const fam = makeFamily();
     patchFamily.mockResolvedValue({ ...fam, name: { ...fam.name, en_US: 'Renamed Elemental' } });
@@ -952,7 +952,7 @@ describe('CardForge hardening (I4, I5, I10, DestroyRef)', () => {
 
   it('warns when other impacted prints stay visualsStale on saveLevel1 and when alsoApplyTo common refresh fails', async () => {
     vi.spyOn(globalThis, 'fetch').mockImplementation(
-      async () => new Response(new Blob(['webp'], { type: 'image/webp' }), { status: 200 }),
+      async () => new Response('webp', { status: 200, headers: { 'Content-Type': 'image/webp' } }),
     );
     const fam = makeFamily();
     const prC = makePrint({ id: 100, reference: 'ALT_CORE_B_AX_04_C', rarityReference: 'C' });
