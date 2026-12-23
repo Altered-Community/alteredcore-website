@@ -48,6 +48,8 @@ export interface ApiCardDetail {
   artist?: { nickName?: string | null } | null;
   mainEffect?: Record<string, string>;
   echoEffect?: Record<string, string>;
+  /** Ability lines; `gold`: the line per locale with its hand-set gold zones marked `#…#`. */
+  effects?: { gold?: Record<string, string> | null }[];
 }
 
 export interface ApiReferentials {
@@ -76,6 +78,20 @@ export function pickCanonicalCommon<T extends ApiPrintSummary>(
     if (sameSet) return sameSet;
   }
   return commons.find((c) => c.productReference === 'B' && !c.reprintOf) ?? commons[0] ?? null;
+}
+
+/** Gathers the hand-set gold zones of a card's ability lines into `CardRenderData.goldText`; null when there are none. */
+export function goldTextOf(
+  lines: readonly { gold?: Record<string, string> | null }[] | undefined | null,
+): Record<string, string> | null {
+  const byLocale: Record<string, string[]> = {};
+  for (const line of lines ?? []) {
+    for (const [locale, text] of Object.entries(line.gold ?? {})) {
+      if (text.trim()) (byLocale[locale] ??= []).push(text);
+    }
+  }
+  const entries = Object.entries(byLocale).map(([locale, texts]) => [locale, texts.join('\n')]);
+  return entries.length > 0 ? Object.fromEntries(entries) : null;
 }
 
 /**
@@ -115,6 +131,7 @@ export function toCardRenderDataFromApi(
     permanent: print?.permanent ?? null,
     mainEffect: card?.mainEffect ?? {},
     echoEffect: card?.echoEffect ?? {},
+    goldText: goldTextOf(card?.effects),
     flavorText: family.flavorText ?? {},
     collectorNumberFormatted: print?.collectorNumberFormatted ?? null,
     artists: artistName ? [{ name: artistName }] : [],

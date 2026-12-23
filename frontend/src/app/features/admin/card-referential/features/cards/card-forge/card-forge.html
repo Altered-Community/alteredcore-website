@@ -147,6 +147,7 @@
             [(reserve)]="l2Reserve"
             [(permanent)]="l2Permanent"
             [lines]="l2Lines()"
+            [goldViews]="l2GoldViews()"
             [(category)]="l2Category"
             [(errataMode)]="l2ErrataMode"
             [(reason)]="l2Reason"
@@ -157,6 +158,7 @@
             (removeLine)="removeL2Line($event)"
             (addReminder)="onL2AddReminder($event)"
             (removeReminder)="onL2RemoveReminder($event)"
+            (goldChange)="onL2GoldChange($event)"
             (toggleSibling)="onToggleSibling($event)"
             (save)="saveLevel2()"
           />

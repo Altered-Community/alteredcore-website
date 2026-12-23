@@ -1,8 +1,9 @@
 // After changing the comparison, run scripts/generate-official-gold.mjs again (see CONTRIBUTING.md).
-import { resolveRarityRef } from './frames';
+import { resolveLocalizedText } from './cdn';
+import { FRAME_LAYOUTS, resolveRarityRef, selectFrameType } from './frames';
 import { splitEffectRawLines } from './internal-utils';
 import { OFFICIAL_GOLD } from './official-gold';
-import { findReminderRanges } from './text';
+import { echoText, findReminderRanges, splitFeatCompletedEffect } from './text';
 import type { CardRenderData } from './types';
 
 const MIN_FUZZY_LINE_RATIO = 0.35;
@@ -521,4 +522,158 @@ export function highlightRareEffectDiff(
       return highlightSingleLine(ci !== undefined ? commonLines[ci] : null, rl, commonLines.join('\n'));
     })
     .join('\n');
+}
+
+/** A piece of a `#…#`-marked line, as the admin marks it: a word, a keyword, an icon, a punctuation mark or spaces. */
+export interface GoldToken {
+  text: string;
+  gold: boolean;
+  /** Spaces and rules reminders are never gold on their own. */
+  markable: boolean;
+}
+
+// Finer than TOKEN_RE (`l'` and `ennemi` are marked apart), and it covers every character.
+const GOLD_TOKEN_RE = /\[\[.*?\]\]|\[.*?\]|\{[A-Za-z0-9]\}|[^\s[\]{}.,;:!?—•()'’]+['’]?|\s+|[\s\S]/g;
+
+interface MarkedText {
+  plain: string;
+  /** Whether each character of `plain` is gold. */
+  gold: boolean[];
+}
+
+function readMarks(marked: string): MarkedText {
+  let plain = '';
+  let on = false;
+  const gold: boolean[] = [];
+  for (let i = 0; i < marked.length; i++) {
+    if (marked[i] === '#') {
+      on = !on;
+      continue;
+    }
+    plain += marked[i];
+    gold.push(on);
+  }
+  return { plain, gold };
+}
+
+function writeMarks(pieces: Iterable<{ text: string; gold: boolean }>): string {
+  let out = '';
+  let spaces = '';
+  let open = false;
+  for (const { text, gold } of pieces) {
+    if (isWhitespaceOnly(text)) {
+      spaces += text;
+      continue;
+    }
+    if (open && !gold) {
+      out += '#';
+      open = false;
+    }
+    out += spaces;
+    spaces = '';
+    if (!open && gold) {
+      out += '#';
+      open = true;
+    }
+    out += text;
+  }
+  return `${out}${open ? '#' : ''}${spaces}`;
+}
+
+/** Splits a `#…#`-marked text into the pieces an editor lets toggle; {@link markGoldTokens} puts them back together. */
+export function goldTokens(marked: string): GoldToken[] {
+  const { plain, gold } = readMarks(marked);
+  const reminders = findReminderRanges(plain);
+  const out: GoldToken[] = [];
+  let reminderEnd = -1;
+  for (const m of plain.matchAll(GOLD_TOKEN_RE)) {
+    const space = isWhitespaceOnly(m[0]);
+    // A zone that starts or ends inside a word splits it.
+    for (let from = 0, to = 1; to <= m[0].length; to++) {
+      if (to < m[0].length && (space || gold[m.index + to] === gold[m.index + from])) continue;
+      reminderEnd = Math.max(reminderEnd, reminders.get(m.index + from) ?? -1);
+      const markable = !space && m.index + from > reminderEnd;
+      out.push({ text: m[0].slice(from, to), gold: markable && gold[m.index + from], markable });
+      from = to;
+    }
+  }
+  return out;
+}
+
+export function markGoldTokens(tokens: readonly GoldToken[]): string {
+  return writeMarks(tokens);
+}
+
+/** Gold flags of the {@link goldBody} characters of each marked line, by body. */
+function manualGoldByBody(manual: string): Map<string, boolean[]> {
+  const out = new Map<string, boolean[]>();
+  let open = false;
+  for (const raw of splitEffectRawLines(manual)) {
+    const { plain, gold } = readMarks(open ? `#${raw}` : raw);
+    if ((raw.split('#').length - 1) % 2 === 1) open = !open;
+    const flags: boolean[] = [];
+    let pos = 0;
+    for (const seg of splitReminderSegments(plain)) {
+      for (let i = 0; i < seg.text.length; i++, pos++) {
+        if (!seg.isReminder && !/\s/.test(seg.text[i])) flags.push(gold[pos]);
+      }
+    }
+    const body = goldBody(plain);
+    if (body && !out.has(body)) out.set(body, flags);
+  }
+  return out;
+}
+
+/**
+ * Replaces the gold zones of the lines an admin marked by hand. `manual` holds these lines with their `#…#` marks, one
+ * per line; one without any mark has no gold. Spaces and reminders do not matter, and a line whose text has changed
+ * since it was marked keeps its automatic zones.
+ */
+export function applyManualGold(slot: string, manual: string | null | undefined): string {
+  if (!slot.trim() || !manual?.trim()) return slot;
+  const marks = manualGoldByBody(manual);
+  return splitSlotLines(slot)
+    .map((line) => {
+      const plain = line.replaceAll('#', '');
+      const flags = marks.get(goldBody(plain));
+      if (!flags) return line;
+      let pos = 0;
+      return writeMarks(
+        splitReminderSegments(plain).flatMap((seg) =>
+          seg.isReminder
+            ? [{ text: seg.text, gold: false }]
+            : seg.text.split('').map((text) => ({ text, gold: !/\s/.test(text) && flags[pos++] })),
+        ),
+      );
+    })
+    .join('\n');
+}
+
+/**
+ * The main and echo texts a card prints, one ability per line, with `#…#` around the gold zones of a Rare: found by
+ * comparing with `commonCard`, then replaced by the ones set by hand (`goldText`).
+ */
+export function markedEffectTexts(
+  card: CardRenderData,
+  locale: string,
+  commonCard?: CardRenderData | null,
+): { main: string; echo: string } {
+  const isFeat = FRAME_LAYOUTS[selectFrameType(card, locale)].category === 'feat';
+  const textsOf = (source: CardRenderData): { main: string; echo: string } => {
+    const main = resolveLocalizedText(source.mainEffect, locale);
+    const echo = echoText(source.echoEffect, locale);
+    if (!isFeat || echo.trim()) return { main, echo };
+    const split = splitFeatCompletedEffect(main);
+    return split.completed ? { main: split.main, echo: split.completed } : { main, echo };
+  };
+
+  const texts = textsOf(card);
+  if (resolveRarityRef(card) !== 'RARE') return texts;
+  if (commonCard) {
+    const common = textsOf(commonCard);
+    texts.main = highlightRareEffectDiff(common.main, texts.main);
+    texts.echo = highlightRareEffectDiff(common.echo, texts.echo);
+  }
+  const manual = resolveLocalizedText(card.goldText, locale);
+  return { main: applyManualGold(texts.main, manual), echo: applyManualGold(texts.echo, manual) };
 }

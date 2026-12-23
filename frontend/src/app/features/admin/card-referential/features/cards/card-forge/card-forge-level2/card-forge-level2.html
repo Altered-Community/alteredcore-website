@@ -56,12 +56,14 @@
       [lines]="lines()"
       [disabled]="!canEdit()"
       [showReminders]="true"
+      [goldViews]="goldViews()"
       (addLine)="addLine.emit($event)"
       (fragmentChange)="fragmentChange.emit($event)"
       (moveLine)="moveLine.emit($event)"
       (removeLine)="removeLine.emit($event)"
       (addReminder)="addReminder.emit($event)"
       (removeReminder)="removeReminder.emit($event)"
+      (goldChange)="goldChange.emit($event)"
     />
 
     @if (siblingGroups().length > 0 && canEdit()) {

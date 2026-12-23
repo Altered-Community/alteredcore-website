@@ -120,6 +120,7 @@ function areStructuralCardsEqual(a: CardRenderInput, b: CardRenderInput): boolea
     shallowRecordEqual(a.name, b.name) &&
     shallowRecordEqual(a.mainEffect, b.mainEffect) &&
     shallowRecordEqual(a.echoEffect, b.echoEffect) &&
+    shallowRecordEqual(a.goldText ?? {}, b.goldText ?? {}) &&
     shallowRecordEqual(a.flavorText, b.flavorText) &&
     setMetaEqual(a.setMeta, b.setMeta) &&
     commonCardEqual(a.commonCard, b.commonCard)

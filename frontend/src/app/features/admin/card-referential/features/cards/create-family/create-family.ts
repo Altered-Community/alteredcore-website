@@ -249,7 +249,7 @@ export class CreateFamily {
     const uid = this.nextLineUid++;
     this.lines.update((cur) => [
       ...cur,
-      { uid, slot, trigger: null, condition: null, output: null, reminders: [] },
+      { uid, slot, trigger: null, condition: null, output: null, reminders: [], gold: {} },
     ]);
     if (slot === 'ECHO_EFFECT') {
       void this.loadDefaultEchoTrigger().then((trig) => {

@@ -73,10 +73,16 @@ export {
   type TextStyle,
 } from './text';
 export {
+  applyManualGold,
+  goldBody,
+  goldTokens,
   highlightRareEffectDiff,
   isRareDiffMarked,
+  markedEffectTexts,
+  markGoldTokens,
   resolveRareStatDiffs,
   stripRareDiffMarker,
+  type GoldToken,
   type RareStatDiffs,
 } from './rare-diff';
 export {
@@ -136,6 +142,7 @@ export {
 } from './export';
 export {
   DEFAULT_ART_CONFIG,
+  goldTextOf,
   pickCanonicalCommon,
   toCardRenderDataFromApi,
   type ApiCardDetail,

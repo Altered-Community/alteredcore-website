@@ -20,7 +20,7 @@ import { AcIcon } from '@ac/ui/icon';
 import { ReferentialHeaderActions } from '../../../ui/referential-header-actions/referential-header-actions';
 import { ToastService } from '../../../ui/toast/toast.service';
 import { CardPreview } from '../card-preview/card-preview';
-import type { FragmentChangeEvent, MoveLineEvent, ReminderChangeEvent } from '../effect-lines-editor/effect-lines-editor';
+import type { FragmentChangeEvent, GoldChangeEvent, MoveLineEvent, ReminderChangeEvent } from '../effect-lines-editor/effect-lines-editor';
 import type { PickedFragment } from '../fragment-picker/fragment-picker';
 import { CardForgeLevel1 } from './card-forge-level1/card-forge-level1';
 import { CardForgeLevel2 } from './card-forge-level2/card-forge-level2';
@@ -102,6 +102,7 @@ export class CardForge {
   protected readonly l2Reserve = this.state.l2Reserve;
   protected readonly l2Permanent = this.state.l2Permanent;
   protected readonly l2Lines = this.state.l2Lines;
+  protected readonly l2GoldViews = this.state.l2GoldViews;
   protected readonly l2SiblingChecked = this.state.l2SiblingChecked;
   protected readonly l2Category = this.state.l2Category;
   protected readonly l2ErrataMode = this.state.l2ErrataMode;
@@ -335,6 +336,10 @@ export class CardForge {
     this.state.removeL2Reminder(event);
   }
 
+  protected onL2GoldChange(event: GoldChangeEvent): void {
+    this.state.setL2Gold(event);
+  }
+
   protected onToggleSibling(event: { key: string; checked: boolean }): void {
     this.state.toggleSibling(event);
   }
@@ -457,6 +462,14 @@ export class CardForge {
       return;
     }
 
+    // Gold zones are presentation: alone, they do not make the card errated unless asked.
+    const goldOnly =
+      l2ContentDirty &&
+      alsoApplyTo.length === 0 &&
+      !isLevel2ContentDirty(pr, this.cardDetail(), nextStats, lines, { ignoreGold: true });
+    const category =
+      goldOnly && this.l2Category() === 'correction' && this.l2ErrataMode() === 'auto' ? 'form' : this.l2Category();
+
     const reason = this.l2Reason().trim() || null;
     const otherImpactedCount = Math.max(0, this.level2ImpactedPrints().length - 1);
     const warnings: string[] = [];
@@ -467,7 +480,7 @@ export class CardForge {
         stats: { ...nextStats },
         lines,
         ...(alsoApplyTo.length ? { alsoApplyTo } : {}),
-        category: this.l2Category(),
+        category,
         errataMode: this.l2ErrataMode(),
         reason,
       });

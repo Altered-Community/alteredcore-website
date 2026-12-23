@@ -1049,6 +1049,7 @@ describe('CardForge hardening (I4, I5, I10, DestroyRef)', () => {
         condition: null,
         output: { id: 2, type: 'Output', keywordReference: null, text: { en_US: 'Draw.' } },
         reminders: [],
+        gold: {},
       },
     ]);
     expect(comp.isLevel2Dirty()).toBe(true);
@@ -1268,5 +1269,130 @@ describe('CardForge hardening (I4, I5, I10, DestroyRef)', () => {
     expect(root.querySelector<HTMLInputElement>('#cr-l1-name')?.disabled).toBe(false);
     expect(root.querySelector<HTMLInputElement>('#cr-l2-mc')?.disabled).toBe(false);
     expect(root.querySelector<HTMLInputElement>('#cr-l3-colnum')?.disabled).toBe(false);
+  });
+
+  describe('gold text of a Rare', () => {
+    const RARE = 'ALT_CORE_B_AX_04_R1';
+    const fragment = (id: number, fr: string, en: string) => ({
+      id,
+      type: 'Output' as const,
+      keywordReference: null,
+      text: { fr_FR: fr, en_US: en },
+    });
+    const line = (output: ReturnType<typeof fragment>, gold: Record<string, string> | null = null) => ({
+      slot: 'MAIN_EFFECT' as const,
+      displayIndex: 0,
+      trigger: null,
+      condition: null,
+      output,
+      reminders: null,
+      gold,
+    });
+
+    async function mountRare(gold: Record<string, string> | null = null) {
+      const common = makePrint();
+      const rare = makePrint({ id: 101, reference: RARE, rarityReference: 'R' });
+      getFamily.mockResolvedValue({ family: makeFamily(), prints: [rare, common], statuses: {}, uniqueCount: 0 });
+      getCard.mockImplementation(async (ref) =>
+        ref === RARE
+          ? { ...makeDetail(rare), effects: [line(fragment(2, 'Piochez deux cartes.', 'Draw two cards.'), gold)] }
+          : { ...makeDetail(common), effects: [line(fragment(1, 'Piochez une carte.', 'Draw a card.'))] },
+      );
+      fetchSourceArt.mockResolvedValue({ blob: new Blob(['webp'], { type: 'image/webp' }), colorSpace: null });
+      const fixture = await mountForge();
+      await new Promise((r) => setTimeout(r, 0));
+      fixture.detectChanges();
+      const root = fixture.nativeElement as HTMLElement;
+      const words = () => [...root.querySelectorAll<HTMLButtonElement>('.cr-gold-token')];
+      const click = (text: string, shiftKey = false) => {
+        words()
+          .find((b) => b.textContent === text)!
+          .dispatchEvent(new MouseEvent('click', { bubbles: true, shiftKey }));
+        fixture.detectChanges();
+      };
+      return {
+        fixture,
+        root,
+        click,
+        goldWords: () => words().filter((b) => b.getAttribute('aria-pressed') === 'true').map((b) => b.textContent),
+        comp: fixture.componentInstance as unknown as {
+          isLevel2Dirty: () => boolean;
+          previewLang: { set: (v: 'fr' | 'en') => void };
+          previewInput: () => { goldText?: Record<string, string> | null };
+          l2Lines: () => { uid: number }[];
+          l2MainCost: { set: (v: string) => void };
+          setL2Fragment: (uid: number, part: 'output', val: unknown) => void;
+          saveLevel2: () => Promise<void>;
+        },
+      };
+    }
+
+    it('starts from the automatic zones, marks words by hand and saves them without an erratum', async () => {
+      const { comp, root, click, goldWords } = await mountRare();
+      const automatic = goldWords();
+      expect(automatic).toContain('deux');
+      expect(automatic).not.toContain('Piochez');
+      expect(comp.isLevel2Dirty()).toBe(false);
+
+      for (const word of automatic) click(word!);
+      click('Piochez');
+      click('deux', true);
+      expect(goldWords()).toEqual(['Piochez', 'deux']);
+      expect(comp.isLevel2Dirty()).toBe(true);
+      expect(comp.previewInput().goldText).toEqual({ fr_FR: '#Piochez deux# cartes.' });
+      expect(root.querySelector('.cr-line-gold')?.textContent).toContain('choisi à la main');
+
+      await comp.saveLevel2();
+      const [, , body] = updateVariant.mock.calls[0];
+      expect(body.lines![0].gold).toEqual({ fr_FR: '#Piochez deux# cartes.' });
+      expect(body.category).toBe('form');
+      expect(body.errataMode).toBe('auto');
+    });
+
+    it('goes back to automatic, one language at a time', async () => {
+      const { fixture, comp, root, goldWords } = await mountRare({
+        fr_FR: 'Piochez deux #cartes.#',
+        en_US: 'Draw two cards.',
+      });
+      expect(goldWords()).toEqual(['cartes', '.']);
+
+      comp.previewLang.set('en');
+      fixture.detectChanges();
+      expect(goldWords()).toEqual([]);
+
+      root.querySelector<HTMLButtonElement>('.cr-line-gold .ac-button')!.click();
+      fixture.detectChanges();
+      expect(goldWords()).toContain('two');
+      expect(comp.previewInput().goldText).toEqual({ fr_FR: 'Piochez deux #cartes.#' });
+      expect(comp.isLevel2Dirty()).toBe(true);
+    });
+
+    it('drops the zones of a line whose text changes, and keeps the category of a gameplay change', async () => {
+      const { fixture, comp, goldWords } = await mountRare({ fr_FR: '#Piochez# deux cartes.' });
+      expect(goldWords()).toEqual(['Piochez']);
+
+      comp.setL2Fragment(comp.l2Lines()[0].uid, 'output', fragment(3, 'Piochez trois cartes.', 'Draw three cards.'));
+      fixture.detectChanges();
+      expect(goldWords()).toContain('trois');
+      expect(goldWords()).not.toContain('Piochez');
+
+      await comp.saveLevel2();
+      const [, , body] = updateVariant.mock.calls[0];
+      expect(body.lines![0]).not.toHaveProperty('gold');
+      expect(body.category).toBe('correction');
+    });
+
+    it('sends saved zones to the printed visuals', async () => {
+      const { comp } = await mountRare({ fr_FR: '#Piochez# deux cartes.' });
+      comp.l2MainCost.set('5');
+      await comp.saveLevel2();
+      expect(exportAllLocales.mock.calls[0][0].goldText).toEqual({ fr_FR: '#Piochez# deux cartes.' });
+    });
+
+    it('is not offered on a Common', async () => {
+      getCard.mockResolvedValue({ ...makeDetail(), effects: [line(fragment(1, 'Piochez une carte.', 'Draw a card.'))] });
+      const fixture = await mountForge();
+      expect((fixture.nativeElement as HTMLElement).querySelector('.cr-line-gold')).toBeNull();
+    });
   });
 });

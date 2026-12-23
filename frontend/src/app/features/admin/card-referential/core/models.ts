@@ -401,6 +401,8 @@ export interface CardEffectLine {
   condition: EffectFragmentRef | null;
   output: EffectFragmentRef | null;
   reminders?: string[] | null;
+  /** Gold zones set by hand, by locale: the line's text with `#…#` marks. A missing locale is automatic. */
+  gold?: Record<string, string> | null;
 }
 
 export interface CardStatus {
@@ -634,6 +636,7 @@ export interface EffectLineInput {
   conditionId: number | null;
   effectId: number | null;
   reminders?: string[] | null;
+  gold?: Record<string, string> | null;
   slot?: 'MAIN_EFFECT' | 'ECHO_EFFECT';
 }
 
