@@ -1,14 +1,14 @@
 @if (loading()) {
-  <div class="ac-page ac-page--wide home-loading">
+  <div class="ac-page home-page-wide home-loading">
     <span class="ac-skeleton ac-skeleton--panel home-skeleton-hero" aria-hidden="true"></span>
-    <div class="ac-grid home-skeleton-grid">
+    <div class="home-news__grid">
       <span class="ac-skeleton ac-skeleton--panel home-skeleton-card" aria-hidden="true"></span>
       <span class="ac-skeleton ac-skeleton--panel home-skeleton-card" aria-hidden="true"></span>
       <span class="ac-skeleton ac-skeleton--panel home-skeleton-card" aria-hidden="true"></span>
     </div>
   </div>
 } @else if (error()) {
-  <div class="ac-page ac-page--wide">
+  <div class="ac-page home-page-wide">
     <div class="ac-notice ac-notice--danger" role="alert">
       <ac-icon name="circle-alert" />
       <div class="home-err-body">
