@@ -1,6 +1,5 @@
 import { Component, ElementRef, Injector, afterNextRender, computed, effect, inject, input, output, signal, untracked } from '@angular/core';
 import { NgTemplateOutlet } from '@angular/common';
-import { RouterLink } from '@angular/router';
 import { illegalLabel, problemCount, type DeckLegality } from '../../shared/domain/deck-legality';
 import { cardCount } from '../../shared/domain/format-rules';
 import { DeckStore } from '../../shared/domain/deck-store';
@@ -23,7 +22,7 @@ const LONG_NAME = 40;
  */
 @Component({
   selector: 'app-deck-bar',
-  imports: [NgTemplateOutlet, RouterLink, AcCardArt, AcCostCurve, AcRarityLimits, AcTerrainTotals, AcBadge, AcIcon, AcIconButton, AcSkeleton],
+  imports: [NgTemplateOutlet, AcCardArt, AcCostCurve, AcRarityLimits, AcTerrainTotals, AcBadge, AcIcon, AcIconButton, AcSkeleton],
   host: { '[class.reduced]': 'reduced()', '[class.opening]': 'deck.opening()', '[attr.aria-busy]': 'deck.opening() || null' },
   templateUrl: './deck-bar.html',
   styleUrl: './deck-bar.scss',

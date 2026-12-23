@@ -1562,9 +1562,9 @@ test.describe('ReBuilder in the shell · « Partager » in the editor', () => {
     await page.keyboard.press('Escape');
     await expect(dialog).toBeHidden();
 
-    // « Mes decks » of the deck bar leaves the editor (from 768 px; the app bar's back button on phones).
+    // « Mes decks » above the deck bar leaves the editor (from 768 px; the app bar's back button on phones).
     if (!compact) {
-      await page.locator('app-deck-bar').getByRole('link', { name: 'Mes decks' }).click();
+      await page.locator('main').getByRole('link', { name: 'Mes decks', exact: true }).click();
       await expect(page).toHaveURL(/\/pages\/decks(\?|$)/);
       await expect(page.getByRole('list', { name: 'Mes decks' }).locator('ac-deck-card').filter({ hasText: name })).toBeVisible();
     }

@@ -94,7 +94,7 @@
     "deck.page.share": "Share",
     "deck.page.backToDecks": "Back to my decks",
     "deck.page.loading": "Loading deck…",
-    "deck.page.myDecks": "{$START_TAG_AC_ICON}{$CLOSE_TAG_AC_ICON}My decks",
+    "deck.page.myDecks": "My decks",
     "deck.page.views": "Deck views",
     "deck.page.summary": "Deck summary",
     "deck.page.legal": "Legal",
