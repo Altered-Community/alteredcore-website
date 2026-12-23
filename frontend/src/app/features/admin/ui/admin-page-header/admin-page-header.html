@@ -1,0 +1,24 @@
+<header class="ac-page-header admin-header">
+  <div class="admin-header__lead">
+    @if (backLink(); as back) {
+      <a acButton variant="ghost" size="sm" icon="arrow-left" [routerLink]="back" class="admin-header__back">
+        {{ backLabel() }}
+      </a>
+    }
+    <div class="admin-header__title-row">
+      @if (icon(); as iconName) {
+        <ac-icon [name]="iconName" [size]="24" class="admin-header__icon" />
+      }
+      <h1 class="ac-page-header__title">{{ title() }}</h1>
+      @if (count() !== null) {
+        <span class="ac-count ac-count--soft">{{ count() }}</span>
+      }
+    </div>
+    @if (subtitle(); as sub) {
+      <p class="ac-page-header__subtitle">{{ sub }}</p>
+    }
+  </div>
+  <div class="ac-page-header__actions">
+    <ng-content />
+  </div>
+</header>

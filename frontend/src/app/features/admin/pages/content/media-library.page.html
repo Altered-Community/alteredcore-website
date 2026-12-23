@@ -1,0 +1,208 @@
+<div class="admin-page">
+  <app-admin-page-header [title]="pageTitle" icon="images" [count]="images().length">
+    @if (canCreate()) {
+      <button
+        type="button"
+        acButton
+        variant="secondary"
+        size="sm"
+        icon="plus"
+        (click)="toggleNewFolder()"
+        i18n="@@admin.media.newFolder"
+      >
+        Nouveau dossier
+      </button>
+    }
+  </app-admin-page-header>
+
+  @if (canCreate() && showNewFolder()) {
+    <section class="ac-card">
+      <form class="media-folder-form" (submit)="createFolder($event)" novalidate>
+        <div class="ac-field media-folder-form__field">
+          <label class="ac-field__label" for="media-new-folder" i18n="@@admin.media.newFolderLabel">
+            Nom du nouveau dossier
+          </label>
+          <input
+            id="media-new-folder"
+            type="text"
+            class="ac-input admin-mono"
+            maxlength="40"
+            [attr.placeholder]="folderPlaceholder"
+            [disabled]="creatingFolder()"
+            [acTextValue]="newFolderName()"
+            (input)="onNewFolderInput($event)"
+          />
+          @if (folderError(); as fErr) {
+            <p class="ac-field__error">{{ fErr }}</p>
+          }
+        </div>
+        <div class="admin-actions">
+          <button
+            type="submit"
+            acButton
+            variant="primary"
+            size="sm"
+            [disabled]="creatingFolder()"
+            i18n="@@admin.media.createFolder"
+          >
+            Créer
+          </button>
+          <button
+            type="button"
+            acButton
+            variant="ghost"
+            size="sm"
+            (click)="toggleNewFolder()"
+            i18n="@@admin.common.cancel"
+          >Annuler</button>
+        </div>
+      </form>
+    </section>
+  }
+
+  @if (loadingFolders()) {
+    <div class="admin-loading">
+      <span class="ac-spinner" aria-hidden="true"></span>
+      <span i18n="@@admin.media.loadingFolders">Chargement des dossiers…</span>
+    </div>
+  } @else {
+    <div class="media-folders" role="group" [attr.aria-label]="foldersAria">
+      @for (folder of folders(); track folder.name) {
+        <button
+          type="button"
+          class="ac-chip"
+          [attr.aria-pressed]="activeFolder() === folder.name"
+          (click)="selectFolder(folder.name)"
+        >
+          <ac-icon name="folder-open" [size]="15" />
+          <span>{{ folder.name }}</span>
+          <span class="ac-count ac-count--soft">{{ folder.count }}</span>
+        </button>
+      } @empty {
+        <p class="admin-muted" i18n="@@admin.media.noFolders">
+          Aucun dossier pour le moment. Créez-en un pour téléverser des images.
+        </p>
+      }
+    </div>
+
+    @if (canCreate() && activeFolder()) {
+      <section
+        class="ac-card media-dropzone"
+        [class.is-dragover]="dragOver()"
+        (dragover)="onDragOver($event)"
+        (dragleave)="onDragLeave()"
+        (drop)="onDrop($event)"
+      >
+        <input
+          #fileInput
+          id="media-upload-input"
+          type="file"
+          class="media-file-input"
+          multiple
+          accept="image/jpeg,image/png,image/webp,image/gif,image/svg+xml"
+          [disabled]="uploading()"
+          (change)="onFilePicked($event)"
+        />
+
+        @if (uploading()) {
+          <div class="media-upload-progress">
+            <div class="ac-progress">
+              <div class="ac-progress__bar" [style.width.%]="uploadPercent()"></div>
+            </div>
+            <p class="admin-muted media-upload-status">{{ uploadStatus() }}</p>
+          </div>
+        } @else {
+          <div class="media-dropzone__inner">
+            <ac-icon name="cloud-upload" [size]="24" class="media-dropzone__icon" />
+            <div class="media-dropzone__copy">
+              <p class="media-dropzone__title" i18n="@@admin.media.dropPrompt">
+                Glissez-déposez des images ici ou sélectionnez des fichiers
+              </p>
+              <p class="ac-field__hint" i18n="@@admin.media.dropHint">
+                JPG, PNG, WebP, GIF (max 5 Mo) ou SVG (max 2 Mo)
+              </p>
+            </div>
+            <button
+              type="button"
+              acButton
+              variant="secondary"
+              size="sm"
+              icon="upload"
+              (click)="fileInput.click()"
+              i18n="@@admin.media.browseFiles"
+            >
+              Parcourir…
+            </button>
+          </div>
+        }
+      </section>
+    }
+
+    @if (error(); as err) {
+      <div class="ac-notice ac-notice--danger" role="alert">
+        <ac-icon name="circle-alert" [size]="18" />
+        <div>{{ err }}</div>
+      </div>
+    } @else if (loadingImages()) {
+      <div class="admin-loading">
+        <span class="ac-spinner" aria-hidden="true"></span>
+        <span i18n="@@admin.media.loadingFiles">Chargement des images…</span>
+      </div>
+    } @else if (activeFolder()) {
+      @if (images().length > 0) {
+        <div class="media-grid">
+          @for (img of images(); track img.path) {
+            <article class="ac-card ac-card--flush media-card">
+              <a class="media-card__thumb" [href]="img.url" target="_blank" rel="noopener">
+                <img [src]="img.url" [alt]="img.name" loading="lazy" class="media-card__img" />
+              </a>
+              <div class="media-card__body">
+                <div class="media-card__name" [attr.title]="img.name">{{ img.name }}</div>
+                <div class="admin-muted media-card__size">{{ fmtSize(img.size) }}</div>
+                <div class="admin-actions media-card__actions">
+                  <a
+                    acIconButton="external-link"
+                    variant="ghost"
+                    size="sm"
+                    [href]="img.url"
+                    target="_blank"
+                    rel="noopener"
+                    [ariaLabel]="openImageLabel"
+                  ></a>
+
+                  <button
+                    type="button"
+                    [acIconButton]="copiedPath() === img.path ? 'check' : 'copy'"
+                    variant="ghost"
+                    size="sm"
+                    [ariaLabel]="copiedPath() === img.path ? copiedLabel : copyUrlLabel"
+                    (click)="copyUrl(img)"
+                  ></button>
+
+                  @if (canDelete()) {
+                    <button
+                      type="button"
+                      acIconButton="trash-2"
+                      variant="ghost"
+                      size="sm"
+                      [ariaLabel]="deleteLabel"
+                      [disabled]="deletingPath() === img.path"
+                      (click)="deleteImage(img)"
+                    ></button>
+                  }
+                </div>
+              </div>
+            </article>
+          }
+        </div>
+      } @else {
+        <div class="ac-card">
+          <div class="ac-empty">
+            <ac-icon name="image" [size]="28" />
+            <p class="ac-empty__title" i18n="@@admin.media.emptyFolder">Aucune image dans ce dossier.</p>
+          </div>
+        </div>
+      }
+    }
+  }
+</div>

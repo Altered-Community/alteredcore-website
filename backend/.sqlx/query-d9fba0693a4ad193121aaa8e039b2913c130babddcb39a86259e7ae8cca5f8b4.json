@@ -1,0 +1,12 @@
+{
+  "db_name": "MySQL",
+  "query": "UPDATE `community_builders` SET title = ?, desc_en = ?, desc_fr = ?, url = ?, image = ?, deckbuilder_url = ?, deckbuilder_logo = ?, deckbuilder_enabled = ?, is_visible = ?, sort_order = ? WHERE id = ?",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Right": 11
+    },
+    "nullable": []
+  },
+  "hash": "d9fba0693a4ad193121aaa8e039b2913c130babddcb39a86259e7ae8cca5f8b4"
+}

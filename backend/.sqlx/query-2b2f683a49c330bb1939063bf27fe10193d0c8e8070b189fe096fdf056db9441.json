@@ -1,0 +1,12 @@
+{
+  "db_name": "MySQL",
+  "query": "INSERT IGNORE INTO `feedback_rate_limit` (kc_sub, last_at) VALUES (?, ?)",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Right": 2
+    },
+    "nullable": []
+  },
+  "hash": "2b2f683a49c330bb1939063bf27fe10193d0c8e8070b189fe096fdf056db9441"
+}

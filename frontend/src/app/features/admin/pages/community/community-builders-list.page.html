@@ -1,0 +1,179 @@
+<div class="admin-page">
+  <app-admin-page-header [title]="pageTitle" icon="users" [count]="total()">
+    @if (canCreate()) {
+      <a
+        acButton
+        variant="primary"
+        size="sm"
+        icon="plus"
+        routerLink="/admin/community-builders/new"
+        i18n="@@admin.communityBuilders.add"
+      >
+        Ajouter un builder
+      </a>
+    }
+  </app-admin-page-header>
+
+  <app-admin-feature-inactive-banner featureName="Re:Builder" [active]="featureActive()" />
+
+  <form class="admin-toolbar" (submit)="onSearch($event)">
+    <div class="ac-input-icon admin-toolbar__search">
+      <ac-icon name="search" [size]="16" />
+      <label class="cb-sr-only" for="cb-search-q" i18n="@@admin.communityBuilders.searchLabel">
+        Rechercher un builder
+      </label>
+      <input
+        id="cb-search-q"
+        type="search"
+        class="ac-input"
+        [attr.placeholder]="searchPlaceholder"
+        [acTextValue]="query()"
+        (input)="onQueryInput($event)"
+      />
+    </div>
+
+    <button type="submit" acButton variant="secondary" size="sm" icon="search" i18n="@@admin.cms.search">
+      Rechercher
+    </button>
+
+    @if (hasFilters()) {
+      <button type="button" acButton variant="ghost" size="sm" icon="x" (click)="resetFilters()" i18n="@@admin.cms.reset">
+        Réinitialiser
+      </button>
+    }
+  </form>
+
+  @if (loading()) {
+    <div class="admin-loading">
+      <span class="ac-spinner" aria-hidden="true"></span>
+      <span i18n="@@admin.communityBuilders.loading">Chargement des builders communautaires…</span>
+    </div>
+  } @else if (error(); as err) {
+    <div class="ac-notice ac-notice--danger" role="alert">
+      <ac-icon name="circle-alert" [size]="18" />
+      <div>{{ err }}</div>
+    </div>
+  } @else {
+    <div class="ac-table-wrap">
+      <table class="ac-table">
+        <thead>
+          <tr>
+            <th scope="col">#</th>
+            <th scope="col" i18n="@@admin.communityBuilders.colImage">Image</th>
+            <th scope="col" i18n="@@admin.communityBuilders.colTitle">Titre</th>
+            <th scope="col" i18n="@@admin.communityBuilders.colUrl">URL</th>
+            <th scope="col" i18n="@@admin.cms.status">Statut</th>
+            <th scope="col" class="admin-table-center" i18n="@@admin.communityBuilders.colOrder">Ordre</th>
+            <th scope="col" i18n="@@admin.cms.date">Date</th>
+            <th scope="col" class="admin-table-actions" i18n="@@admin.cms.actions">Actions</th>
+          </tr>
+        </thead>
+        <tbody>
+          @for (row of items(); track row.id) {
+            <tr>
+              <td class="admin-muted">{{ row.id }}</td>
+              <td>
+                @if (imageUrl(row.image); as src) {
+                  <img [src]="src" [alt]="row.title" class="admin-thumb admin-thumb--square" loading="lazy" />
+                } @else {
+                  <span class="admin-muted">—</span>
+                }
+              </td>
+              <td>{{ row.title }}</td>
+              <td class="cb-url-cell">
+                @if (safeUrl(row.url); as href) {
+                  <a [href]="href" target="_blank" rel="noopener noreferrer" class="cb-url-link" [attr.title]="row.url">
+                    {{ row.url }}
+                  </a>
+                } @else {
+                  <span class="admin-muted">{{ row.url }}</span>
+                }
+              </td>
+              <td>
+                @if (row.isVisible) {
+                  <span class="ac-badge ac-badge--green" i18n="@@admin.cms.visible">Visible</span>
+                } @else {
+                  <span class="ac-badge" i18n="@@admin.cms.hiddenMasc">Masqué</span>
+                }
+              </td>
+              <td class="admin-table-center admin-muted">{{ row.sortOrder }}</td>
+              <td class="cb-nowrap admin-muted">{{ fmtDate(row.createdAt) }}</td>
+              <td class="admin-table-actions">
+                <div class="admin-actions admin-actions--end">
+                  @if (canPublish()) {
+                    <button
+                      type="button"
+                      [acIconButton]="row.isVisible ? 'eye' : 'eye-off'"
+                      variant="ghost"
+                      size="sm"
+                      [ariaLabel]="row.isVisible ? hideLabel : showLabel"
+                      [attr.aria-pressed]="row.isVisible"
+                      [disabled]="busyId() !== null"
+                      (click)="toggleVisible(row)"
+                    ></button>
+                  }
+
+                  @if (canEdit()) {
+                    <button
+                      type="button"
+                      acIconButton="chevron-up"
+                      variant="ghost"
+                      size="sm"
+                      [ariaLabel]="moveUpLabel"
+                      [disabled]="$first || busyId() !== null"
+                      (click)="move(row, 'up')"
+                    ></button>
+                    <button
+                      type="button"
+                      acIconButton="chevron-down"
+                      variant="ghost"
+                      size="sm"
+                      [ariaLabel]="moveDownLabel"
+                      [disabled]="$last || busyId() !== null"
+                      (click)="move(row, 'down')"
+                    ></button>
+                    <a
+                      acIconButton="pencil"
+                      variant="ghost"
+                      size="sm"
+                      [routerLink]="['/admin/community-builders', row.id, 'edit']"
+                      [ariaLabel]="editLabel"
+                    ></a>
+                  }
+
+                  @if (canDelete()) {
+                    <button
+                      type="button"
+                      acIconButton="trash-2"
+                      variant="ghost"
+                      size="sm"
+                      [ariaLabel]="deleteLabel"
+                      [disabled]="busyId() !== null"
+                      (click)="deleteItem(row)"
+                    ></button>
+                  }
+                </div>
+              </td>
+            </tr>
+          } @empty {
+            <tr>
+              <td colspan="8">
+                <div class="ac-empty">
+                  <ac-icon name="users" [size]="28" />
+                  <p class="ac-empty__title" i18n="@@admin.communityBuilders.empty">Aucun builder trouvé.</p>
+                </div>
+              </td>
+            </tr>
+          }
+        </tbody>
+      </table>
+    </div>
+
+    <app-admin-pagination
+      [page]="page()"
+      [totalPages]="totalPages()"
+      [total]="total()"
+      (pageChange)="onPageChange($event)"
+    />
+  }
+</div>

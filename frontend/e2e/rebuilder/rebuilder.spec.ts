@@ -8,7 +8,7 @@ import { createServerDeck, patchServerDeck } from './decks';
  * Re:Builder's decks section (feature `rebuilder`): the shell serves it directly as the Angular Full-SPA
  * on the site's decks pages, at their URLs (/pages/decks, /pages/deck?id=…, /pages/deckbuilder?id=…): decks list
  * (mine / community), deck page and editor, against the local stack: Keycloak session of the site, decks API,
- * production cards API. Playwright locators pierce the open shadow root, so the SPA is driven like any page.
+ * production cards API. The unified Angular 22 SPA runs directly in the document (no shadow DOM).
  */
 
 /** Labels in both site languages (the interface follows `#ac-bootstrap` lang). */
@@ -400,7 +400,7 @@ test.describe('ReBuilder in the shell · signed in', () => {
     await decksTab(page, compact, 'Communauté').click();
     await listed;
     await expect(page).toHaveURL(/\/pages\/decks\?(.*&)?tab=community/);
-    // The stack seeds public decks (docker/stack/seed-decks.php); the list shows the legal ones of page 1, the decks
+    // The stack seeds public decks (`seed-decks`); the list shows the legal ones of page 1, the decks
     // imported from tournaments included (`source=all`: the API lists the deckbuilders' decks only by default).
     const res = await page.request.get('/api/v1/services/decks/api/decks/public', {
       params: { page: 1, itemsPerPage: 24, 'order[updatedAt]': 'desc', source: 'all' },

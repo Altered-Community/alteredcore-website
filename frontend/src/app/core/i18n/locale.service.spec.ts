@@ -54,7 +54,7 @@ describe('LocaleService & cardLocale', () => {
     http.verify();
   });
 
-  it('setUiLocale persists acUiLang in localStorage for offline.php', async () => {
+  it('setUiLocale persists acUiLang in localStorage for /offline', async () => {
     try {
       await setUiLocale('fr');
       expect(localStorage.getItem('acUiLang')).toBe('fr');

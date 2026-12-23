@@ -93,6 +93,11 @@ export interface CardRenderData {
   permanent?: number | null;
   mainEffect?: LocalizedText | string | null;
   echoEffect?: LocalizedText | string | (LocalizedText | string)[] | null;
+  /**
+   * Effect lines of a Rare whose gold zones were set by hand, with their `#…#` marks, one per line. They replace the
+   * zones found by comparing with the Common.
+   */
+  goldText?: LocalizedText | string | null;
   /** Optional flavor text rendered in italic beneath a thin divider when space allows on non-echo frames. */
   flavorText?: LocalizedText | string | null;
   collectorNumberFormatedId?: string | null;

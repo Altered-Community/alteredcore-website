@@ -1,0 +1,157 @@
+<div class="admin-page admin-page--narrow">
+  <app-admin-feature-inactive-banner [active]="featureActive()" [featureName]="featureName" />
+
+  <app-admin-page-header [title]="pageTitle" icon="compass" />
+
+  @if (loading()) {
+    <div class="admin-loading">
+      <span class="ac-spinner" aria-hidden="true"></span>
+      <span i18n="@@admin.uniquesFormat.loading">Chargement du format des Uniques…</span>
+    </div>
+  } @else if (loadError(); as err) {
+    <div class="ac-notice ac-notice--danger" role="alert">
+      <ac-icon name="circle-alert" [size]="18" />
+      <div>{{ err }}</div>
+    </div>
+  } @else if (data(); as cfg) {
+    <section class="ac-card ac-stack">
+      <h2 class="admin-card-title">
+        <ac-icon name="settings" [size]="18" />
+        <span i18n="@@admin.uniquesFormat.sectionTitle">Identifiant du format Frontier</span>
+      </h2>
+
+      <p class="admin-muted uniques-format-text" i18n="@@admin.uniquesFormat.help">
+        Identifiant de format envoyé à l’API de recherche des Uniques (format=&lt;id&gt;) pour restreindre les cartes Uniques à la liste autorisée Frontier : filtre « Frontier » de la recherche, vérification Frontier du créateur de deck et pages carte.
+      </p>
+
+      @if (!cfg.cardApiDrives) {
+        @if (cfg.deckApiMaintenanceConfigured) {
+          <p class="admin-muted uniques-format-text" i18n="@@admin.uniquesFormat.deckApiHelp">
+            L’enregistrement met aussi à jour la saison Frontier courante de l’API des decks et revalide tous les decks Frontier.
+          </p>
+        } @else {
+          <div class="ac-notice ac-notice--warning" role="status">
+            <ac-icon name="triangle-alert" [size]="18" />
+            <div i18n="@@admin.uniquesFormat.deckApiOff">
+              L’API des decks n’est pas notifiée (DECKS_API_MAINTENANCE_KEY n’est pas configurée) : la validité des decks ne suit pas ce réglage.
+            </div>
+          </div>
+        }
+      }
+
+      <div class="uniques-format-current">
+        <span class="uniques-format-current__label" i18n="@@admin.uniquesFormat.currentLabel">Valeur actuelle :</span>
+        <span class="ac-badge ac-badge--blue admin-mono">{{ cfg.current }}</span>
+        @if (cfg.isDefault) {
+          <span class="ac-badge" i18n="@@admin.uniquesFormat.defaultBadge">par défaut</span>
+        }
+      </div>
+
+      @if (cfg.cardApiDrives) {
+        <div class="ac-notice" role="status">
+          <ac-icon name="info" [size]="18" />
+          <div class="ac-stack ac-stack--sm">
+            <p i18n="@@admin.uniquesFormat.cardApiDrivesNotice">
+              La saison Frontier est pilotée par CardApi : sélectionnez-la dans Admin &gt; Référentiel · Formats (l’API des decks est également mise à jour). Cette page ne fait que l’afficher.
+            </p>
+            <div>
+              <a acButton variant="secondary" size="sm" icon="arrow-right" routerLink="/admin/cardref/formats" i18n="@@admin.uniquesFormat.openCardrefFormats">
+                Ouvrir Référentiel · Formats
+              </a>
+            </div>
+          </div>
+        </div>
+      } @else {
+        @if (!canEdit()) {
+          <div class="ac-notice ac-notice--warning" role="status">
+            <ac-icon name="triangle-alert" [size]="18" />
+            <div i18n="@@admin.uniquesFormat.readonlyNotice">Vous disposez uniquement d’un accès en lecture seule sur cette section.</div>
+          </div>
+        }
+
+        @if (formError(); as err) {
+          <div class="ac-notice ac-notice--danger" role="alert">
+            <ac-icon name="circle-alert" [size]="18" />
+            <div>{{ err }}</div>
+          </div>
+        }
+
+        <form class="ac-stack" (submit)="onSave($event)" novalidate>
+          @if (cfg.manifest !== null) {
+            <div class="ac-field">
+              <label class="ac-field__label" for="uf-format-select" i18n="@@admin.uniquesFormat.labelSelect">
+                Format du manifeste
+              </label>
+              <select
+                id="uf-format-select"
+                class="ac-select"
+                [disabled]="!canEdit() || saving()"
+                [value]="selectedFormatId()"
+                (change)="onFormatChange($event)"
+              >
+                @if (!cfg.inManifest) {
+                  <option [value]="cfg.current" [selected]="cfg.current === selectedFormatId()">
+                    {{ notInManifestOption(cfg.current) }}
+                  </option>
+                }
+                @for (entry of cfg.manifest; track entry.id) {
+                  <option [value]="entry.id" [selected]="entry.id === selectedFormatId()">
+                    {{ formatManifestOption(entry) }}
+                  </option>
+                }
+              </select>
+              <p class="ac-field__hint">
+                <span i18n="@@admin.uniquesFormat.manifestSource">Manifeste des formats :</span>
+                <code class="admin-mono">{{ cfg.manifestUrl }}</code>
+              </p>
+            </div>
+          } @else {
+            <div class="ac-notice ac-notice--warning" role="status">
+              <ac-icon name="triangle-alert" [size]="18" />
+              <div class="ac-stack ac-stack--sm">
+                <p i18n="@@admin.uniquesFormat.manifestFailed">
+                  Le manifeste des formats n’a pas pu être récupéré. Saisissez l’identifiant du format manuellement.
+                </p>
+                <code class="admin-mono uniques-format-url">{{ cfg.manifestUrl }}</code>
+              </div>
+            </div>
+
+            <div class="ac-field">
+              <label class="ac-field__label" for="uf-format-input" i18n="@@admin.uniquesFormat.labelText">
+                Identifiant du format
+              </label>
+              <input
+                id="uf-format-input"
+                type="text"
+                class="ac-input admin-mono"
+                maxlength="32"
+                autocomplete="off"
+                required
+                [disabled]="!canEdit() || saving()"
+                [acTextValue]="selectedFormatId()"
+                (input)="onFormatInput($event)"
+              />
+              <p class="ac-field__hint" i18n="@@admin.uniquesFormat.textHelp">
+                Lettres, chiffres, « . », « _ » et « - » uniquement (32 caractères max).
+              </p>
+            </div>
+          }
+
+          @if (canEdit()) {
+            <div class="admin-form-footer">
+              <button
+                type="submit"
+                acButton
+                variant="primary"
+                size="sm"
+                icon="save"
+                [disabled]="saving()"
+                i18n="@@admin.common.save"
+              >Enregistrer</button>
+            </div>
+          }
+        </form>
+      }
+    </section>
+  }
+</div>

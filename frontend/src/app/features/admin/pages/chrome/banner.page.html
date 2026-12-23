@@ -1,0 +1,179 @@
+<div class="admin-page">
+  <app-admin-page-header [title]="pageTitle" icon="image">
+    <a
+      acButton
+      variant="secondary"
+      size="sm"
+      icon="external-link"
+      [href]="viewSiteUrl()"
+      target="_blank"
+      rel="noopener noreferrer"
+      i18n="@@admin.banner.viewSite"
+    >
+      Voir le site
+    </a>
+  </app-admin-page-header>
+
+  @if (error(); as err) {
+    <div class="ac-notice ac-notice--danger" role="alert">
+      <ac-icon name="circle-alert" [size]="18" />
+      <span>{{ err }}</span>
+    </div>
+  }
+
+  @if (loading()) {
+    <div class="admin-loading">
+      <span class="ac-spinner" aria-hidden="true"></span>
+      <span i18n="@@admin.banner.loading">Chargement de la bannière…</span>
+    </div>
+  } @else {
+    <form class="banner-form" (submit)="save($event)" novalidate>
+      <div class="admin-bilingual">
+        <section class="ac-card">
+          <div class="admin-card-head">
+            <h2 class="admin-card-title">
+              <span class="ac-badge ac-badge--blue">EN</span>
+              <span i18n="@@admin.banner.langEn">Anglais</span>
+            </h2>
+          </div>
+
+          <div class="admin-form-grid">
+            <div class="ac-field">
+              <label class="ac-field__label" for="banner-title-en" i18n="@@admin.banner.titleEn">Titre</label>
+              <input
+                id="banner-title-en"
+                type="text"
+                class="ac-input"
+                [acTextValue]="titleEn()"
+                [disabled]="!canEdit() || saving()"
+                (input)="onTextInput(titleEn, $event)"
+              />
+            </div>
+
+            <div class="ac-field">
+              <label class="ac-field__label" for="banner-subtitle-en" i18n="@@admin.banner.subtitleEn">
+                Sous-titre
+              </label>
+              <textarea
+                id="banner-subtitle-en"
+                class="ac-textarea"
+                rows="3"
+                [acTextValue]="subtitleEn()"
+                [disabled]="!canEdit() || saving()"
+                (input)="onTextInput(subtitleEn, $event)"
+              ></textarea>
+            </div>
+
+            <div class="ac-field">
+              <label class="ac-field__label" for="banner-btn-en" i18n="@@admin.banner.btnLabelEn">
+                Libellé du bouton
+              </label>
+              <input
+                id="banner-btn-en"
+                type="text"
+                class="ac-input"
+                [acTextValue]="btnLabelEn()"
+                [disabled]="!canEdit() || saving()"
+                (input)="onTextInput(btnLabelEn, $event)"
+              />
+            </div>
+          </div>
+        </section>
+
+        <section class="ac-card">
+          <div class="admin-card-head">
+            <h2 class="admin-card-title">
+              <span class="ac-badge ac-badge--blue">FR</span>
+              <span i18n="@@admin.banner.langFr">Français</span>
+            </h2>
+          </div>
+
+          <div class="admin-form-grid">
+            <div class="ac-field">
+              <label class="ac-field__label" for="banner-title-fr" i18n="@@admin.banner.titleFr">Titre</label>
+              <input
+                id="banner-title-fr"
+                type="text"
+                class="ac-input"
+                [acTextValue]="titleFr()"
+                [disabled]="!canEdit() || saving()"
+                (input)="onTextInput(titleFr, $event)"
+              />
+            </div>
+
+            <div class="ac-field">
+              <label class="ac-field__label" for="banner-subtitle-fr" i18n="@@admin.banner.subtitleFr">
+                Sous-titre
+              </label>
+              <textarea
+                id="banner-subtitle-fr"
+                class="ac-textarea"
+                rows="3"
+                [acTextValue]="subtitleFr()"
+                [disabled]="!canEdit() || saving()"
+                (input)="onTextInput(subtitleFr, $event)"
+              ></textarea>
+            </div>
+
+            <div class="ac-field">
+              <label class="ac-field__label" for="banner-btn-fr" i18n="@@admin.banner.btnLabelFr">
+                Libellé du bouton
+              </label>
+              <input
+                id="banner-btn-fr"
+                type="text"
+                class="ac-input"
+                [acTextValue]="btnLabelFr()"
+                [disabled]="!canEdit() || saving()"
+                (input)="onTextInput(btnLabelFr, $event)"
+              />
+            </div>
+          </div>
+        </section>
+      </div>
+
+      <section class="ac-card">
+        <div class="admin-card-head">
+          <h2 class="admin-card-title" i18n="@@admin.banner.settingsTitle">Paramètres communs</h2>
+        </div>
+
+        <div class="admin-form-grid admin-form-grid--2">
+          <div class="ac-field">
+            <label class="ac-field__label" for="banner-btn-url" i18n="@@admin.banner.btnUrl">URL du bouton</label>
+            <input
+              id="banner-btn-url"
+              type="text"
+              class="ac-input"
+              [acTextValue]="btnUrl()"
+              [placeholder]="btnUrlPlaceholder"
+              [disabled]="!canEdit() || saving()"
+              (input)="onTextInput(btnUrl, $event)"
+            />
+            <p class="ac-field__hint" i18n="@@admin.banner.btnUrlHint">
+              URL absolue http(s) ou chemin relatif commençant par « / ».
+            </p>
+          </div>
+
+          <div class="ac-field">
+            <span class="ac-field__label" i18n="@@admin.banner.bgImage">Image d’arrière-plan</span>
+            <app-admin-media-picker
+              [(value)]="bgImage"
+              folder="banner"
+              [originalValue]="originalBgImage()"
+              [canDelete]="canDelete()"
+              [canUpload]="canEdit()"
+              [disabled]="!canEdit() || saving()"
+            />
+            <p class="ac-field__hint" i18n="@@admin.banner.bgImageHint">JPG, PNG, WebP ou GIF — 5 Mo maximum.</p>
+          </div>
+        </div>
+      </section>
+
+      @if (canEdit()) {
+        <div class="admin-form-footer">
+          <button type="submit" acButton icon="save" [disabled]="saving()" i18n="@@admin.common.save">Enregistrer</button>
+        </div>
+      }
+    </form>
+  }
+</div>

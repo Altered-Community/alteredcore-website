@@ -1,0 +1,12 @@
+{
+  "db_name": "MySQL",
+  "query": "INSERT INTO `footer_links` (label_en, label_fr, url, icon, column_num, sort_order) VALUES (?, ?, ?, ?, ?, ?)",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Right": 6
+    },
+    "nullable": []
+  },
+  "hash": "2c9f5a43a5da296465823d764c0ebd3ef2889f8a4f47869b054ef9b46938df61"
+}

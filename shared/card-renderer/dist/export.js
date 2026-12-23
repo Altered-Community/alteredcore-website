@@ -7,8 +7,8 @@ import {
   exportCardLocales,
   extractHeroPortraitCanvas,
   inferAdobeRgbSourceForBlob
-} from "./chunks/chunk-LJCUAE4G.js";
-import "./chunks/chunk-X2W6OCV6.js";
+} from "./chunks/chunk-6IU7MBLZ.js";
+import "./chunks/chunk-UQL27UVD.js";
 import "./chunks/chunk-KBWKO56N.js";
 import "./chunks/chunk-7DVOAUUI.js";
 export {

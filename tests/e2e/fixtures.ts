@@ -14,7 +14,7 @@ export const USERS = {
 
 
 export const test = base.extend<{ compact: boolean }>({
-  // The cookie banner (Bootstrap modal) would cover the page on the first visit.
+  // The cookie consent banner would cover the page on the first visit.
   context: async ({ context, baseURL }, use) => {
     await context.addCookies([{ name: 'alteredcore_consent', value: '1', url: baseURL! }]);
     await use(context);

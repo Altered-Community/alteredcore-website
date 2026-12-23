@@ -1,0 +1,12 @@
+{
+  "db_name": "MySQL",
+  "query": "INSERT INTO `sessions` (id, user_id, data, expires_at, version) VALUES (?, ?, ?, ?, 1) ON DUPLICATE KEY UPDATE user_id = VALUES(user_id), data = VALUES(data), expires_at = VALUES(expires_at), version = version + 1",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Right": 4
+    },
+    "nullable": []
+  },
+  "hash": "5faefaf7df498b315938536260c274f50e78da9c08c40f87d257d83eedf62866"
+}

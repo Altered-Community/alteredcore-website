@@ -1,0 +1,40 @@
+.ann-edit-form {
+  display: flex;
+  flex-direction: column;
+  gap: var(--ac-space-4);
+}
+
+.ann-preview-block {
+  display: flex;
+  flex-direction: column;
+  gap: var(--ac-space-2);
+  margin-top: var(--ac-space-5);
+  padding-top: var(--ac-space-4);
+  border-top: 1px solid var(--ac-color-divider);
+}
+
+.ann-preview-label {
+  font: var(--ac-font-overline);
+  text-transform: uppercase;
+  letter-spacing: var(--ac-letter-spacing-overline);
+  color: var(--ac-color-text-muted);
+}
+
+.ann-preview-body {
+  min-width: 0;
+}
+
+.ann-preview-text {
+  margin: 0;
+}
+
+.ann-preview-link {
+  margin-inline-start: var(--ac-space-1-5);
+  text-decoration: underline;
+  font-weight: 700;
+}
+
+.ann-preview-dark {
+  background: var(--ac-color-inverse);
+  color: var(--ac-color-on-inverse);
+}

@@ -1,0 +1,117 @@
+<div class="admin-page">
+  <app-admin-page-header [title]="copy().listTitle" [icon]="meta().icon" [count]="items().length">
+    @if (canCreate()) {
+      <a acButton variant="primary" size="sm" icon="plus" [routerLink]="newRoute()">
+        {{ copy().addLabel }}
+      </a>
+    }
+  </app-admin-page-header>
+
+  @if (loading()) {
+    <div class="admin-loading">
+      <span class="ac-spinner" aria-hidden="true"></span>
+      <span>{{ copy().loadingLabel }}</span>
+    </div>
+  } @else if (error(); as err) {
+    <div class="ac-notice ac-notice--danger" role="alert">
+      <ac-icon name="circle-alert" [size]="18" />
+      <div>{{ err }}</div>
+    </div>
+  } @else {
+    <div class="ac-table-wrap">
+      <table class="ac-table">
+        <thead>
+          <tr>
+            <th scope="col">{{ copy().colNameEn }}</th>
+            <th scope="col">{{ copy().colNameFr }}</th>
+            <th scope="col" i18n="@@admin.cms.slug">Slug</th>
+            <th scope="col" class="ac-table__num">{{ copy().colCount }}</th>
+            <th scope="col" class="admin-table-actions" i18n="@@admin.cms.actions">Actions</th>
+          </tr>
+        </thead>
+        <tbody>
+          @for (row of items(); track row.id) {
+            <tr>
+              <td>
+                <span class="category-name-cell">
+                  <span>{{ row.nameEn }}</span>
+                  @if (row.isHidden) {
+                    <span class="ac-badge" i18n="@@admin.cms.hidden">Masquée</span>
+                  }
+                </span>
+              </td>
+              <td>{{ row.nameFr }}</td>
+              <td><code class="admin-mono">{{ row.slug }}</code></td>
+              <td class="ac-table__num">{{ countFor(row) }}</td>
+              <td class="admin-table-actions">
+                <div class="admin-actions admin-actions--end">
+                  @if (canEdit()) {
+                    <button
+                      type="button"
+                      [acIconButton]="row.isHidden ? 'eye-off' : 'eye'"
+                      variant="ghost"
+                      size="sm"
+                      [ariaLabel]="row.isHidden ? showLabel : hideLabel"
+                      [attr.aria-pressed]="row.isHidden"
+                      [disabled]="busyId() !== null"
+                      (click)="toggleHidden(row)"
+                    ></button>
+
+                    <button
+                      type="button"
+                      acIconButton="chevron-up"
+                      variant="ghost"
+                      size="sm"
+                      [ariaLabel]="moveUpLabel"
+                      [disabled]="$first || busyId() !== null"
+                      (click)="move(row, 'up')"
+                    ></button>
+
+                    <button
+                      type="button"
+                      acIconButton="chevron-down"
+                      variant="ghost"
+                      size="sm"
+                      [ariaLabel]="moveDownLabel"
+                      [disabled]="$last || busyId() !== null"
+                      (click)="move(row, 'down')"
+                    ></button>
+
+                    <a
+                      acIconButton="pencil"
+                      variant="ghost"
+                      size="sm"
+                      [routerLink]="editLink(row)"
+                      [ariaLabel]="editLabel"
+                    ></a>
+                  }
+
+                  @if (canDelete()) {
+                    <button
+                      type="button"
+                      acIconButton="trash-2"
+                      variant="ghost"
+                      size="sm"
+                      [ariaLabel]="deleteLabel"
+                      [disabled]="busyId() !== null"
+                      (click)="deleteItem(row)"
+                    ></button>
+                  }
+                </div>
+              </td>
+            </tr>
+          } @empty {
+            <tr>
+              <td colspan="5">
+                <div class="ac-empty">
+                  <ac-icon [name]="meta().icon" [size]="28" />
+                  <p class="ac-empty__title">{{ copy().emptyLabel }}</p>
+                </div>
+              </td>
+            </tr>
+          }
+        </tbody>
+      </table>
+    </div>
+  }
+</div>

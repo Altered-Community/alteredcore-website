@@ -1,0 +1,22 @@
+.user-menu-row--hidden {
+  opacity: 0.45;
+}
+
+.user-menu-type {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--ac-space-1-5);
+}
+
+.user-menu-preview {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--ac-space-1-5);
+}
+
+.user-menu-sep {
+  border: 0;
+  border-top: 2px solid var(--ac-color-border-control);
+  margin: 0;
+}

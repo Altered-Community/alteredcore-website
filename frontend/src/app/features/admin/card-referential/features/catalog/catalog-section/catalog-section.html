@@ -1,0 +1,61 @@
+<div class="ac-stack">
+  <header class="ac-page-header">
+    <div>
+      <h1 class="ac-page-header__title">
+        <ac-icon name="library" [size]="24" />
+        <ng-container i18n="@@cardref.catalog.title">Référentiel · Catalogue</ng-container>
+      </h1>
+      <p class="ac-page-header__subtitle" i18n="@@cardref.catalog.subtitle">
+        Organisations, extensions (avec logo SVG/PNG communautaire) et artistes.
+      </p>
+    </div>
+    <ac-referential-header-actions [historyParams]="{ domain: 'catalog' }" />
+  </header>
+
+  <nav class="ac-tabs ac-tabs--underline" i18n-aria-label="@@cardref.catalog.tabsAria" aria-label="Sections du catalogue">
+    <button type="button" [attr.aria-current]="activeTab() === 'sets' ? 'page' : null" (click)="switchTab('sets')">
+      <ng-container i18n="@@cardref.catalog.tabSets">Extensions</ng-container>
+      <span class="ac-tabs__count">{{ store.sortedSets().length }}</span>
+    </button>
+    <button type="button" [attr.aria-current]="activeTab() === 'orgs' ? 'page' : null" (click)="switchTab('orgs')">
+      <ng-container i18n="@@cardref.catalog.tabOrgs">Organisations</ng-container>
+      <span class="ac-tabs__count">{{ store.sortedOrganizations().length }}</span>
+    </button>
+    <button type="button" [attr.aria-current]="activeTab() === 'artists' ? 'page' : null" (click)="switchTab('artists')">
+      <ng-container i18n="@@cardref.catalog.tabArtists">Artistes</ng-container>
+      <span class="ac-tabs__count">{{ store.sortedArtists().length }}</span>
+    </button>
+  </nav>
+
+  @switch (activeTab()) {
+    @case ('sets') {
+      <ac-catalog-sets-tab
+        [canEdit]="canEdit()"
+        [canDelete]="canDelete()"
+        [initialRef]="selectedItem()"
+        (selectedRefChange)="onSelectedItemChange($event)"
+      />
+    }
+    @case ('orgs') {
+      <ac-catalog-orgs-tab
+        [canEdit]="canEdit()"
+        [canDelete]="canDelete()"
+        [initialRef]="selectedItem()"
+        (selectedRefChange)="onSelectedItemChange($event)"
+      />
+    }
+    @case ('artists') {
+      <ac-catalog-artists-tab
+        [canEdit]="canEdit()"
+        [canDelete]="canDelete()"
+        [initialId]="selectedItem()"
+        [query]="artistQuery()"
+        (queryChange)="onArtistQueryChange($event)"
+        (selectedIdChange)="onSelectedItemChange($event)"
+      />
+    }
+    @default {
+      <div class="ac-empty"></div>
+    }
+  }
+</div>

@@ -1,0 +1,32 @@
+.events-section-desc {
+  margin: 0;
+}
+
+.events-bga-summary {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--ac-space-2);
+  font: var(--ac-font-body);
+}
+
+.events-bga-summary__label {
+  font: var(--ac-font-body-strong);
+  color: var(--ac-color-text);
+}
+
+.events-bga-summary__uploaded {
+  flex-basis: 100%;
+}
+
+.events-upload-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--ac-space-2);
+}
+
+.events-upload-row__picker {
+  flex: 1 1 240px;
+  min-width: 0;
+}

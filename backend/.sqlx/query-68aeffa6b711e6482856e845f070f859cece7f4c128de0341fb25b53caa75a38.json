@@ -1,0 +1,24 @@
+{
+  "db_name": "MySQL",
+  "query": "SELECT last_at FROM `feedback_rate_limit` WHERE kc_sub = ? LIMIT 1",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "last_at",
+        "type_info": {
+          "type": "Long",
+          "flags": "NOT_NULL | UNSIGNED | NO_DEFAULT_VALUE",
+          "max_size": 10
+        }
+      }
+    ],
+    "parameters": {
+      "Right": 1
+    },
+    "nullable": [
+      false
+    ]
+  },
+  "hash": "68aeffa6b711e6482856e845f070f859cece7f4c128de0341fb25b53caa75a38"
+}

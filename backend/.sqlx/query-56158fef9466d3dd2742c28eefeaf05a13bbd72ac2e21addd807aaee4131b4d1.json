@@ -1,0 +1,12 @@
+{
+  "db_name": "MySQL",
+  "query": "UPDATE `users` SET username = ?, email = ?, lang_pref = ?, is_admin = ?, group_id = ?, admin_username = ? WHERE id = ?",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Right": 7
+    },
+    "nullable": []
+  },
+  "hash": "56158fef9466d3dd2742c28eefeaf05a13bbd72ac2e21addd807aaee4131b4d1"
+}

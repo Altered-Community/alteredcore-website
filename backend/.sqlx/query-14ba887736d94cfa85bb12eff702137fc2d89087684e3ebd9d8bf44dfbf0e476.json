@@ -1,0 +1,44 @@
+{
+  "db_name": "MySQL",
+  "query": "SELECT COUNT(*) AS total_news, CAST(COALESCE(SUM(CASE WHEN is_published = 1 THEN 1 ELSE 0 END), 0) AS SIGNED) AS published_news, (SELECT COUNT(*) FROM `news_categories`) AS news_categories FROM `news`",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "total_news",
+        "type_info": {
+          "type": "LongLong",
+          "flags": "NOT_NULL | BINARY",
+          "max_size": 21
+        }
+      },
+      {
+        "ordinal": 1,
+        "name": "published_news",
+        "type_info": {
+          "type": "LongLong",
+          "flags": "NOT_NULL | BINARY",
+          "max_size": 21
+        }
+      },
+      {
+        "ordinal": 2,
+        "name": "news_categories",
+        "type_info": {
+          "type": "LongLong",
+          "flags": "BINARY",
+          "max_size": 21
+        }
+      }
+    ],
+    "parameters": {
+      "Right": 0
+    },
+    "nullable": [
+      false,
+      false,
+      true
+    ]
+  },
+  "hash": "14ba887736d94cfa85bb12eff702137fc2d89087684e3ebd9d8bf44dfbf0e476"
+}

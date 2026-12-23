@@ -1,0 +1,12 @@
+{
+  "db_name": "MySQL",
+  "query": "DELETE FROM `user_menu_items` WHERE id = ? AND type != 'system'",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Right": 1
+    },
+    "nullable": []
+  },
+  "hash": "0bab3f34991b79ff397cbcb8d168e393dc515ea2a4f8f0ab215d34e2366fc2e6"
+}

@@ -1,0 +1,24 @@
+{
+  "db_name": "MySQL",
+  "query": "SELECT kc_refresh_token FROM `users` WHERE id = ? LIMIT 1",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "kc_refresh_token",
+        "type_info": {
+          "type": "Blob",
+          "flags": "BLOB",
+          "max_size": 262140
+        }
+      }
+    ],
+    "parameters": {
+      "Right": 1
+    },
+    "nullable": [
+      true
+    ]
+  },
+  "hash": "d5ab518fafa83d24e8768230c6cca6728cb94ce6b70ca5177d830ed3dae805a5"
+}

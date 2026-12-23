@@ -1,0 +1,97 @@
+<div class="admin-page">
+  <app-admin-page-header [title]="pageTitle" icon="code" [count]="items().length">
+    @if (canCreate()) {
+      <a acButton size="sm" icon="plus" routerLink="/admin/shortcodes/new" i18n="@@admin.shortcodes.add">
+        Nouveau shortcode
+      </a>
+    }
+  </app-admin-page-header>
+
+  @if (error(); as err) {
+    <div class="ac-notice ac-notice--danger" role="alert">
+      <ac-icon name="circle-alert" [size]="18" />
+      <span>{{ err }}</span>
+    </div>
+  }
+
+  @if (loading()) {
+    <div class="admin-loading">
+      <span class="ac-spinner" aria-hidden="true"></span>
+      <span i18n="@@admin.shortcodes.loading">Chargement des shortcodes…</span>
+    </div>
+  } @else if (items().length === 0) {
+    <div class="ac-card ac-empty">
+      <ac-icon name="code" [size]="32" />
+      <p class="ac-empty__title" i18n="@@admin.shortcodes.empty">Aucun shortcode défini pour le moment.</p>
+    </div>
+  } @else {
+    <div class="ac-table-wrap">
+      <table class="ac-table">
+        <thead>
+          <tr>
+            <th scope="col" i18n="@@admin.shortcodes.colTag">Balise</th>
+            <th scope="col" i18n="@@admin.shortcodes.colLabel">Libellé</th>
+            <th scope="col" i18n="@@admin.shortcodes.colDescription">Description</th>
+            <th scope="col" i18n="@@admin.shortcodes.colIcon">Icône MCE</th>
+            <th scope="col" class="admin-table-center" i18n="@@admin.shortcodes.colParams">Paramètres</th>
+            <th scope="col" class="admin-table-actions" i18n="@@admin.shortcodes.colActions">Actions</th>
+          </tr>
+        </thead>
+        <tbody>
+          @for (item of items(); track item.tag) {
+            <tr>
+              <td>
+                <code class="admin-mono">[{{ item.tag }}]</code>
+              </td>
+              <td>{{ item.label }}</td>
+              <td class="admin-muted">{{ item.description || '—' }}</td>
+              <td class="admin-muted">
+                @if (item.mceIcon) {
+                  <code class="admin-mono">{{ item.mceIcon }}</code>
+                } @else {
+                  <span>—</span>
+                }
+              </td>
+              <td class="admin-table-center admin-muted">{{ item.params.length }}</td>
+              <td class="admin-table-actions">
+                <div class="admin-actions admin-actions--end">
+                  @if (canEdit()) {
+                    <a
+                      acIconButton="pencil"
+                      size="sm"
+                      [ariaLabel]="editLabel"
+                      [routerLink]="['/admin/shortcodes', item.tag, 'edit']"
+                    ></a>
+                  }
+                  @if (canDelete()) {
+                    <button
+                      type="button"
+                      acIconButton="trash-2"
+                      size="sm"
+                      [ariaLabel]="deleteLabel"
+                      [disabled]="busyTag() !== null"
+                      (click)="confirmDelete(item)"
+                    ></button>
+                  }
+                </div>
+              </td>
+            </tr>
+          } @empty {
+            <tr>
+              <td colspan="6" class="admin-table-center admin-muted" i18n="@@admin.shortcodes.emptyRow">
+                Aucun shortcode.
+              </td>
+            </tr>
+          }
+        </tbody>
+      </table>
+    </div>
+  }
+
+  <div class="ac-notice ac-notice--neutral" role="note">
+    <ac-icon name="info" [size]="18" />
+    <span i18n="@@admin.shortcodes.storageHint">
+      Les shortcodes sont stockés dans data/tinymce_shortcodes.json. Le menu TinyMCE se met à jour automatiquement après enregistrement ou suppression.
+    </span>
+  </div>
+</div>

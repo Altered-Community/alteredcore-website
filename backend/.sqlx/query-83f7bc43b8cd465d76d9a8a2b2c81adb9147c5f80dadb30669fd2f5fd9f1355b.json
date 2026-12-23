@@ -1,0 +1,24 @@
+{
+  "db_name": "MySQL",
+  "query": "SELECT COUNT(*) AS n FROM `news` n LEFT JOIN `news_categories` c ON n.category_id = c.id WHERE n.is_published = 1 AND (n.published_at IS NULL OR n.published_at <= NOW()) AND (c.is_hidden = 0 OR c.id IS NULL)",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "n",
+        "type_info": {
+          "type": "LongLong",
+          "flags": "NOT_NULL | BINARY",
+          "max_size": 21
+        }
+      }
+    ],
+    "parameters": {
+      "Right": 0
+    },
+    "nullable": [
+      false
+    ]
+  },
+  "hash": "83f7bc43b8cd465d76d9a8a2b2c81adb9147c5f80dadb30669fd2f5fd9f1355b"
+}

@@ -1,0 +1,44 @@
+{
+  "db_name": "MySQL",
+  "query": "SELECT CAST(COALESCE(SUM(CASE WHEN date = CURDATE() THEN views ELSE 0 END), 0) AS SIGNED) AS views_today, CAST(COALESCE(SUM(CASE WHEN date >= CURDATE() - INTERVAL 6 DAY THEN views ELSE 0 END), 0) AS SIGNED) AS views_7d, CAST(COALESCE(SUM(views), 0) AS SIGNED) AS views_30d FROM `page_views` WHERE date >= CURDATE() - INTERVAL 29 DAY",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "views_today",
+        "type_info": {
+          "type": "LongLong",
+          "flags": "NOT_NULL | BINARY",
+          "max_size": 21
+        }
+      },
+      {
+        "ordinal": 1,
+        "name": "views_7d",
+        "type_info": {
+          "type": "LongLong",
+          "flags": "NOT_NULL | BINARY",
+          "max_size": 21
+        }
+      },
+      {
+        "ordinal": 2,
+        "name": "views_30d",
+        "type_info": {
+          "type": "LongLong",
+          "flags": "NOT_NULL | BINARY",
+          "max_size": 21
+        }
+      }
+    ],
+    "parameters": {
+      "Right": 0
+    },
+    "nullable": [
+      false,
+      false,
+      false
+    ]
+  },
+  "hash": "f28008bd513dc70e84c99ae7cf2bb13cfe44c7720aa7aec55894de32b2ce3ee5"
+}

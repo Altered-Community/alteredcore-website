@@ -26,7 +26,11 @@ import {
   frameVariantOf,
   heroArtUrls,
   heroPortraitUrl,
+  applyManualGold,
+  goldTextOf,
+  goldTokens,
   highlightRareEffectDiff,
+  markGoldTokens,
   inferAdobeRgbSourceForBlob,
   isCardReference,
   isFanReference,
@@ -1290,6 +1294,57 @@ describe('Review regressions (security, fonts, rare-diff, frames, cdn, layout-fi
     ['Un Personnage ciblé gagne 1 boost.', 'Deux Personnages ciblés gagnent 1 boost.', '#Deux Personnages# ciblés gagnent 1 boost.'],
   ])('follows the printed gold zones: %s -> %s', (common, rare, expected) => {
     expect(highlightRareEffectDiff(common, rare)).toBe(expected);
+  });
+
+  it('replaces the gold zones of the lines marked by hand', () => {
+    const slot = '#{J} Piochez deux# cartes. (Un rappel.)\n{R} Je gagne #3 boosts.#';
+    // Spaces and reminders do not matter; the other line keeps its automatic zones.
+    expect(applyManualGold(slot, '{J} Piochez #deux\u00a0cartes#.')).toBe(
+      '{J} Piochez #deux cartes#. (Un rappel.)\n{R} Je gagne #3 boosts.#',
+    );
+    // A line without marks has no gold, one whose text changed since is ignored.
+    expect(applyManualGold(slot, '{R} Je gagne 3 boosts.')).toBe('#{J} Piochez deux# cartes. (Un rappel.)\n{R} Je gagne 3 boosts.');
+    expect(applyManualGold(slot, '{R} Je gagne #4 boosts.#')).toBe(slot);
+    expect(applyManualGold(slot, null)).toBe(slot);
+    // An inline reminder is never gold; a zone may span two lines.
+    expect(applyManualGold('Je suis [Ancré] (Je reste en jeu.) et prêt.', 'Je suis #[Ancré] et prêt.#')).toBe(
+      'Je suis #[Ancré]# (Je reste en jeu.) #et prêt.#',
+    );
+    expect(applyManualGold('a b\nc d', 'a #b\nc# d')).toBe('a #b#\n#c# d');
+  });
+
+  it('splits a marked line into tokens and back', () => {
+    const marked = "{J} L'#ennemi perd# [Ancré] ({T}) #3# boosts. (Un rappel.)";
+    const tokens = goldTokens(marked);
+    expect(tokens.map((t) => t.text).join('')).toBe(marked.replaceAll('#', ''));
+    expect(tokens.filter((t) => t.gold).map((t) => t.text)).toEqual(['ennemi', 'perd', '3']);
+    expect(tokens.filter((t) => !t.markable && t.text.trim()).map((t) => t.text).join('')).toBe('(Unrappel.)');
+    expect(markGoldTokens(tokens)).toBe("{J} L'#ennemi perd# [Ancré] ({T}) #3# boosts. (Un rappel.)");
+    // A zone that ends inside a word splits it.
+    expect(markGoldTokens(goldTokens('#anti#jeu'))).toBe('#anti#jeu');
+  });
+
+  it('renders the hand-set gold zones on a Rare only', () => {
+    const goldText = goldTextOf([{ gold: { fr_FR: 'Piochez #deux# cartes.' } }, { gold: null }, {}]);
+    expect(goldText).toEqual({ fr_FR: 'Piochez #deux# cartes.' });
+    expect(goldTextOf([{ gold: null }])).toBeNull();
+    const goldOf = (rarity: string): string[] => {
+      const { element, cleanup } = renderCardElement(
+        {
+          reference: 'ALT_CORE_B_AX_01_R1',
+          cardType: { reference: 'SPELL' },
+          cardRarity: { reference: rarity },
+          mainEffect: { fr_FR: 'Piochez deux cartes.' },
+          goldText,
+        },
+        { locale: 'fr', commonCard: { reference: 'ALT_CORE_B_AX_01_C', mainEffect: { fr_FR: 'Piochez une carte.' } } },
+      );
+      const out = [...element.querySelectorAll('.ac-card-effects .gold')].map((e) => e.textContent ?? '');
+      cleanup();
+      return out;
+    };
+    expect(goldOf('RARE')).toEqual(['deux']);
+    expect(goldOf('COMMON')).toEqual([]);
   });
 
   it('normalizes null biome power to 0 for Character rare stat diffs', () => {

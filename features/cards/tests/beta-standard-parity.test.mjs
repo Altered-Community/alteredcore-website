@@ -43,7 +43,7 @@ function eq(a, b, msg) {
   eq(searchSettings.default_rarities, ['COMMON', 'RARE', 'EXALTED'], 'standard default rarities are C, R, E (U off by default)');
 }
 
-// 3. Tab order matches standard card-search.php (all -> collection -> owned -> favorites)
+// 3. Tab order matches canonical card search tabs (all -> collection -> owned -> favorites)
 {
   const tabIds = [...rebuilderCardSearchSrc.match(/CARD_SOURCES:[\s\S]*?\];/)[0].matchAll(/id:\s*'([^']+)'/g)].map((m) => m[1]);
   eq(tabIds, ['all', 'collection', 'owned', 'favorites'], 'beta CARD_SOURCES follows standard tab order (all, collection, owned, favorites)');

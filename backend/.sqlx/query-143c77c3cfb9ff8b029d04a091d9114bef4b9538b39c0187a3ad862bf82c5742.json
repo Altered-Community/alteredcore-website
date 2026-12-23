@@ -1,0 +1,24 @@
+{
+  "db_name": "MySQL",
+  "query": "SELECT COUNT(*) AS n FROM `projects` p WHERE 1 = 1 AND (p.title LIKE ? OR p.url LIKE ? OR p.submitted_by LIKE ?) AND p.source = ? AND p.is_approved = 0 AND p.category_id IS NULL",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "n",
+        "type_info": {
+          "type": "LongLong",
+          "flags": "NOT_NULL | BINARY",
+          "max_size": 21
+        }
+      }
+    ],
+    "parameters": {
+      "Right": 4
+    },
+    "nullable": [
+      false
+    ]
+  },
+  "hash": "143c77c3cfb9ff8b029d04a091d9114bef4b9538b39c0187a3ad862bf82c5742"
+}

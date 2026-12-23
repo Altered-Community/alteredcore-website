@@ -1,0 +1,12 @@
+{
+  "db_name": "MySQL",
+  "query": "INSERT IGNORE INTO `group_permissions` (group_id, section) VALUES (?, ?)",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Right": 2
+    },
+    "nullable": []
+  },
+  "hash": "7b53e93307c6ce0a569a8506535c6f531eac4fc0609725b19356087bd6c688d6"
+}

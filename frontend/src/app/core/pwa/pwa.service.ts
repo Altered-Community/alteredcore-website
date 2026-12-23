@@ -24,7 +24,7 @@ export class PwaService {
     this.initialized = true;
 
     if ('serviceWorker' in win.navigator) {
-      const swUrl = this.bootstrap.siteUrl('/sw.php');
+      const swUrl = this.bootstrap.siteUrl('/sw.js');
       const scope = this.bootstrap.baseUrl() ? `${this.bootstrap.baseUrl().replace(/\/+$/, '')}/` : '/';
       win.navigator.serviceWorker.register(swUrl, { scope }).catch(() => undefined);
     }

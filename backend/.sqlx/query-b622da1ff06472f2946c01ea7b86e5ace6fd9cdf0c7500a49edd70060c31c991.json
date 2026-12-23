@@ -1,0 +1,12 @@
+{
+  "db_name": "MySQL",
+  "query": "UPDATE `announcements` SET is_active = 1 WHERE id = ?",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Right": 1
+    },
+    "nullable": []
+  },
+  "hash": "b622da1ff06472f2946c01ea7b86e5ace6fd9cdf0c7500a49edd70060c31c991"
+}

@@ -1,0 +1,74 @@
+.cr-line-reminders {
+  gap: var(--ac-space-1-5);
+  align-items: center;
+  padding-top: var(--ac-space-1);
+  border-top: 1px solid var(--ac-color-divider);
+}
+
+.cr-reminder-chip {
+  max-width: 100%;
+  gap: var(--ac-space-1);
+}
+
+.cr-reminder-chip__text {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  max-width: 34ch;
+}
+
+.cr-reminder-chip__remove {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  border: 0;
+  padding: 0;
+  background: transparent;
+  color: inherit;
+  cursor: pointer;
+}
+
+.cr-reminder-add {
+  --ac-select-height: var(--ac-control-sm);
+  width: auto;
+  max-width: 240px;
+}
+
+.cr-line-gold {
+  padding-top: var(--ac-space-1);
+  border-top: 1px solid var(--ac-color-divider);
+}
+
+.cr-gold-text {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--ac-space-1);
+}
+
+.cr-gold-token {
+  min-width: var(--ac-hit-min);
+  min-height: var(--ac-hit-min);
+  padding: 0 var(--ac-space-1-5);
+  border: 1px solid var(--ac-color-border);
+  border-radius: var(--ac-radius-sm);
+  background: var(--ac-color-surface);
+  color: var(--ac-color-text);
+  font: var(--ac-font-small);
+  cursor: pointer;
+
+  &[aria-pressed='true'] {
+    border-color: var(--ac-card-gold);
+    background: color-mix(in srgb, var(--ac-card-gold) 28%, var(--ac-color-surface));
+  }
+
+  &:disabled {
+    cursor: default;
+  }
+
+  @media (hover: hover) {
+    &:hover:not(:disabled) {
+      border-color: var(--ac-card-gold);
+    }
+  }
+}

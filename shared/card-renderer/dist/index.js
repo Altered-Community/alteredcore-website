@@ -4,10 +4,11 @@ import {
   DEFAULT_ART_CONFIG,
   clearCardFetchCache,
   fetchCardBatched,
+  goldTextOf,
   pickCanonicalCommon,
   registerAlteredCardElement,
   toCardRenderDataFromApi
-} from "./chunks/chunk-5UMQYIAE.js";
+} from "./chunks/chunk-EA35JSHC.js";
 import {
   buildEmbeddedFontCss,
   canvasToBlob,
@@ -17,7 +18,7 @@ import {
   exportCardLocales,
   extractHeroPortraitCanvas,
   inferAdobeRgbSourceForBlob
-} from "./chunks/chunk-LJCUAE4G.js";
+} from "./chunks/chunk-6IU7MBLZ.js";
 import {
   ADOBE_RGB_FILTER_ID,
   CARD_HEIGHT,
@@ -28,6 +29,7 @@ import {
   OFFICIAL_SET_LOGOS,
   THREE_LANDMARK_HERO_RE,
   VALID_FACTIONS,
+  applyManualGold,
   artistNameOf,
   biomeVariants,
   buildFontFaceCss,
@@ -37,6 +39,8 @@ import {
   ensureCardFontsLoaded,
   frameAssetPath,
   frameVariantOf,
+  goldBody,
+  goldTokens,
   hasTokenRecallCost,
   heroStatLabels,
   highlightRareEffectDiff,
@@ -47,6 +51,8 @@ import {
   isOutOfFactionRef,
   isRareDiffMarked,
   makeQrNonce,
+  markGoldTokens,
+  markedEffectTexts,
   normalizeBgTransform,
   permanentReminderText,
   qrModules,
@@ -58,7 +64,7 @@ import {
   selectFrameType,
   stripRareDiffMarker,
   typeLineOf
-} from "./chunks/chunk-X2W6OCV6.js";
+} from "./chunks/chunk-UQL27UVD.js";
 import {
   CIRCLED_DIGITS,
   EXTRA_MAIN_LINE_CHARS,
@@ -121,6 +127,7 @@ export {
   PEN_GLYPH,
   THREE_LANDMARK_HERO_RE,
   VALID_FACTIONS,
+  applyManualGold,
   artistNameOf,
   assetRefOf,
   biomeVariants,
@@ -150,6 +157,9 @@ export {
   findReminderRanges,
   frameAssetPath,
   frameVariantOf,
+  goldBody,
+  goldTextOf,
+  goldTokens,
   hasTokenRecallCost,
   heroArtUrls,
   heroPortraitUrl,
@@ -170,6 +180,8 @@ export {
   isUniqueReference,
   linesHtml,
   makeQrNonce,
+  markGoldTokens,
+  markedEffectTexts,
   needsAdobeRgbToSrgbCorrection,
   normalizeBgTransform,
   normalizeLocale,

@@ -100,7 +100,6 @@ export class AcSiteHeader {
   });
   protected readonly sidebarToggleItem = computed(() => this.navItems().find((n) => n.isSidebarToggle) ?? null);
   protected readonly showCardSearch = computed(() => this.features.isPageVisible('cards'));
-  protected readonly adminUrl = computed(() => this.bootstrap.siteUrl('/admin/'));
   protected readonly accountAriaLabel = computed(() => {
     const name = this.user()?.username;
     return name ? `${name} — ${this.labels.account}` : this.labels.account;
@@ -216,13 +215,21 @@ export class AcSiteHeader {
   };
 
   constructor() {
+    let initialNavPending = !this.router.navigated;
     this.router.events
       .pipe(
         filter((ev): ev is NavigationEnd => ev instanceof NavigationEnd),
         takeUntilDestroyed(this.destroyRef),
       )
       .subscribe((ev) => {
-        this.currentPath.set(this.normalizePath(ev.urlAfterRedirects));
+        const prevPath = this.currentPath();
+        const nextPath = this.normalizePath(ev.urlAfterRedirects);
+        this.currentPath.set(nextPath);
+        if (initialNavPending) {
+          initialNavPending = false;
+          // Do not slam open a menu the user already clicked while the initial lazy page chunk was loading.
+          if (nextPath === prevPath) return;
+        }
         this.closePanels();
       });
 

@@ -1,0 +1,81 @@
+<div class="admin-page admin-page--narrow">
+  <app-admin-page-header [title]="pageTitle" icon="sparkles" />
+
+  @if (error(); as err) {
+    <div class="ac-notice ac-notice--danger" role="alert">
+      <ac-icon name="circle-alert" [size]="18" />
+      <span>{{ err }}</span>
+    </div>
+  }
+
+  @if (loading()) {
+    <div class="admin-loading">
+      <span class="ac-spinner" aria-hidden="true"></span>
+      <span i18n="@@admin.logo.loading">Chargement du logo…</span>
+    </div>
+  } @else {
+    <section class="ac-card logo-card">
+      <div class="logo-current">
+        <h2 class="admin-card-title" i18n="@@admin.logo.currentTitle">Logo actuel</h2>
+
+        @if (currentUrl(); as url) {
+          <div class="logo-preview-frame">
+            <img [src]="url" [alt]="currentLogoAlt" class="logo-preview-img" />
+          </div>
+          @if (canDelete()) {
+            <div>
+              <button
+                type="button"
+                acButton
+                variant="danger"
+                size="sm"
+                icon="trash-2"
+                [disabled]="busy()"
+                (click)="confirmDelete()"
+                i18n="@@admin.logo.deleteButton"
+              >
+                Supprimer le logo
+              </button>
+            </div>
+          }
+        } @else {
+          <p class="admin-muted logo-empty" i18n="@@admin.logo.none">
+            Aucun logo personnalisé — le logo SVG par défaut est utilisé.
+          </p>
+        }
+      </div>
+
+      <form class="logo-form" (submit)="save($event)" novalidate>
+        <div class="ac-field">
+          @if (currentPath()) {
+            <span class="ac-field__label" i18n="@@admin.logo.replaceLabel">Remplacer le logo</span>
+          } @else {
+            <span class="ac-field__label" i18n="@@admin.logo.uploadLabel">Téléverser un logo</span>
+          }
+
+          <app-admin-media-picker
+            [(value)]="selectedPath"
+            folder="logo"
+            [originalValue]="currentPath() ?? ''"
+            [canDelete]="canDelete()"
+            [canUpload]="canEdit()"
+            [disabled]="!canEdit() || busy()"
+          />
+          <p class="ac-field__hint" i18n="@@admin.logo.hint">JPG, PNG, WebP, GIF ou SVG — 2 Mo maximum.</p>
+        </div>
+
+        @if (canEdit()) {
+          <div class="admin-form-footer">
+            <button
+              type="submit"
+              acButton
+              icon="save"
+              [disabled]="busy() || !selectedPath().trim()"
+              i18n="@@admin.common.save"
+            >Enregistrer</button>
+          </div>
+        }
+      </form>
+    </section>
+  }
+</div>

@@ -1,0 +1,22 @@
+.sidebar-note {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--ac-space-1);
+  margin: 0;
+}
+
+.sidebar-nav-link {
+  color: var(--ac-color-link);
+  text-decoration: underline;
+}
+
+.sidebar-row--hidden {
+  opacity: 0.5;
+}
+
+.sidebar-label-cell {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--ac-space-1-5);
+}

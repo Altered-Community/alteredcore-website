@@ -1,0 +1,24 @@
+{
+  "db_name": "MySQL",
+  "query": "SELECT COALESCE(MAX(sort_order), 0) AS max_order FROM `user_menu_items`",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "max_order",
+        "type_info": {
+          "type": "LongLong",
+          "flags": "NOT_NULL | BINARY",
+          "max_size": 6
+        }
+      }
+    ],
+    "parameters": {
+      "Right": 0
+    },
+    "nullable": [
+      false
+    ]
+  },
+  "hash": "2f29f3128b6e19cbb2ba856d1eb920ad8c7b8b3bf58f17f8571945323780529c"
+}

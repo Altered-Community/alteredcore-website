@@ -38,7 +38,7 @@ import {
   typeFontPx,
 } from './layout-fit';
 import { buildQrPayload, qrModules } from './qr';
-import { highlightRareEffectDiff, resolveRareStatDiffs, stripRareDiffMarker } from './rare-diff';
+import { markedEffectTexts, resolveRareStatDiffs, stripRareDiffMarker } from './rare-diff';
 import {
   ADOBE_RGB_FILTER_ID,
   buildFontFaceCss,
@@ -49,13 +49,11 @@ import {
   injectCardRendererStyles,
 } from './styles';
 import {
-  echoText,
   effectFontPx,
   effectLines,
   linesHtml,
   PEN_GLYPH,
   printedLength,
-  splitFeatCompletedEffect,
   supportFontPx,
 } from './text';
 import {
@@ -453,32 +451,7 @@ export function renderCardElement(
   }
 
   // 9. Main effects + optional automatic flavor text + Echo / Feat Completed box
-  let rawMainText = resolveLocalizedText(card.mainEffect, locale);
-  let rawEchoText = echoText(card.echoEffect, locale);
-  let commonMainText = options.commonCard ? resolveLocalizedText(options.commonCard.mainEffect, locale) : '';
-  let commonEchoText = options.commonCard ? echoText(options.commonCard.echoEffect, locale) : '';
-
-  if (layout.category === 'feat') {
-    if (!rawEchoText.trim()) {
-      const split = splitFeatCompletedEffect(rawMainText);
-      if (split.completed) {
-        rawMainText = split.main;
-        rawEchoText = split.completed;
-      }
-    }
-    if (options.commonCard && !commonEchoText.trim()) {
-      const cSplit = splitFeatCompletedEffect(commonMainText);
-      if (cSplit.completed) {
-        commonMainText = cSplit.main;
-        commonEchoText = cSplit.completed;
-      }
-    }
-  }
-
-  if (rarity === 'RARE' && options.commonCard) {
-    rawMainText = highlightRareEffectDiff(commonMainText, rawMainText);
-    rawEchoText = highlightRareEffectDiff(commonEchoText, rawEchoText);
-  }
+  const { main: rawMainText, echo: rawEchoText } = markedEffectTexts(card, locale, options.commonCard);
 
   const parsedMain = effectLines(rawMainText);
   const echo = effectLines(rawEchoText);

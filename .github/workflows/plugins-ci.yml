@@ -1,16 +1,17 @@
 name: Plugins CI
 
 # Checks every pull request against preprod / main, separately from deploy.yml:
-#   • php -l on all PHP (8.4, the production version);
-#   • Core PHP tests (tests/run.php) and feature PHP tests (features/*/tests/run.php);
-#   • Feature Node tests (features/*/tests/*.test.mjs);
-#   • Unified Angular 22 Full-SPA (frontend/): install, lint, i18n, unit tests, build;
-#   • Playwright (tests/e2e + features/*/e2e + frontend/e2e) against the full stack (docker-compose.stack.yml);
+#   • Rust 1.100 backend (`backend/crates/*` + `backend/server`): cargo test & clippy;
+#   • Feature Node tests (`features/*/tests/*.test.mjs`, `frontend/tests/*.test.mjs`);
+#   • Shared card renderer (`shared/card-renderer`): typecheck, tests, build, committed bundle parity;
+#   • Unified Angular 22 Full-SPA (`frontend/`): install, lint, i18n, unit tests, build;
+#   • Playwright (`tests/e2e` + `features/*/e2e` + `frontend/e2e`) against the full Rust+Angular stack
+#     (`docker-compose.stack.yml`);
 #   • a CLS over budget in the loading specs does not fail: the job "CLS warnings" posts it, with a screenshot, as a
 #     pull request comment.
-# A pull request that only changes files under features/<id>/ scopes Playwright E2E checks accordingly; a change under
-# frontend/ (unified Full-SPA) runs frontend checks plus all E2E suites (frontend/e2e, tests/e2e, features/*/e2e); a
-# change anywhere else (core, design system, tests/e2e, Docker, this workflow…) checks all of them.
+# A pull request that only changes files under `features/<id>/` scopes Playwright E2E checks accordingly; a change under
+# `frontend/` (unified Full-SPA) runs frontend checks plus all E2E suites; a change anywhere else (backend, design
+# system, tests/e2e, Docker, this workflow…) checks all of them.
 # Make the "Plugins CI" check required in the branch protection of preprod and main.
 on:
   pull_request: {}
@@ -85,9 +86,6 @@ jobs:
                 if [[ "$mod_id" == "card-referential" || "$path" =~ ^features/[A-Za-z0-9_-]+/admin/ ]] && [ -f "tests/e2e/admin.spec.ts" ]; then
                   specs+=("tests/e2e/admin.spec.ts")
                 fi
-                if [[ "$path" == "$mod_root/spa-hooks.php" ]] && [ -f "tests/e2e/shell.spec.ts" ]; then
-                  specs+=("tests/e2e/shell.spec.ts")
-                fi
               else
                 shared=true
               fi
@@ -143,24 +141,55 @@ jobs:
             echo "- Playwright E2E: \`$e2e\` (${e2e_specs:-all suites})"
           } >> "$GITHUB_STEP_SUMMARY"
 
-  php:
-    name: PHP lint and tests
+  rust:
+    name: Rust 1.100 tests and clippy
     needs: plan
     runs-on: ubuntu-latest
+    services:
+      mysql:
+        image: mysql:8.0
+        env:
+          MYSQL_ROOT_PASSWORD: test
+          MYSQL_DATABASE: alteredcore_test
+        ports:
+          - 3306:3306
+        options: >-
+          --health-cmd="mysqladmin ping -h 127.0.0.1 -uroot -ptest --silent"
+          --health-interval=5s
+          --health-timeout=5s
+          --health-retries=20
     steps:
-      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
-      - uses: shivammathur/setup-php@eb7c497e18156a6bbabfef1d3a82760b9eda3962 # v2
+      - name: Checkout alteredcore-website
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+      - uses: dtolnay/rust-toolchain@1.100.1
         with:
-          php-version: '8.4'
-          extensions: intl, mbstring, openssl
-          coverage: none
-      - name: php -l
+          components: clippy
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: backend
+      - name: Cargo test & clippy
+        working-directory: backend
+        env:
+          TEST_DATABASE_URL: mysql://root:test@127.0.0.1:3306/alteredcore_test
         run: |
-          find . -name '*.php' -not -path '*/node_modules/*' -not -path './.git/*' -print0 \
-            | xargs -0 -n1 -P4 php -l > /tmp/lint.log 2>&1 || { grep -v '^No syntax errors' /tmp/lint.log; exit 1; }
-          echo "$(grep -c '^No syntax errors' /tmp/lint.log) files OK"
-      - name: PHP tests
-        run: php tests/run.php
+          set -euo pipefail
+          cargo test --workspace --locked --exclude stack-tools --exclude alteredcore-server
+          cargo test --locked -p stack-tools --lib --bins
+          cargo test --locked -p stack-tools --tests -- --test-threads=1
+          cargo test --locked -p alteredcore-server --lib --bins
+          cargo test --locked -p alteredcore-server --tests -- --skip mysql_
+          cargo test --locked -p alteredcore-server --test mysql_integration -- --test-threads=1
+          cargo clippy --workspace --all-targets --locked -- -D warnings
+      - name: Queries match the schema and backend/.sqlx is up to date
+        working-directory: backend
+        env:
+          DATABASE_URL: mysql://root:test@127.0.0.1:3306/sqlx_check
+        run: |
+          set -euo pipefail
+          mysql -h 127.0.0.1 -uroot -ptest -e 'CREATE DATABASE sqlx_check'
+          ./sqlx-prepare.sh
+          git add --intent-to-add .sqlx
+          git diff --exit-code --stat -- .sqlx
 
   node:
     name: Feature Node tests
@@ -195,29 +224,7 @@ jobs:
         working-directory: shared/card-renderer
         run: npm ci && npm run typecheck && npm test && npm run build
       - name: Verify committed bundle is up to date
-        run: test -z "$(git status --porcelain -- shared/card-renderer/dist assets/js/card-renderer/altered-card.js)"
-
-  card-referential-app:
-    name: Card referential admin SPA
-    needs: plan
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
-      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
-        with:
-          node-version: '22'
-          cache: npm
-          cache-dependency-path: |
-            shared/card-renderer/package-lock.json
-            features/card-referential/app/package-lock.json
-      - name: Install shared card renderer deps
-        working-directory: shared/card-renderer
-        run: npm ci
-      - name: Install, lint, test, and build
-        working-directory: features/card-referential/app
-        run: npm ci && npm run lint && npm test && npm run build
-      - name: Verify committed dist is up to date
-        run: git diff --exit-code -- features/card-referential/dist
+        run: git diff --exit-code -- shared/card-renderer/dist assets/js/card-renderer/altered-card.js
 
   frontend:
     name: Front-end (Angular 22 SPA)
@@ -233,7 +240,7 @@ jobs:
           cache-dependency-path: |
             shared/card-renderer/package-lock.json
             frontend/package-lock.json
-      - name: Install shared card renderer deps
+      - name: Install shared card renderer
         working-directory: shared/card-renderer
         run: npm ci
       - name: Install
@@ -251,8 +258,7 @@ jobs:
 
   e2e:
     name: Playwright (shell and features)
-    # Does not wait for the frontend job: it builds the bundle itself while the stack starts.
-    needs: [plan, php]
+    needs: [plan, rust]
     if: needs.plan.outputs.e2e == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 40
@@ -262,39 +268,26 @@ jobs:
       E2E_CLS_WARNINGS_DIR: ${{ github.workspace }}/tests/e2e/cls-warnings
       COMPOSE: docker compose -f docker-compose.yml -f docker-compose.stack.yml
     steps:
-      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+      - name: Checkout alteredcore-website
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
       - name: Resolve the local Keycloak host
         # *.local.gd is public DNS for 127.0.0.1; pin it so the job does not depend on it.
         run: echo "127.0.0.1 auth.altered.local.gd" | sudo tee -a /etc/hosts
       - name: Start Keycloak and the databases
-        # Plain images: they boot (Keycloak ~30 s) while the steps below build the rest.
+        # Plain images: they boot (Keycloak ~30 s) while Buildx builds the unified web image.
         run: $COMPOSE up -d keycloak db decks-db
       - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
         with:
           node-version: '22'
           cache: npm
-          cache-dependency-path: |
-            shared/card-renderer/package-lock.json
-            frontend/package-lock.json
-            tests/e2e/package-lock.json
-      - name: Build SPA front-end (background)
-        # The web container mounts the checkout: the bundle only has to exist before the tests.
-        run: |
-          cat > "$RUNNER_TEMP/frontends.sh" <<'EOF'
-          set -euo pipefail
-          (cd shared/card-renderer && npm ci)
-          (cd frontend && npm ci && npm run build)
-          EOF
-          # shellcheck disable=SC2016 # expanded by the inner bash
-          nohup bash -c 'bash "$RUNNER_TEMP/frontends.sh"; echo $? > "$RUNNER_TEMP/frontends.exit"' > "$RUNNER_TEMP/frontends.log" 2>&1 &
+          cache-dependency-path: tests/e2e/package-lock.json
       - uses: docker/setup-buildx-action@8d2750c68a42422c14e847fe6c8ac0403b4cbd6f # v3
-      - name: Build the stack images
-        # From preprod's GitHub Actions cache (one scope per image, written by stack-images.yml): rebuilt only when
-        # the pull request changes the Dockerfile or the pinned decks API commit. Read only: a cache written here
-        # would be scoped to this pull request, unreadable by the others, and would fill the repository's 10 GB.
+      - name: Build the stack web image
+        # Reads preprod's GitHub Actions cache (written by stack-images.yml). Builds both the
+        # Angular 22 SPA and alteredcore-server inside the immutable multi-stage Dockerfile.
         uses: docker/bake-action@5be5f02ff8819ecd3092ea6b2e6261c31774f2b4 # v6
         with:
-          source: .
+          workdir: .
           files: |
             docker-compose.yml
             docker-compose.stack.yml
@@ -304,11 +297,6 @@ jobs:
             web.cache-from=type=gha,scope=stack-web
       - name: Start the stack
         run: $COMPOSE up -d --no-build --wait --wait-timeout 600
-      - name: Wait for the front-end builds
-        run: |
-          while [ ! -f "$RUNNER_TEMP/frontends.exit" ]; do sleep 2; done
-          cat "$RUNNER_TEMP/frontends.log"
-          exit "$(cat "$RUNNER_TEMP/frontends.exit")"
       - uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830 # v4.3.0
         with:
           path: ~/.cache/ms-playwright
@@ -439,7 +427,7 @@ jobs:
   result:
     # Single check to require in branch protection.
     name: Plugins CI
-    needs: [plan, php, node, card-renderer, card-referential-app, frontend, e2e]
+    needs: [plan, rust, node, card-renderer, frontend, e2e]
     if: always()
     runs-on: ubuntu-latest
     steps:

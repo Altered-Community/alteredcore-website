@@ -1,0 +1,36 @@
+.tournaments-notice-body {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--ac-space-2);
+}
+
+.tournaments-filters {
+  display: flex;
+  flex-direction: column;
+  gap: var(--ac-space-3);
+}
+
+.tournaments-filter-group {
+  display: flex;
+  flex-direction: column;
+  gap: var(--ac-space-1-5);
+}
+
+.tournaments-filter-label {
+  font: var(--ac-font-overline);
+  text-transform: uppercase;
+  letter-spacing: var(--ac-letter-spacing-overline);
+  color: var(--ac-color-text-muted);
+}
+
+.tournaments-name-cell {
+  display: flex;
+  flex-direction: column;
+  gap: var(--ac-space-0-5);
+}
+
+.tournaments-date-cell {
+  white-space: nowrap;
+  font: var(--ac-font-small);
+}

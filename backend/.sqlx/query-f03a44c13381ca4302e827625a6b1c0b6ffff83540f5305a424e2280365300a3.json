@@ -1,0 +1,12 @@
+{
+  "db_name": "MySQL",
+  "query": "UPDATE `rss_feeds` SET is_visible = 1 - is_visible WHERE id = ?",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Right": 1
+    },
+    "nullable": []
+  },
+  "hash": "f03a44c13381ca4302e827625a6b1c0b6ffff83540f5305a424e2280365300a3"
+}

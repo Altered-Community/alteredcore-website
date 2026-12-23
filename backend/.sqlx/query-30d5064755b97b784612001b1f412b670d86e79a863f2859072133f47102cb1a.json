@@ -1,0 +1,12 @@
+{
+  "db_name": "MySQL",
+  "query": "UPDATE `user_menu_items` SET is_visible = 1 - is_visible WHERE id = ?",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Right": 1
+    },
+    "nullable": []
+  },
+  "hash": "30d5064755b97b784612001b1f412b670d86e79a863f2859072133f47102cb1a"
+}

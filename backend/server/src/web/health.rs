@@ -1,0 +1,56 @@
+use std::sync::Arc;
+
+use axum::Json;
+use axum::extract::State;
+use axum::http::{HeaderValue, StatusCode, header};
+use axum::response::{IntoResponse, Response};
+use serde_json::json;
+
+use crate::state::HostState;
+
+/// `GET /healthz/live` — liveness probe (always 200 once HTTP listener is bound).
+pub async fn live() -> Response {
+    let mut resp = (StatusCode::OK, Json(json!({ "status": "ok" }))).into_response();
+    resp.headers_mut().insert(
+        header::CACHE_CONTROL,
+        HeaderValue::from_static("no-store, max-age=0"),
+    );
+    resp
+}
+
+/// `GET /healthz/ready` — readiness probe verifying MySQL. SearchApi and the other services are
+/// left out: the site stays up without them.
+pub async fn ready(State(state): State<Arc<HostState>>) -> Response {
+    let db_status = match state.db.as_ref() {
+        Some(db) => match db.ping().await {
+            Ok(()) => "ok",
+            Err(_) => "error",
+        },
+        None => "unconfigured",
+    };
+
+    let all_ready = db_status == "ok";
+
+    let status_code = if all_ready {
+        StatusCode::OK
+    } else {
+        StatusCode::SERVICE_UNAVAILABLE
+    };
+    let mut resp = (
+        status_code,
+        Json(json!({
+            "status": if all_ready { "ready" } else { "not_ready" },
+            "db": db_status,
+        })),
+    )
+        .into_response();
+    resp.headers_mut().insert(
+        header::CACHE_CONTROL,
+        HeaderValue::from_static("no-store, max-age=0"),
+    );
+    if !all_ready {
+        resp.headers_mut()
+            .insert(header::RETRY_AFTER, HeaderValue::from_static("2"));
+    }
+    resp
+}

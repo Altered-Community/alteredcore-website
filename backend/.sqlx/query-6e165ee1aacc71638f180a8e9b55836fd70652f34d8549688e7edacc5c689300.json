@@ -1,0 +1,12 @@
+{
+  "db_name": "MySQL",
+  "query": "UPDATE `banner` SET title_en = ?, title_fr = ?, subtitle_en = ?, subtitle_fr = ?, btn_label_en = ?, btn_label_fr = ?, btn_url = ?, bg_image = ? WHERE id = 1",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Right": 8
+    },
+    "nullable": []
+  },
+  "hash": "6e165ee1aacc71638f180a8e9b55836fd70652f34d8549688e7edacc5c689300"
+}

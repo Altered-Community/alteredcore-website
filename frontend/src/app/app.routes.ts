@@ -332,6 +332,11 @@ export const appRoutes: Routes = [
   ]),
 
   {
+    path: 'admin',
+    data: { robots: 'noindex, nofollow', requiresAuth: true },
+    loadChildren: () => import('./features/admin/admin.routes').then((m) => m.adminRoutes),
+  },
+  {
     path: 'pages/:slug',
     title: '',
     canMatch: [featureVisibleGuard],

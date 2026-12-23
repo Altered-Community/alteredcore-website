@@ -1,0 +1,44 @@
+{
+  "db_name": "MySQL",
+  "query": "SELECT COUNT(*) AS total_users, CAST(COALESCE(SUM(CASE WHEN kc_sub IS NOT NULL THEN 1 ELSE 0 END), 0) AS SIGNED) AS kc_users, CAST(COALESCE(SUM(CASE WHEN is_admin = 1 THEN 1 ELSE 0 END), 0) AS SIGNED) AS admin_users FROM `users`",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "total_users",
+        "type_info": {
+          "type": "LongLong",
+          "flags": "NOT_NULL | BINARY",
+          "max_size": 21
+        }
+      },
+      {
+        "ordinal": 1,
+        "name": "kc_users",
+        "type_info": {
+          "type": "LongLong",
+          "flags": "NOT_NULL | BINARY",
+          "max_size": 21
+        }
+      },
+      {
+        "ordinal": 2,
+        "name": "admin_users",
+        "type_info": {
+          "type": "LongLong",
+          "flags": "NOT_NULL | BINARY",
+          "max_size": 21
+        }
+      }
+    ],
+    "parameters": {
+      "Right": 0
+    },
+    "nullable": [
+      false,
+      false,
+      false
+    ]
+  },
+  "hash": "f4c72ca07f7fd0a93b045ec6ad339b386993c453da1f1ccb746be66447781ec8"
+}

@@ -1,0 +1,12 @@
+.cr-search-grid {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--ac-space-3);
+  align-items: end;
+}
+
+@media (min-width: 768px) {
+  .cr-search-grid {
+    grid-template-columns: minmax(0, 2fr) minmax(0, 1fr) auto;
+  }
+}

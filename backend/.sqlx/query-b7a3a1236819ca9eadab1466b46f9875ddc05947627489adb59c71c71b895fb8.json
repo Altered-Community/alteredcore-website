@@ -1,0 +1,24 @@
+{
+  "db_name": "MySQL",
+  "query": "SELECT lang_pref FROM `users` WHERE id = ? LIMIT 1",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "lang_pref",
+        "type_info": {
+          "type": "VarString",
+          "flags": "",
+          "max_size": 20
+        }
+      }
+    ],
+    "parameters": {
+      "Right": 1
+    },
+    "nullable": [
+      true
+    ]
+  },
+  "hash": "b7a3a1236819ca9eadab1466b46f9875ddc05947627489adb59c71c71b895fb8"
+}

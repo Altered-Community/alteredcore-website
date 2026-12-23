@@ -1,0 +1,320 @@
+<div class="admin-page">
+  <app-admin-page-header [title]="pageTitle()" icon="newspaper" backLink="/admin/news">
+    @if (id(); as editId) {
+      <a
+        acButton
+        variant="secondary"
+        size="sm"
+        icon="mail"
+        [routerLink]="['/admin/news', editId, 'newsletter']"
+        i18n="@@admin.news.openNewsletter"
+      >
+        Newsletter
+      </a>
+    }
+  </app-admin-page-header>
+
+  @if (loading()) {
+    <div class="admin-loading">
+      <span class="ac-spinner" aria-hidden="true"></span>
+      <span i18n="@@admin.news.loadingDetail">Chargement de l’actualité…</span>
+    </div>
+  } @else {
+    @if (!canSave()) {
+      <div class="ac-notice ac-notice--warning" role="status">
+        <ac-icon name="triangle-alert" [size]="18" />
+        <div i18n="@@admin.cms.readonlyNotice">Vous disposez uniquement d’un accès en lecture seule sur cette section.</div>
+      </div>
+    }
+
+    @if (errors().length > 0) {
+      <div class="ac-notice ac-notice--danger" role="alert">
+        <ac-icon name="circle-alert" [size]="18" />
+        <ul class="news-errors-list">
+          @for (err of errors(); track err) {
+            <li>{{ err }}</li>
+          }
+        </ul>
+      </div>
+    }
+
+    <form class="ac-stack" (submit)="onSubmit($event)" novalidate>
+      <div class="admin-bilingual">
+        <section class="ac-card ac-stack">
+          <div class="admin-card-head news-lang-head">
+            <h2 class="admin-card-title">
+              <span class="ac-badge ac-badge--blue">EN</span>
+              <span i18n="@@admin.cms.english">Anglais</span>
+            </h2>
+            @if (translateEnabled() && canSave()) {
+              <button
+                type="button"
+                acButton
+                variant="secondary"
+                size="sm"
+                icon="languages"
+                [disabled]="translating() !== null"
+                (click)="translate('en', 'fr')"
+                i18n="@@admin.news.translateToFr"
+              >
+                Traduire → FR
+              </button>
+            }
+          </div>
+
+          <div class="ac-field">
+            <label class="ac-field__label" for="news-title-en">
+              <span i18n="@@admin.news.fieldTitle">Titre</span>
+              <span class="ac-field__required" aria-hidden="true">*</span>
+            </label>
+            <input
+              id="news-title-en"
+              type="text"
+              class="ac-input"
+              required
+              [disabled]="!canSave()"
+              [acTextValue]="titleEn()"
+              (input)="onTextInput(titleEn, $event)"
+            />
+          </div>
+
+          <div class="ac-field">
+            <label class="ac-field__label" for="news-excerpt-en" i18n="@@admin.news.fieldExcerpt">
+              Extrait (optionnel)
+            </label>
+            <textarea
+              id="news-excerpt-en"
+              class="ac-textarea"
+              rows="2"
+              [disabled]="!canSave()"
+              [acTextValue]="excerptEn()"
+              (input)="onTextInput(excerptEn, $event)"
+            ></textarea>
+          </div>
+
+          <div class="ac-field">
+            <label class="ac-field__label" for="news-content-en">
+              <span i18n="@@admin.news.fieldContent">Contenu</span>
+              <span class="ac-field__required" aria-hidden="true">*</span>
+            </label>
+            <app-admin-tinymce-editor
+              editorId="news-content-en"
+              mediaFolder="editor"
+              [height]="340"
+              [ariaLabel]="contentEnAria"
+              [disabled]="!canSave()"
+              [(value)]="contentEn"
+            />
+          </div>
+        </section>
+
+        <section class="ac-card ac-stack">
+          <div class="admin-card-head news-lang-head">
+            <h2 class="admin-card-title">
+              <span class="ac-badge ac-badge--blue">FR</span>
+              <span i18n="@@admin.cms.french">Français</span>
+            </h2>
+            @if (translateEnabled() && canSave()) {
+              <button
+                type="button"
+                acButton
+                variant="secondary"
+                size="sm"
+                icon="languages"
+                [disabled]="translating() !== null"
+                (click)="translate('fr', 'en')"
+                i18n="@@admin.news.translateToEn"
+              >
+                Traduire → EN
+              </button>
+            }
+          </div>
+
+          <div class="ac-field">
+            <label class="ac-field__label" for="news-title-fr">
+              <span i18n="@@admin.news.fieldTitle">Titre</span>
+              <span class="ac-field__required" aria-hidden="true">*</span>
+            </label>
+            <input
+              id="news-title-fr"
+              type="text"
+              class="ac-input"
+              required
+              [disabled]="!canSave()"
+              [acTextValue]="titleFr()"
+              (input)="onTextInput(titleFr, $event)"
+            />
+          </div>
+
+          <div class="ac-field">
+            <label class="ac-field__label" for="news-excerpt-fr" i18n="@@admin.news.fieldExcerpt">
+              Extrait (optionnel)
+            </label>
+            <textarea
+              id="news-excerpt-fr"
+              class="ac-textarea"
+              rows="2"
+              [disabled]="!canSave()"
+              [acTextValue]="excerptFr()"
+              (input)="onTextInput(excerptFr, $event)"
+            ></textarea>
+          </div>
+
+          <div class="ac-field">
+            <label class="ac-field__label" for="news-content-fr">
+              <span i18n="@@admin.news.fieldContent">Contenu</span>
+              <span class="ac-field__required" aria-hidden="true">*</span>
+            </label>
+            <app-admin-tinymce-editor
+              editorId="news-content-fr"
+              mediaFolder="editor"
+              [height]="340"
+              [ariaLabel]="contentFrAria"
+              [disabled]="!canSave()"
+              [(value)]="contentFr"
+            />
+          </div>
+        </section>
+      </div>
+
+      <section class="ac-card ac-stack">
+        <h2 class="admin-card-title" i18n="@@admin.cms.settings">Paramètres</h2>
+
+        <div class="admin-form-grid admin-form-grid--3">
+          <div class="ac-field">
+            <label class="ac-field__label" for="news-category" i18n="@@admin.news.fieldCategory">Catégorie</label>
+            <select
+              id="news-category"
+              class="ac-select"
+              [disabled]="!canSave()"
+              [value]="categoryId() ?? ''"
+              (change)="onCategoryChange($event)"
+            >
+              <option value="" [selected]="categoryId() === null" i18n="@@admin.cms.noneOption">— Aucune —</option>
+              @for (cat of categories(); track cat.id) {
+                <option [value]="cat.id" [selected]="categoryId() === cat.id">{{ cat.nameEn }} / {{ cat.nameFr }}</option>
+              }
+            </select>
+          </div>
+
+          <div class="ac-field">
+            <label class="ac-field__label" for="news-youtube" i18n="@@admin.news.fieldYoutube">
+              URL YouTube (remplace l’image)
+            </label>
+            <input
+              id="news-youtube"
+              type="url"
+              class="ac-input"
+              [attr.placeholder]="youtubePlaceholder"
+              [disabled]="!canSave()"
+              [acTextValue]="youtubeUrl()"
+              (input)="onTextInput(youtubeUrl, $event)"
+            />
+            <p class="ac-field__hint" i18n="@@admin.news.youtubeHint">
+              Prioritaire sur l’image dans les cartes et la page de détail.
+            </p>
+          </div>
+
+          <div class="ac-field">
+            <label class="ac-field__label" for="news-published-at" i18n="@@admin.news.fieldPublishedAt">
+              Date de publication
+            </label>
+            <input
+              id="news-published-at"
+              type="datetime-local"
+              class="ac-input"
+              [disabled]="!canSave()"
+              [value]="publishedAt()"
+              (input)="onTextInput(publishedAt, $event)"
+            />
+          </div>
+
+          <div class="ac-field">
+            <label class="ac-field__label" for="news-authors" i18n="@@admin.news.fieldAuthors">
+              Auteur(s) (optionnel)
+            </label>
+            <input
+              id="news-authors"
+              type="text"
+              class="ac-input"
+              maxlength="500"
+              [attr.placeholder]="authorsPlaceholder"
+              [disabled]="!canSave()"
+              [acTextValue]="authors()"
+              (input)="onTextInput(authors, $event)"
+            />
+            <p class="ac-field__hint" i18n="@@admin.news.peopleHint">
+              Séparez plusieurs noms par des virgules.
+            </p>
+          </div>
+
+          <div class="ac-field">
+            <label class="ac-field__label" for="news-translators" i18n="@@admin.news.fieldTranslators">
+              Traducteur(s) (optionnel)
+            </label>
+            <input
+              id="news-translators"
+              type="text"
+              class="ac-input"
+              maxlength="500"
+              [attr.placeholder]="translatorsPlaceholder"
+              [disabled]="!canSave()"
+              [acTextValue]="translators()"
+              (input)="onTextInput(translators, $event)"
+            />
+            <p class="ac-field__hint" i18n="@@admin.news.peopleHint">
+              Séparez plusieurs noms par des virgules.
+            </p>
+          </div>
+
+          <div class="ac-field">
+            <span class="ac-field__label" i18n="@@admin.news.fieldImage">Image (optionnelle)</span>
+            <app-admin-media-picker
+              folder="news"
+              [(value)]="image"
+              [originalValue]="originalImage()"
+              [canDelete]="canDelete()"
+              [canUpload]="canSave()"
+              [disabled]="!canSave()"
+            />
+          </div>
+        </div>
+
+        <div class="ac-field">
+          <label class="ac-switch" for="news-is-published">
+            <input
+              id="news-is-published"
+              type="checkbox"
+              role="switch"
+              [checked]="canPublish() && isPublished()"
+              [disabled]="!canPublish() || !canSave()"
+              (change)="onPublishedChange($event)"
+            />
+            <span i18n="@@admin.news.fieldPublished">Publiée (visible sur le site)</span>
+          </label>
+          @if (!canPublish()) {
+            <div class="ac-notice ac-notice--warning" role="status">
+              <ac-icon name="triangle-alert" [size]="18" />
+              @if (isEdit() && originallyPublished()) {
+                <p i18n="@@admin.news.publishWarningRevert">
+                  Cet article est actuellement publié. L’enregistrer sans permission de publication le renverra en attente de validation.
+                </p>
+              } @else {
+                <p i18n="@@admin.news.publishWarningReview">
+                  Votre groupe ne dispose pas de la permission de publication : cet article sera soumis pour validation.
+                </p>
+              }
+            </div>
+          }
+        </div>
+      </section>
+
+      <div class="admin-form-footer">
+        <a acButton variant="secondary" routerLink="/admin/news" i18n="@@admin.common.cancel">Annuler</a>
+        @if (canSave()) {
+          <button type="submit" acButton variant="primary" icon="save" [disabled]="saving()" i18n="@@admin.common.save">Enregistrer</button>
+        }
+      </div>
+    </form>
+  }
+</div>

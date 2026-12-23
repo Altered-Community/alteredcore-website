@@ -1,0 +1,353 @@
+<div class="ac-stack">
+  <header class="ac-page-header">
+    <div>
+      <h1 class="ac-page-header__title">
+        <ac-icon name="search" [size]="24" />
+        <ng-container i18n="@@cardref.index.title">Référentiel · Index de recherche</ng-container>
+      </h1>
+      <p class="ac-page-header__subtitle" i18n="@@cardref.index.subtitle">
+        Synchronisation rapide automatique (en direct et à chaque release CardsData) et reconstruction complète manuelle des ~5,45 M d'Uniques quand nécessaire.
+      </p>
+    </div>
+    <ac-referential-header-actions [historyParams]="null" [showReleases]="true" />
+  </header>
+
+  @if (navState().buildId; as buildId) {
+    <nav class="ac-breadcrumb" i18n-aria-label="@@cardref.common.breadcrumb" aria-label="Fil d’Ariane">
+      <a
+        [href]="nav.sectionUrl('cardref-index')"
+        (click)="nav.openIndexFromLink($event)"
+        i18n="@@cardref.index.title"
+      >Référentiel · Index de recherche</a>
+      <ac-icon name="chevron-right" [size]="14" />
+      <span aria-current="page" i18n="@@cardref.index.buildN">Construction n°{{ buildId }}</span>
+    </nav>
+
+    @if (error(); as err) {
+      <div class="ac-notice ac-notice--danger" role="alert">
+        <ac-icon name="circle-alert" />
+        <div><p>{{ err }}</p></div>
+      </div>
+    }
+
+    @if (buildDetail(); as b) {
+      <section class="ac-card">
+        <dl class="cr-facts">
+          <dt i18n="@@cardref.releases.status">Statut</dt>
+          <dd>
+            <span [class]="statusBadgeClass(b.status)">
+              @if (b.status === 'Queued' || b.status === 'Building') {
+                <ac-icon name="loader-circle" [size]="14" [spin]="true" />
+              }
+              {{ statusLabel(b.status) }}
+            </span>
+          </dd>
+          <dt i18n="@@cardref.index.release">Release</dt>
+          <dd>v{{ b.releaseVersion }}</dd>
+          @if (b.actor) {
+            <dt i18n="@@cardref.releases.by">Par</dt>
+            <dd>{{ b.actor }}</dd>
+          }
+          @if (b.createdAt) {
+            <dt i18n="@@cardref.index.createdAt">Créé le</dt>
+            <dd>{{ formatDate(b.createdAt) }}</dd>
+          }
+          @if (formatDuration(b.startedAt, b.finishedAt); as dur) {
+            <dt i18n="@@cardref.index.duration">Durée</dt>
+            <dd>{{ dur }}</dd>
+          }
+          @if (b.archiveBytes !== null && b.archiveBytes !== undefined) {
+            <dt i18n="@@cardref.index.archiveSize">Taille</dt>
+            <dd>{{ formatBytes(b.archiveBytes) }}</dd>
+          }
+          @if (b.indexVersion) {
+            <dt i18n="@@cardref.index.indexVersion">Version d'index</dt>
+            <dd>{{ b.indexVersion }}</dd>
+          }
+          @if (b.uniqueSets; as uniqueSets) {
+            @if (uniqueSets.length > 0) {
+              <dt i18n="@@cardref.index.uniqueSets">Sets uniques</dt>
+              <dd>{{ uniqueSets.join(', ') }}</dd>
+            }
+          }
+          @if (b.sha256) {
+            <dt>SHA-256</dt>
+            <dd><code class="cr-wrap">{{ b.sha256 }}</code></dd>
+          }
+        </dl>
+        @if (b.error) {
+          <div class="ac-notice ac-notice--danger" role="alert">
+            <ac-icon name="circle-alert" />
+            <div>
+              <p class="ac-notice__title" i18n="@@cardref.index.buildFailed">Échec de la construction</p>
+              <p class="cr-no-margin">{{ b.error }}</p>
+            </div>
+          </div>
+        }
+      </section>
+
+      @if (detailRunning()) {
+        <p class="ac-text-small ac-text-muted cr-no-margin" i18n="@@cardref.common.autoRefresh">Actualisation automatique…</p>
+      }
+
+      <section class="ac-stack ac-stack--sm">
+        <h2 class="ac-section-title cr-no-margin">
+          <ac-icon name="file-text" [size]="18" />
+          <ng-container i18n="@@cardref.index.buildLog">Journal de construction</ng-container>
+        </h2>
+        @if (!b.log) {
+          <p class="ac-text-small ac-text-muted cr-no-margin" i18n="@@cardref.index.buildLogEmpty">Aucun journal disponible.</p>
+        } @else {
+          <pre class="cr-log">{{ b.log }}</pre>
+        }
+      </section>
+    } @else if (loading()) {
+      <div class="ac-stack" aria-busy="true">
+        <span class="ac-skeleton ac-skeleton--panel" style="height: 36vh"></span>
+      </div>
+    }
+  } @else {
+    @if (error(); as err) {
+      <div class="ac-notice ac-notice--danger" role="alert">
+        <ac-icon name="circle-alert" />
+        <div><p>{{ err }}</p></div>
+      </div>
+    }
+
+    <section class="ac-card ac-stack ac-stack--sm">
+      <h2 class="ac-section-title cr-no-margin">
+        <ac-icon name="database" [size]="18" />
+        <ng-container i18n="@@cardref.index.current">Index actuel</ng-container>
+      </h2>
+
+      @if (loading() && !listData()) {
+        <div class="ac-stack" aria-busy="true">
+          <span class="ac-skeleton ac-skeleton--panel" style="height: 20vh"></span>
+        </div>
+      } @else {
+
+      @if (lastOk(); as ok) {
+        <p class="cr-no-margin">
+          <span i18n="@@cardref.index.lastBuild">
+            Construction n°{{ ok.id }}, à partir de la release v{{ ok.releaseVersion }}, publiée le {{ formatDate(ok.finishedAt) }}
+          </span>
+          <span> </span>
+          <span class="ac-badge" [class.ac-badge--green]="lastOkIsFast()">
+            @if (lastOkIsFast()) {
+              <ng-container i18n="@@cardref.index.modeFast">Rapide</ng-container>
+            } @else {
+              <ng-container i18n="@@cardref.index.modeFull">Complète</ng-container>
+            }
+          </span>
+          @if (safeArchiveUrl(); as url) {
+            <span> · </span>
+            <a [href]="url" target="_blank" rel="noopener noreferrer">
+              <ac-icon name="external-link" [size]="14" />
+              @if (lastOkIsFast()) {
+                <ng-container i18n="@@cardref.index.archiveNonUnique">Archive non-uniques</ng-container>
+              } @else {
+                <ng-container i18n="@@cardref.index.archiveFull">Archive complète (avec Uniques)</ng-container>
+              }
+            </a>
+          }
+        </p>
+        @if (lastOkIsFast()) {
+          @if (lastFullOk(); as fullOk) {
+            <p class="ac-text-small ac-text-muted cr-no-margin">
+              <span i18n="@@cardref.index.lastFullBuild">
+                Dernière reconstruction complète : n°{{ fullOk.id }} (release v{{ fullOk.releaseVersion }}, le {{ formatDate(fullOk.finishedAt) }})
+              </span>
+              @if (safeFullArchiveUrl(); as fullUrl) {
+                <span> · </span>
+                <a [href]="fullUrl" target="_blank" rel="noopener noreferrer">
+                  <ac-icon name="external-link" [size]="14" />
+                  <ng-container i18n="@@cardref.index.archiveFull">Archive complète (avec Uniques)</ng-container>
+                </a>
+              }
+            </p>
+          } @else {
+            <p class="ac-text-small ac-text-muted cr-no-margin" i18n="@@cardref.index.noFullBuildYet">
+              Aucune reconstruction complète effectuée par CardApi pour l'instant.
+            </p>
+          }
+        }
+      } @else {
+        <p class="ac-text-small ac-text-muted cr-no-margin" i18n="@@cardref.index.never">Aucun index construit par CardApi pour l'instant.</p>
+      }
+      @if (liveSync(); as live) {
+        @if (live.enabled) {
+          <p class="ac-text-small ac-text-muted cr-no-margin">
+            @if (live.pending) {
+              <ng-container i18n="@@cardref.index.liveSyncPending">Synchro rapide en direct : mise à jour en attente…</ng-container>
+            } @else if (live.lastSucceededAt) {
+              <ng-container i18n="@@cardref.index.liveSyncLastOk">Synchro rapide en direct : active (dernière réussite le {{ formatDate(live.lastSucceededAt) }}).</ng-container>
+            } @else {
+              <ng-container i18n="@@cardref.index.liveSyncActive">Synchro rapide en direct : active.</ng-container>
+            }
+          </p>
+          @if (live.lastError) {
+            <div class="ac-notice ac-notice--warning" role="status">
+              <ac-icon name="circle-alert" />
+              <div>
+                <p class="cr-no-margin" i18n="@@cardref.index.liveSyncError">Dernière erreur de synchro en direct : {{ live.lastError }}</p>
+              </div>
+            </div>
+          }
+        }
+      }
+      @if (indexBehind()) {
+        <div class="ac-notice ac-notice--warning" role="status">
+          <ac-icon name="circle-alert" />
+          <div>
+            <p class="cr-no-margin" i18n="@@cardref.index.behind">
+              La dernière construction publiée de l'index vient de la release v{{ lastOk()?.releaseVersion ?? 0 }} alors que la dernière release est la v{{ latestReleaseVersion() }}. Lancez une mise à jour rapide pour resynchroniser (ou une reconstruction complète en cas de changement structurel sur des Uniques).
+            </p>
+          </div>
+        </div>
+      }
+
+      <div class="ac-notice" role="status">
+        <ac-icon name="info" />
+        <div class="ac-stack ac-stack--sm">
+          <div>
+            <p class="ac-notice__title" i18n="@@cardref.index.fastModeTitle">Synchro rapide (automatique)</p>
+            <p class="cr-no-margin" i18n="@@cardref.index.fastModeText">
+              Lancée automatiquement en quelques secondes à chaque édition publiée (synchro en direct) et à chaque release CardsData, sans redémarrage. Elle met à jour toutes les cartes non-uniques ainsi que les métadonnées et textes des Uniques (textes des fragments d'effets, noms et sous-types de familles, sets, artistes, statuts banni / suspendu / erraté).
+            </p>
+          </div>
+          <div>
+            <p class="ac-notice__title" i18n="@@cardref.index.fullCasesTitle">Quand lancer une reconstruction complète ?</p>
+            <p class="cr-no-margin" i18n="@@cardref.index.fullCasesIntro">
+              La reconstruction complète n'est jamais lancée automatiquement (plusieurs minutes : elle réindexe les ~5,45 M d'Uniques). Lancez-la manuellement uniquement dans les cas suivants :
+            </p>
+            <ul class="cr-index-cases">
+              <li i18n="@@cardref.index.fullCaseAddRemove">Ajout ou suppression de cartes Uniques (nouveau set d'Uniques ou import).</li>
+              <li i18n="@@cardref.index.fullCaseStructure">Modification des statistiques (coûts, puissances), de la faction, du set ou de la famille d'une carte Unique.</li>
+              <li i18n="@@cardref.index.fullCaseEffects">Modification de la liste des fragments d'effets (idGd) d'une carte Unique (ajout, suppression ou remplacement d'un fragment ; modifier uniquement le texte d'un fragment existant est couvert par la synchro rapide).</li>
+              <li i18n="@@cardref.index.fullCaseRecovery">Régénération complète après un incident ou un changement de format de l'index binaire.</li>
+            </ul>
+          </div>
+        </div>
+      </div>
+
+      @if (runningBuild(); as run) {
+        <div class="ac-notice" role="status">
+          <ac-icon name="loader-circle" [spin]="true" />
+          <div>
+            <p class="cr-no-margin" i18n="@@cardref.index.runningBanner">
+              Construction de l'index n°{{ run.id }} (release v{{ run.releaseVersion }}) : {{ statusLabel(run.status) }}
+            </p>
+          </div>
+        </div>
+        <p class="ac-text-small ac-text-muted cr-no-margin" i18n="@@cardref.common.autoRefresh">Actualisation automatique…</p>
+      } @else if (publishedReleases().length === 0) {
+        <p class="ac-text-small ac-text-muted cr-no-margin" i18n="@@cardref.index.noRelease">
+          Aucune release publiée : publiez-en une d'abord (Référentiel · Releases).
+        </p>
+      } @else if (!canEdit()) {
+        <div class="ac-notice ac-notice--neutral">
+          <ac-icon name="lock" />
+          <div><p i18n="@@cardref.common.readOnly">Lecture seule : votre groupe ne peut pas modifier cette section.</p></div>
+        </div>
+      } @else {
+        <div class="ac-row ac-row--wrap cr-align-end">
+          <div class="ac-field">
+            <label class="ac-field__label" for="cr-idx-release" i18n="@@cardref.index.fromRelease">À partir de la release</label>
+            <select
+              id="cr-idx-release"
+              class="ac-select"
+              (change)="selectedRelease.set(selectValue($event))"
+            >
+              @for (r of publishedReleases(); track r.version) {
+                <option [value]="r.version" [selected]="'' + r.version === selectedRelease()">
+                  v{{ r.version }}@if (r.notes) { — {{ r.notes.slice(0, 60) }}}
+                </option>
+              }
+            </select>
+          </div>
+          <div class="ac-row ac-row--wrap">
+            <button type="button" class="ac-button" [disabled]="submitting()" (click)="triggerBuild('nonunique')">
+              <ac-icon [name]="submittingMode() === 'nonunique' ? 'loader-circle' : 'zap'" [spin]="submittingMode() === 'nonunique'" />
+              <ng-container i18n="@@cardref.index.buildFast">Mise à jour rapide (overlay)</ng-container>
+            </button>
+            <button type="button" class="ac-button ac-button--secondary" [disabled]="submitting()" (click)="triggerBuild('full')">
+              <ac-icon [name]="submittingMode() === 'full' ? 'loader-circle' : 'refresh-cw'" [spin]="submittingMode() === 'full'" />
+              <ng-container i18n="@@cardref.index.buildFull">Reconstruction complète</ng-container>
+            </button>
+          </div>
+        </div>
+      }
+      }
+    </section>
+
+    @if (loading() && !listData()) {
+      <div class="ac-stack" aria-busy="true">
+        <span class="ac-skeleton ac-skeleton--panel" style="height: 28vh"></span>
+      </div>
+    } @else if (builds().length === 0) {
+      <div class="ac-empty">
+        <p class="ac-empty__title" i18n="@@cardref.index.buildsNone">Aucune construction pour l'instant.</p>
+      </div>
+    } @else if (builds().length > 0) {
+      <div class="ac-table-wrap">
+        <table class="ac-table">
+          <thead>
+            <tr>
+              <th scope="col" class="ac-table__num">#</th>
+              <th scope="col" i18n="@@cardref.index.release">Release</th>
+              <th scope="col" i18n="@@cardref.index.mode">Mode</th>
+              <th scope="col" i18n="@@cardref.releases.status">Statut</th>
+              <th scope="col" i18n="@@cardref.releases.by">Par</th>
+              <th scope="col" i18n="@@cardref.index.createdAt">Créé le</th>
+              <th scope="col" i18n="@@cardref.index.duration">Durée</th>
+              <th scope="col" class="ac-table__num" i18n="@@cardref.index.archiveSize">Taille</th>
+              <th scope="col"><span class="ac-sr-only" i18n="@@cardref.index.actions">Actions</span></th>
+            </tr>
+          </thead>
+          <tbody>
+            @for (b of builds(); track b.id) {
+              @let isFast = !isFullIndexBuild(b);
+              <tr>
+                <td class="ac-table__num">{{ b.id }}</td>
+                <td>v{{ b.releaseVersion }}</td>
+                <td>
+                  <span class="ac-badge" [class.ac-badge--green]="isFast">
+                    @if (isFast) {
+                      <ng-container i18n="@@cardref.index.modeFast">Rapide</ng-container>
+                    } @else {
+                      <ng-container i18n="@@cardref.index.modeFull">Complète</ng-container>
+                    }
+                  </span>
+                </td>
+                <td>
+                  <span [class]="statusBadgeClass(b.status)">
+                    @if (b.status === 'Queued' || b.status === 'Building') {
+                      <ac-icon name="loader-circle" [size]="14" [spin]="true" />
+                    }
+                    {{ statusLabel(b.status) }}
+                  </span>
+                  @if (b.error) {
+                    <p class="ac-field__error cr-no-margin cr-wrap">{{ b.error.slice(0, 160) }}</p>
+                  }
+                </td>
+                <td>{{ b.actor }}</td>
+                <td>{{ formatDate(b.createdAt) }}</td>
+                <td>{{ formatDuration(b.startedAt, b.finishedAt) }}</td>
+                <td class="ac-table__num">{{ formatBytes(b.archiveBytes) }}</td>
+                <td>
+                  <a
+                    [href]="nav.sectionUrl('cardref-index', { build: b.id })"
+                    (click)="nav.openIndexFromLink($event, b.id)"
+                  >
+                    <ac-icon name="file-text" [size]="14" />
+                    <ng-container i18n="@@cardref.index.details">Détails</ng-container>
+                  </a>
+                </td>
+              </tr>
+            }
+          </tbody>
+        </table>
+      </div>
+    }
+  }
+</div>

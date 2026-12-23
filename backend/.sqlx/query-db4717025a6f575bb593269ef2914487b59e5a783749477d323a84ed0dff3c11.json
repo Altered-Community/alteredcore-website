@@ -1,0 +1,74 @@
+{
+  "db_name": "MySQL",
+  "query": "SELECT title_en, title_fr, content_en, content_fr, is_visible, allow_scripts FROM `pages` WHERE slug = ? AND type = 'content' LIMIT 1",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "title_en",
+        "type_info": {
+          "type": "VarString",
+          "flags": "NOT_NULL",
+          "max_size": 1020
+        }
+      },
+      {
+        "ordinal": 1,
+        "name": "title_fr",
+        "type_info": {
+          "type": "VarString",
+          "flags": "NOT_NULL",
+          "max_size": 1020
+        }
+      },
+      {
+        "ordinal": 2,
+        "name": "content_en",
+        "type_info": {
+          "type": "Blob",
+          "flags": "BLOB",
+          "max_size": 67108860
+        }
+      },
+      {
+        "ordinal": 3,
+        "name": "content_fr",
+        "type_info": {
+          "type": "Blob",
+          "flags": "BLOB",
+          "max_size": 67108860
+        }
+      },
+      {
+        "ordinal": 4,
+        "name": "is_visible",
+        "type_info": {
+          "type": "Tiny",
+          "flags": "NOT_NULL",
+          "max_size": 1
+        }
+      },
+      {
+        "ordinal": 5,
+        "name": "allow_scripts",
+        "type_info": {
+          "type": "Tiny",
+          "flags": "NOT_NULL",
+          "max_size": 1
+        }
+      }
+    ],
+    "parameters": {
+      "Right": 1
+    },
+    "nullable": [
+      false,
+      false,
+      true,
+      true,
+      false,
+      false
+    ]
+  },
+  "hash": "db4717025a6f575bb593269ef2914487b59e5a783749477d323a84ed0dff3c11"
+}

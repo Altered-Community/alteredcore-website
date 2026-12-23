@@ -1,0 +1,12 @@
+{
+  "db_name": "MySQL",
+  "query": "INSERT INTO `announcements` (title_en, title_fr, text_en, text_fr, color, icon, sort_order, link_url, link_target, link_label_en, link_label_fr) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Right": 11
+    },
+    "nullable": []
+  },
+  "hash": "bdef546d23cbfaa047b953fc2eb4b825654519cd7255cb818bff44dd1472465c"
+}

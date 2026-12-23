@@ -66,8 +66,13 @@ export class AcSiteShell {
       : this.bootstrap.stripBaseUrl(this.doc.defaultView?.location?.pathname || '/') || '/',
   );
 
+  protected readonly isAdminRoute = computed(() => {
+    const path = this.currentUrl().split(/[?#]/, 1)[0];
+    return /^\/admin(?:\/|$)/.test(path);
+  });
+
   protected readonly showMaintenance = computed(() => {
-    if (!this.bootstrap.flags().maintenanceEnabled || this.bootstrap.isAdmin()) return false;
+    if (this.isAdminRoute() || !this.bootstrap.flags().maintenanceEnabled || this.bootstrap.isAdmin()) return false;
     const path = this.currentUrl().split(/[?#]/, 1)[0];
     return !/^\/pages\/login(?:\/|$)/.test(path);
   });
@@ -81,7 +86,7 @@ export class AcSiteShell {
   protected readonly showFooter = computed(() => this.firstPageShown() || this.showMaintenance());
 
   protected readonly showCardScanFab = computed(
-    () => !this.showMaintenance() && this.features.isActive('card-scan') && this.features.isPageVisible('qrscan'),
+    () => !this.isAdminRoute() && !this.showMaintenance() && this.features.isActive('card-scan') && this.features.isPageVisible('qrscan'),
   );
 
   constructor() {
@@ -95,7 +100,7 @@ export class AcSiteShell {
         untracked(() => {
           let r = this.route.snapshot;
           while (r.firstChild) r = r.firstChild;
-          if (r.data['requiresAuth'] === true) {
+          if (r.data['requiresAuth'] === true || this.isAdminRoute()) {
             void this.router.navigate(['/pages/login'], { queryParams: { redirect: this.router.url } });
           }
         });

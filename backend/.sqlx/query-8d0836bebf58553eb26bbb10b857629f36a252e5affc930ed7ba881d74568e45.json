@@ -1,0 +1,12 @@
+{
+  "db_name": "MySQL",
+  "query": "UPDATE `sessions` SET user_id = ?, data = ?, expires_at = ?, version = version + 1 WHERE id = ? AND version = ?",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Right": 5
+    },
+    "nullable": []
+  },
+  "hash": "8d0836bebf58553eb26bbb10b857629f36a252e5affc930ed7ba881d74568e45"
+}

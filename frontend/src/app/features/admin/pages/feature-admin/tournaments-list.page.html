@@ -1,0 +1,166 @@
+<div class="admin-page">
+  <app-admin-feature-inactive-banner [active]="featureActive()" [featureName]="featureName" />
+
+  <app-admin-page-header [title]="pageTitle" icon="trophy" [count]="totalCount()" />
+
+  @if (loading()) {
+    <div class="admin-loading">
+      <span class="ac-spinner" aria-hidden="true"></span>
+      <span i18n="@@admin.tournaments.loading">Chargement des tournois…</span>
+    </div>
+  } @else if (loadError(); as err) {
+    <div class="ac-notice ac-notice--danger" role="alert">
+      <ac-icon name="circle-alert" [size]="18" />
+      <div>{{ err }}</div>
+    </div>
+  } @else {
+    @if (!configured()) {
+      <div class="ac-notice ac-notice--warning" role="status">
+        <ac-icon name="triangle-alert" [size]="18" />
+        <div class="tournaments-notice-body">
+          <span i18n="@@admin.tournaments.notConfigured">
+            GameApi n’est pas configuré. Réglez son URL dans les paramètres des tournois.
+          </span>
+          @if (canViewSettings()) {
+            <a routerLink="/admin/features/tournaments/settings" i18n="@@admin.tournaments.openSettingsLink">
+              Ouvrir les paramètres des tournois
+            </a>
+          }
+        </div>
+      </div>
+    } @else if (liveError(); as err) {
+      <div class="ac-notice ac-notice--warning" role="status">
+        <ac-icon name="triangle-alert" [size]="18" />
+        <div>{{ err }}</div>
+      </div>
+    }
+
+    <div class="tournaments-filters">
+      @if (modes().length > 0) {
+        <div class="tournaments-filter-group">
+          <span class="tournaments-filter-label" i18n="@@admin.tournaments.filterModeLabel">Mode</span>
+          <div class="ac-row">
+            <button
+              type="button"
+              class="ac-chip"
+              [attr.aria-pressed]="selectedMode() === ''"
+              (click)="selectMode('')"
+              i18n="@@admin.tournaments.filterAllModes"
+            >
+              Tous les modes
+            </button>
+            @for (mode of modes(); track mode.key) {
+              <button
+                type="button"
+                class="ac-chip"
+                [attr.aria-pressed]="selectedMode() === mode.key"
+                (click)="selectMode(mode.key)"
+              >
+                <span class="ac-chip__dot" [style.--ac-chip-dot]="mode.color"></span>
+                <span>{{ mode.label }}</span>
+              </button>
+            }
+          </div>
+        </div>
+      }
+
+      <div class="tournaments-filter-group">
+        <span class="tournaments-filter-label" i18n="@@admin.tournaments.filterMinPlayersLabel">Joueurs</span>
+        <div class="ac-row">
+          @for (threshold of playerThresholds; track threshold) {
+            <button
+              type="button"
+              class="ac-chip"
+              [attr.aria-pressed]="selectedMinPlayers() === threshold"
+              (click)="selectMinPlayers(threshold)"
+            >
+              {{ thresholdLabel(threshold) }}
+            </button>
+          }
+        </div>
+      </div>
+    </div>
+
+    <div class="ac-table-wrap">
+      <table class="ac-table">
+        <thead>
+          <tr>
+            <th scope="col" i18n="@@admin.tournaments.colTournament">Tournoi</th>
+            <th scope="col" i18n="@@admin.tournaments.colMode">Mode</th>
+            <th scope="col" i18n="@@admin.tournaments.colLastGame">Dernier match</th>
+            <th scope="col" class="ac-table__num" i18n="@@admin.tournaments.colGames">Matchs</th>
+            <th scope="col" class="admin-table-actions" i18n="@@admin.tournaments.colActions">Actions</th>
+          </tr>
+        </thead>
+        <tbody>
+          @for (item of items(); track item.tournamentId) {
+            <tr>
+              <td>
+                <div class="tournaments-name-cell">
+                  <strong>{{ item.tournamentName || tournamentFallbackName(item.tournamentId) }}</strong>
+                  <span class="admin-muted admin-mono">{{ externalIdText(item.tournamentId) }}</span>
+                </div>
+              </td>
+              <td>
+                @if (item.mode.label) {
+                  <span class="ac-badge">
+                    <span class="ac-chip__dot" [style.--ac-chip-dot]="item.mode.color"></span>
+                    <span>{{ item.mode.label }}</span>
+                  </span>
+                } @else {
+                  <span class="admin-muted">—</span>
+                }
+              </td>
+              <td class="tournaments-date-cell">{{ formatDate(item.lastGameAt) }}</td>
+              <td class="ac-table__num">{{ item.totalGames }}</td>
+              <td class="admin-table-actions">
+                <div class="admin-actions admin-actions--end">
+                  <a
+                    acIconButton="eye"
+                    variant="ghost"
+                    size="sm"
+                    [href]="publicTournamentUrl(item.tournamentId)"
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    [ariaLabel]="viewOnSiteLabel"
+                  ></a>
+                  <a
+                    acIconButton="medal"
+                    variant="ghost"
+                    size="sm"
+                    [routerLink]="['/admin/features/tournaments', item.tournamentId, 'ranking']"
+                    [ariaLabel]="rankingActionLabel"
+                  ></a>
+                </div>
+              </td>
+            </tr>
+          } @empty {
+            <tr>
+              <td colspan="5">
+                <div class="ac-empty">
+                  <ac-icon name="trophy" [size]="28" />
+                  @if (hasActiveFilters()) {
+                    <p class="ac-empty__title" i18n="@@admin.tournaments.emptyFiltered">
+                      Aucun tournoi ne correspond à ces filtres.
+                    </p>
+                  } @else {
+                    <p class="ac-empty__title" i18n="@@admin.tournaments.empty">
+                      Aucun tournoi pour le moment.
+                    </p>
+                  }
+                </div>
+              </td>
+            </tr>
+          }
+        </tbody>
+      </table>
+    </div>
+
+    <app-admin-pagination
+      [page]="page()"
+      [totalPages]="totalPages()"
+      [total]="totalCount()"
+      (pageChange)="onPageChange($event)"
+    />
+  }
+</div>

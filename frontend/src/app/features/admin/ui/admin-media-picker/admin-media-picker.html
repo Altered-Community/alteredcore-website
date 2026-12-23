@@ -1,0 +1,42 @@
+<div class="admin-media-picker">
+  @if (previewUrl(); as src) {
+    <div class="admin-media-picker__preview">
+      <img [src]="src" [alt]="value()" class="admin-media-picker__img" />
+      <span class="admin-media-picker__path admin-mono">{{ value() }}</span>
+    </div>
+  } @else {
+    <div class="admin-media-picker__empty">
+      <ac-icon name="image" [size]="20" />
+      <span i18n="@@admin.mediaPicker.none">Aucune image sélectionnée</span>
+    </div>
+  }
+
+  <div class="admin-actions">
+    <button
+      type="button"
+      acButton
+      variant="secondary"
+      size="sm"
+      icon="images"
+      [disabled]="disabled()"
+      (click)="openPicker()"
+      i18n="@@admin.mediaPicker.choose"
+    >
+      Choisir une image
+    </button>
+
+    @if (canClear()) {
+      <button
+        type="button"
+        acButton
+        variant="danger"
+        size="sm"
+        icon="trash-2"
+        (click)="clear()"
+        i18n="@@admin.mediaPicker.remove"
+      >
+        Retirer
+      </button>
+    }
+  </div>
+</div>
