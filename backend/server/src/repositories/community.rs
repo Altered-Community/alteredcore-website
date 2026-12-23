@@ -1,4 +1,5 @@
 use serde_json::{Value, json};
+use sql_macros::sql;
 use sqlx::Row;
 use sqlx::mysql::MySqlRow;
 
@@ -25,12 +26,12 @@ pub fn project_row_to_json(r: &MySqlRow) -> Value {
 }
 
 pub async fn load_project_item(db: &Database, id: i64) -> Result<Option<Value>, sqlx::Error> {
-    let sql = db.q(
+    let sql = db.q(sql!(
         "SELECT p.*, c.name_en AS category_name \
          FROM {projects} p \
          LEFT JOIN {project_categories} c ON c.id = p.category_id \
-         WHERE p.id = ? LIMIT 1",
-    );
+         WHERE p.id = ? LIMIT 1"
+    ));
     Ok(sqlx::query(&sql)
         .bind(id)
         .fetch_optional(db.pool())
@@ -40,7 +41,7 @@ pub async fn load_project_item(db: &Database, id: i64) -> Result<Option<Value>, 
 }
 
 pub async fn list_project_sort_order(db: &Database) -> Result<Vec<(i64, i64)>, sqlx::Error> {
-    let sql = db.q("SELECT id, sort_order FROM {projects} ORDER BY sort_order ASC, created_at DESC");
+    let sql = db.q(sql!("SELECT id, sort_order FROM {projects} ORDER BY sort_order ASC, created_at DESC"));
     fetch_sort_order_list(db, &sql).await
 }
 
@@ -57,14 +58,14 @@ fn project_category_row_to_json(r: &MySqlRow) -> Value {
 }
 
 pub async fn list_project_categories(db: &Database) -> Result<Vec<Value>, sqlx::Error> {
-    let sql = db.q(
+    let sql = db.q(sql!(
         "SELECT c.id, c.name_en, c.name_fr, c.slug, c.is_hidden, c.sort_order, \
                 COUNT(p.id) AS project_count \
          FROM {project_categories} c \
          LEFT JOIN {projects} p ON p.category_id = c.id \
          GROUP BY c.id \
-         ORDER BY c.sort_order, c.name_en",
-    );
+         ORDER BY c.sort_order, c.name_en"
+    ));
     let rows = sqlx::query(&sql).fetch_all(db.pool()).await?;
     Ok(rows.iter().map(project_category_row_to_json).collect())
 }
@@ -73,13 +74,13 @@ pub async fn load_project_category_item(
     db: &Database,
     id: i64,
 ) -> Result<Option<Value>, sqlx::Error> {
-    let sql = db.q(
+    let sql = db.q(sql!(
         "SELECT c.id, c.name_en, c.name_fr, c.slug, c.is_hidden, c.sort_order, \
                 COUNT(p.id) AS project_count \
          FROM {project_categories} c \
          LEFT JOIN {projects} p ON p.category_id = c.id \
-         WHERE c.id = ? GROUP BY c.id",
-    );
+         WHERE c.id = ? GROUP BY c.id"
+    ));
     Ok(sqlx::query(&sql)
         .bind(id)
         .fetch_optional(db.pool())
@@ -92,7 +93,7 @@ pub async fn list_project_category_sort_order(
     db: &Database,
 ) -> Result<Vec<(i64, i64)>, sqlx::Error> {
     let sql =
-        db.q("SELECT id, sort_order FROM {project_categories} ORDER BY sort_order, name_en, id");
+        db.q(sql!("SELECT id, sort_order FROM {project_categories} ORDER BY sort_order, name_en, id"));
     fetch_sort_order_list(db, &sql).await
 }
 
@@ -115,7 +116,7 @@ pub fn builder_row_to_json(r: &MySqlRow) -> Value {
 }
 
 pub async fn load_community_builder(db: &Database, id: i64) -> Result<Option<Value>, sqlx::Error> {
-    let sql = db.q("SELECT * FROM {community_builders} WHERE id = ? LIMIT 1");
+    let sql = db.q(sql!("SELECT * FROM {community_builders} WHERE id = ? LIMIT 1"));
     Ok(sqlx::query(&sql)
         .bind(id)
         .fetch_optional(db.pool())
@@ -127,8 +128,8 @@ pub async fn load_community_builder(db: &Database, id: i64) -> Result<Option<Val
 pub async fn list_community_builder_sort_order(
     db: &Database,
 ) -> Result<Vec<(i64, i64)>, sqlx::Error> {
-    let sql = db.q(
-        "SELECT id, sort_order FROM {community_builders} ORDER BY sort_order ASC, created_at DESC",
-    );
+    let sql = db.q(sql!(
+        "SELECT id, sort_order FROM {community_builders} ORDER BY sort_order ASC, created_at DESC"
+    ));
     fetch_sort_order_list(db, &sql).await
 }

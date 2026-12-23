@@ -1,0 +1,12 @@
+{
+  "db_name": "MySQL",
+  "query": "DELETE FROM `rebuilder_deck_alt_arts` WHERE user_id = ?",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Right": 1
+    },
+    "nullable": []
+  },
+  "hash": "55fe4ceebc77ec13a966d9b910742e472c60832509c13bd9793477dbdd2260da"
+}

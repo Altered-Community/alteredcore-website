@@ -1,0 +1,12 @@
+{
+  "db_name": "MySQL",
+  "query": "UPDATE `users` SET kc_refresh_token = NULL, kc_token_expiry = 0, kc_remember_epoch = NULL WHERE id = ?",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Right": 1
+    },
+    "nullable": []
+  },
+  "hash": "8d2af168ed0442dc548cee5d65161c0a49f5961032bef640df330ee7fc9368e0"
+}

@@ -1,0 +1,12 @@
+{
+  "db_name": "MySQL",
+  "query": "DELETE FROM `sessions` WHERE expires_at <= ? LIMIT 1000",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Right": 1
+    },
+    "nullable": []
+  },
+  "hash": "5d327fb11bfbab0f47b41e2ac5f972d645b9cdf122e86d0a0879dd582098625d"
+}

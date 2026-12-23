@@ -5,6 +5,7 @@ use axum::http::{HeaderMap, Method, StatusCode};
 use axum::response::{IntoResponse, Response};
 use content_html::raw_url_encode;
 use serde_json::{Value, json};
+use sql_macros::sql;
 use sqlx::Row;
 
 use crate::api::features::{MultiQuery, authed_service_request, relay_service_json};
@@ -97,25 +98,27 @@ pub async fn handle_favorites_search(
             .into_response();
     };
 
-    let mut where_sql = String::new();
-    let mut bind_vals: Vec<String> = Vec::new();
-    for (col, list) in [
-        ("faction", &factions),
-        ("rarity", &rarities),
-        ("card_set", &sets),
-    ] {
-        if !list.is_empty() {
-            let ph = vec!["?"; list.len()].join(",");
-            where_sql.push_str(&format!(" AND {col} IN ({ph})"));
-            bind_vals.extend(list.iter().cloned());
-        }
+    let bind_vals: Vec<&String> = factions.iter().chain(&rarities).chain(&sets).collect();
+
+    macro_rules! filtered {
+        ($sql:literal) => {
+            db.q(sql!(
+                $sql,
+                by_faction = if factions.is_empty() { "" } else { " AND faction IN ({factions})" },
+                by_rarity = if rarities.is_empty() { "" } else { " AND rarity IN ({rarities})" },
+                by_set = if sets.is_empty() { "" } else { " AND card_set IN ({sets})" },
+                factions = placeholders(factions.len()),
+                rarities = placeholders(rarities.len()),
+                sets = placeholders(sets.len())
+            ))
+        };
     }
 
-    let count_sql = db.q(&format!(
-        "SELECT COUNT(*) FROM {{plugin_cac_favorites}} WHERE user_id = ?{where_sql}"
-    ));
+    let count_sql = filtered!(
+        "SELECT COUNT(*) AS n FROM {plugin_cac_favorites} WHERE user_id = ?{by_faction}{by_rarity}{by_set}"
+    );
     let mut cq = sqlx::query_scalar::<_, i64>(&count_sql).bind(user_id);
-    for b in &bind_vals {
+    for &b in &bind_vals {
         cq = cq.bind(b);
     }
     let total = match cq.fetch_one(db.pool()).await {
@@ -133,15 +136,15 @@ pub async fn handle_favorites_search(
     let clamped = page.clamp(1, last_page);
     let offset = (clamped - 1) * per_page;
 
-    let page_sql = db.q(&format!(
+    let page_sql = filtered!(
         "SELECT card_ref, (faction = '' OR rarity = '' OR card_set = '') AS needs_backfill \
-         FROM {{plugin_cac_favorites}} \
-         WHERE user_id = ?{where_sql} \
+         FROM {plugin_cac_favorites} \
+         WHERE user_id = ?{by_faction}{by_rarity}{by_set} \
          ORDER BY created_at DESC, card_ref ASC \
          LIMIT ? OFFSET ?"
-    ));
+    );
     let mut pq = sqlx::query(&page_sql).bind(user_id);
-    for b in &bind_vals {
+    for &b in &bind_vals {
         pq = pq.bind(b);
     }
     pq = pq.bind(per_page as i64).bind(offset as i64);
@@ -206,14 +209,14 @@ pub async fn handle_favorites_search(
                     MAX_FAV_CODE_LEN,
                 );
                 if !fac.is_empty() || !rar.is_empty() || !set.is_empty() {
-                    let upd = db.q(
+                    let upd = db.q(sql!(
                         "UPDATE {plugin_cac_favorites} \
                          SET faction  = CASE WHEN faction  = '' AND ? <> '' THEN ? ELSE faction  END, \
                              rarity   = CASE WHEN rarity   = '' AND ? <> '' THEN ? ELSE rarity   END, \
                              card_set = CASE WHEN card_set = '' AND ? <> '' THEN ? ELSE card_set END \
                          WHERE user_id = ? AND card_ref = ? \
-                           AND (faction = '' OR rarity = '' OR card_set = '')",
-                    );
+                           AND (faction = '' OR rarity = '' OR card_set = '')"
+                    ));
                     if let Err(err) = sqlx::query(&upd)
                         .bind(&fac)
                         .bind(&fac)
@@ -280,7 +283,7 @@ pub async fn handle_favorites_toggle(
         .into_response();
     };
 
-    let del_sql = db.q("DELETE FROM {plugin_cac_favorites} WHERE user_id = ? AND card_ref = ?");
+    let del_sql = db.q(sql!("DELETE FROM {plugin_cac_favorites} WHERE user_id = ? AND card_ref = ?"));
     let favorited = match sqlx::query(&del_sql)
         .bind(user_id)
         .bind(&norm_ref)
@@ -289,11 +292,11 @@ pub async fn handle_favorites_toggle(
     {
         Ok(res) if res.rows_affected() > 0 => false,
         Ok(_) => {
-            let ins_sql = db.q(
+            let ins_sql = db.q(sql!(
                 "INSERT INTO {plugin_cac_favorites} (user_id, card_ref, faction, rarity, card_set, created_at) \
                  VALUES (?, ?, ?, ?, ?, NOW()) \
-                 ON DUPLICATE KEY UPDATE faction = VALUES(faction), rarity = VALUES(rarity), card_set = VALUES(card_set)",
-            );
+                 ON DUPLICATE KEY UPDATE faction = VALUES(faction), rarity = VALUES(rarity), card_set = VALUES(card_set)"
+            ));
             match sqlx::query(&ins_sql)
                 .bind(user_id)
                 .bind(&norm_ref)

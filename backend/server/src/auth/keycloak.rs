@@ -7,6 +7,7 @@ use axum::http::{HeaderMap, HeaderValue, Method, StatusCode, header};
 use axum::response::{IntoResponse, Response};
 use serde::Deserialize;
 use serde_json::{Value, json};
+use sql_macros::sql;
 use sqlx::Row;
 use tracing::warn;
 
@@ -214,12 +215,12 @@ pub async fn save_tokens_on_conn(
     };
     let new_epoch = random_hex(16);
     // Assign kc_remember_epoch before kc_refresh_token: MySQL reads kc_refresh_token's pre-UPDATE value.
-    let sql = db.q(
+    let sql = db.q(sql!(
         "UPDATE {users} \
          SET kc_remember_epoch = IF(kc_refresh_token IS NULL OR kc_remember_epoch IS NULL, ?, kc_remember_epoch), \
              kc_refresh_token = ?, kc_token_expiry = ? \
-         WHERE id = ?",
-    );
+         WHERE id = ?"
+    ));
     if let Err(err) = sqlx::query(&sql)
         .bind(&new_epoch)
         .bind(&encrypted)
@@ -242,7 +243,7 @@ pub async fn load_kc_remember_epoch_on_conn(
     if user_id <= 0 {
         return None;
     }
-    let sql = db.q("SELECT kc_remember_epoch FROM {users} WHERE id = ? LIMIT 1");
+    let sql = db.q(sql!("SELECT kc_remember_epoch FROM {users} WHERE id = ? LIMIT 1"));
     sqlx::query_scalar::<_, Option<String>>(&sql)
         .bind(user_id)
         .fetch_optional(conn)
@@ -296,9 +297,9 @@ pub async fn drop_refresh_token_on_conn(
     conn: &mut sqlx::MySqlConnection,
 ) {
     if user_id > 0 {
-        let sql = db.q(
-            "UPDATE {users} SET kc_refresh_token = NULL, kc_token_expiry = 0, kc_remember_epoch = NULL WHERE id = ?",
-        );
+        let sql = db.q(sql!(
+            "UPDATE {users} SET kc_refresh_token = NULL, kc_token_expiry = 0, kc_remember_epoch = NULL WHERE id = ?"
+        ));
         if let Err(err) = sqlx::query(&sql).bind(user_id).execute(conn).await {
             warn!(error = %err, user_id, "dropRefreshToken DB update failed");
         }
@@ -393,7 +394,7 @@ pub async fn get_access_token(
     }
 
     let db = state.db.as_ref()?;
-    let sql = db.q("SELECT kc_refresh_token, kc_token_expiry FROM {users} WHERE id = ? LIMIT 1");
+    let sql = db.q(sql!("SELECT kc_refresh_token, kc_token_expiry FROM {users} WHERE id = ? LIMIT 1"));
     let row = sqlx::query(&sql)
         .bind(user_id)
         .fetch_optional(db.pool())
@@ -591,10 +592,10 @@ async fn restore_kc_session(
     // or advisory lock across the Keycloak token/userinfo HTTP round-trips.
     let _singleflight = state.kc_restore_locks.lock(data.uid).await;
 
-    let read_sql = db.q(
+    let read_sql = db.q(sql!(
         "SELECT kc_refresh_token, kc_token_expiry, kc_remember_epoch, kc_sub, email, username \
-         FROM {users} WHERE id = ? LIMIT 1",
-    );
+         FROM {users} WHERE id = ? LIMIT 1"
+    ));
     let row = sqlx::query(&read_sql)
         .bind(data.uid)
         .fetch_optional(db.pool())
@@ -644,7 +645,7 @@ async fn restore_kc_session(
             // Re-check stored token under a short guarded advisory lock so we don't wipe
             // a freshly rotated token persisted concurrently by another replica.
             if let Ok(Some(mut guard)) = AdvisoryLockGuard::acquire(db.pool(), &lock_name, 5).await {
-                let recheck_sql = db.q("SELECT kc_refresh_token FROM {users} WHERE id = ? LIMIT 1");
+                let recheck_sql = db.q(sql!("SELECT kc_refresh_token FROM {users} WHERE id = ? LIMIT 1"));
                 let current_rt: Option<String> = sqlx::query_scalar::<_, Option<String>>(&recheck_sql)
                     .bind(data.uid)
                     .fetch_optional(guard.conn_mut())
@@ -1028,10 +1029,10 @@ pub async fn handle_callback(
     };
 
     let upsert_res = if state.config.keycloak.store_user_data {
-        let sql = db.q(
+        let sql = db.q(sql!(
             "INSERT INTO {users} (kc_sub, email, username) VALUES (?, ?, ?) \
-             ON DUPLICATE KEY UPDATE email = VALUES(email), username = VALUES(username)",
-        );
+             ON DUPLICATE KEY UPDATE email = VALUES(email), username = VALUES(username)"
+        ));
         sqlx::query(&sql)
             .bind(&sub)
             .bind(&email)
@@ -1039,7 +1040,7 @@ pub async fn handle_callback(
             .execute(db.pool())
             .await
     } else {
-        let sql = db.q("INSERT IGNORE INTO {users} (kc_sub) VALUES (?)");
+        let sql = db.q(sql!("INSERT IGNORE INTO {users} (kc_sub) VALUES (?)"));
         sqlx::query(&sql).bind(&sub).execute(db.pool()).await
     };
     if let Err(err) = upsert_res {
@@ -1049,7 +1050,7 @@ pub async fn handle_callback(
     }
 
     let local_user_id: i64 = sqlx::query_scalar::<_, i32>(
-        &db.q("SELECT id FROM {users} WHERE kc_sub = ? LIMIT 1"),
+        &db.q(sql!("SELECT id FROM {users} WHERE kc_sub = ? LIMIT 1")),
     )
     .bind(&sub)
     .fetch_optional(db.pool())
@@ -1181,7 +1182,7 @@ pub async fn handle_logout(
     {
         let mut allow_drop = true;
         if let Some(ref expected_rtf) = recovered_rtf {
-            let sql = db.q("SELECT kc_remember_epoch FROM {users} WHERE id = ? LIMIT 1");
+            let sql = db.q(sql!("SELECT kc_remember_epoch FROM {users} WHERE id = ? LIMIT 1"));
             let stored: Option<String> = sqlx::query_scalar::<_, Option<String>>(&sql)
                 .bind(user_id)
                 .fetch_optional(db.pool())
@@ -1197,9 +1198,9 @@ pub async fn handle_logout(
             allow_drop = !actual_rtf.is_empty() && constant_time_eq(&actual_rtf, expected_rtf);
         }
         if allow_drop {
-            let sql = db.q(
-                "UPDATE {users} SET kc_refresh_token = NULL, kc_token_expiry = 0, kc_remember_epoch = NULL WHERE id = ?",
-            );
+            let sql = db.q(sql!(
+                "UPDATE {users} SET kc_refresh_token = NULL, kc_token_expiry = 0, kc_remember_epoch = NULL WHERE id = ?"
+            ));
             if let Err(err) = sqlx::query(&sql).bind(user_id).execute(db.pool()).await {
                 tracing::warn!(user_id, error = %err, "clear kc remember token failed");
             }

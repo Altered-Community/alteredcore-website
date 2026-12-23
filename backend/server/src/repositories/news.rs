@@ -1,4 +1,5 @@
 use serde_json::{Value, json};
+use sql_macros::sql;
 use sqlx::Row;
 use sqlx::mysql::MySqlRow;
 
@@ -7,12 +8,12 @@ use crate::repositories::{fetch_sort_order_list, row_bool, row_datetime_opt, row
 
 /// Load a single news article detail JSON object by ID.
 pub async fn load_news_detail(db: &Database, id: i64) -> Result<Option<Value>, sqlx::Error> {
-    let sql = db.q(
+    let sql = db.q(sql!(
         "SELECT id, category_id, slug, title_en, title_fr, excerpt_en, excerpt_fr, \
                 content_en, content_fr, image, youtube_url, authors, translators, \
                 published_at, is_published, is_pinned \
-         FROM {news} WHERE id = ? LIMIT 1",
-    );
+         FROM {news} WHERE id = ? LIMIT 1"
+    ));
     let Some(r) = sqlx::query(&sql).bind(id).fetch_optional(db.pool()).await? else {
         return Ok(None);
     };
@@ -50,27 +51,27 @@ fn category_row_to_json(r: &MySqlRow) -> Value {
 
 /// List all news categories with article counts ordered by `sort_order, name_en`.
 pub async fn list_news_categories(db: &Database) -> Result<Vec<Value>, sqlx::Error> {
-    let sql = db.q(
+    let sql = db.q(sql!(
         "SELECT c.id, c.name_en, c.name_fr, c.slug, c.is_hidden, c.sort_order, \
                 COUNT(n.id) AS news_count \
          FROM {news_categories} c \
          LEFT JOIN {news} n ON n.category_id = c.id \
          GROUP BY c.id \
-         ORDER BY c.sort_order, c.name_en",
-    );
+         ORDER BY c.sort_order, c.name_en"
+    ));
     let rows = sqlx::query(&sql).fetch_all(db.pool()).await?;
     Ok(rows.iter().map(category_row_to_json).collect())
 }
 
 /// Load a single news category JSON object with article count.
 pub async fn load_category_item(db: &Database, id: i64) -> Result<Option<Value>, sqlx::Error> {
-    let sql = db.q(
+    let sql = db.q(sql!(
         "SELECT c.id, c.name_en, c.name_fr, c.slug, c.is_hidden, c.sort_order, \
                 COUNT(n.id) AS news_count \
          FROM {news_categories} c \
          LEFT JOIN {news} n ON n.category_id = c.id \
-         WHERE c.id = ? GROUP BY c.id",
-    );
+         WHERE c.id = ? GROUP BY c.id"
+    ));
     Ok(sqlx::query(&sql)
         .bind(id)
         .fetch_optional(db.pool())
@@ -81,7 +82,7 @@ pub async fn load_category_item(db: &Database, id: i64) -> Result<Option<Value>,
 
 /// Ordered `(id, sort_order)` list for news category reordering.
 pub async fn list_category_sort_order(db: &Database) -> Result<Vec<(i64, i64)>, sqlx::Error> {
-    let sql = db.q("SELECT id, sort_order FROM {news_categories} ORDER BY sort_order, name_en, id");
+    let sql = db.q(sql!("SELECT id, sort_order FROM {news_categories} ORDER BY sort_order, name_en, id"));
     fetch_sort_order_list(db, &sql).await
 }
 
@@ -108,24 +109,24 @@ pub fn rss_row_to_json(r: &MySqlRow) -> Value {
 
 /// List all RSS feeds ordered by `sort_order, id`.
 pub async fn list_rss_items(db: &Database) -> Result<Vec<Value>, sqlx::Error> {
-    let sql = db.q(
+    let sql = db.q(sql!(
         "SELECT f.*, c.name_en AS category_name \
          FROM {rss_feeds} f \
          LEFT JOIN {news_categories} c ON c.id = f.category_id \
-         ORDER BY f.sort_order ASC, f.id ASC",
-    );
+         ORDER BY f.sort_order ASC, f.id ASC"
+    ));
     let rows = sqlx::query(&sql).fetch_all(db.pool()).await?;
     Ok(rows.iter().map(rss_row_to_json).collect())
 }
 
 /// Load a single RSS feed item JSON object by ID.
 pub async fn load_rss_item(db: &Database, id: i64) -> Result<Option<Value>, sqlx::Error> {
-    let sql = db.q(
+    let sql = db.q(sql!(
         "SELECT f.*, c.name_en AS category_name \
          FROM {rss_feeds} f \
          LEFT JOIN {news_categories} c ON c.id = f.category_id \
-         WHERE f.id = ? LIMIT 1",
-    );
+         WHERE f.id = ? LIMIT 1"
+    ));
     Ok(sqlx::query(&sql)
         .bind(id)
         .fetch_optional(db.pool())
@@ -136,6 +137,6 @@ pub async fn load_rss_item(db: &Database, id: i64) -> Result<Option<Value>, sqlx
 
 /// Ordered `(id, sort_order)` list for RSS feed reordering.
 pub async fn list_rss_sort_order(db: &Database) -> Result<Vec<(i64, i64)>, sqlx::Error> {
-    let sql = db.q("SELECT id, sort_order FROM {rss_feeds} ORDER BY sort_order ASC, id ASC");
+    let sql = db.q(sql!("SELECT id, sort_order FROM {rss_feeds} ORDER BY sort_order ASC, id ASC"));
     fetch_sort_order_list(db, &sql).await
 }

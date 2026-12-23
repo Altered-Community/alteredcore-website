@@ -10,6 +10,7 @@ use content_html::sanitize_html_content;
 use regex::Regex;
 use serde::Deserialize;
 use serde_json::{Value, json};
+use sql_macros::sql;
 use sqlx::Row;
 
 use crate::auth::extractors::SessionContext;
@@ -232,10 +233,10 @@ async fn list_pages(
         .trim()
         .to_ascii_lowercase();
 
-    let sql = db.q(
+    let sql = db.q(sql!(
         "SELECT id, slug, type, title_en, title_fr, is_visible, sort_order, updated_at \
-         FROM {pages} ORDER BY sort_order ASC, slug ASC",
-    );
+         FROM {pages} ORDER BY sort_order ASC, slug ASC"
+    ));
     let rows = sqlx::query(&sql).fetch_all(db.pool()).await?;
 
     let mut custom_pages = Vec::new();
@@ -405,7 +406,7 @@ async fn save_page_impl(
     let db = require_db(state)?;
 
     let existing: Option<(String, String, bool)> = if let Some(pid) = id {
-        let sql = db.q("SELECT slug, type, allow_scripts FROM {pages} WHERE id = ? LIMIT 1");
+        let sql = db.q(sql!("SELECT slug, type, allow_scripts FROM {pages} WHERE id = ? LIMIT 1"));
         let Some(r) = sqlx::query(&sql)
             .bind(pid)
             .fetch_optional(db.pool())
@@ -522,13 +523,13 @@ async fn save_page_impl(
     }
 
     let saved_id = if let Some(pid) = id {
-        let sql = db.q(
+        let sql = db.q(sql!(
             "UPDATE {pages} \
              SET slug = ?, type = ?, title_en = ?, title_fr = ?, file_path = '', \
                  content_en = ?, content_fr = ?, is_visible = ?, allow_scripts = 0, \
                  sort_order = ?, updated_at = NOW() \
-             WHERE id = ?",
-        );
+             WHERE id = ?"
+        ));
         sqlx::query(&sql)
             .bind(&slug)
             .bind(&final_type)
@@ -543,11 +544,11 @@ async fn save_page_impl(
             .await?;
         pid
     } else {
-        let sql = db.q(
+        let sql = db.q(sql!(
             "INSERT INTO {pages} (slug, type, title_en, title_fr, file_path, content_en, content_fr, \
              is_visible, allow_scripts, sort_order) \
-             VALUES (?, 'content', ?, ?, '', ?, ?, ?, 0, ?)",
-        );
+             VALUES (?, 'content', ?, ?, '', ?, ?, ?, 0, ?)"
+        ));
         sqlx::query(&sql)
             .bind(&slug)
             .bind(&title_en)
@@ -592,7 +593,7 @@ async fn toggle_page_visible(
     Path(id): Path<i64>,
 ) -> Result<Json<Value>, AppError> {
     let db = admin.db();
-    let sel = db.q("SELECT slug, is_visible FROM {pages} WHERE id = ? LIMIT 1");
+    let sel = db.q(sql!("SELECT slug, is_visible FROM {pages} WHERE id = ? LIMIT 1"));
     let Some(row) = sqlx::query(&sel)
         .bind(id)
         .fetch_optional(db.pool())
@@ -609,7 +610,7 @@ async fn toggle_page_visible(
         ));
     }
     let next_visible = !row_bool(&row, "is_visible");
-    let upd = db.q("UPDATE {pages} SET is_visible = ? WHERE id = ?");
+    let upd = db.q(sql!("UPDATE {pages} SET is_visible = ? WHERE id = ?"));
     sqlx::query(&upd)
         .bind(i8::from(next_visible))
         .bind(id)
@@ -663,7 +664,7 @@ async fn delete_page(
     Path(id): Path<i64>,
 ) -> Result<Json<Value>, AppError> {
     let db = admin.db();
-    let sel = db.q("SELECT slug FROM {pages} WHERE id = ? LIMIT 1");
+    let sel = db.q(sql!("SELECT slug FROM {pages} WHERE id = ? LIMIT 1"));
     let Some(slug) = sqlx::query_scalar::<_, String>(&sel)
         .bind(id)
         .fetch_optional(db.pool())
@@ -679,7 +680,7 @@ async fn delete_page(
         ));
     }
 
-    let del = db.q("DELETE FROM {pages} WHERE id = ?");
+    let del = db.q(sql!("DELETE FROM {pages} WHERE id = ?"));
     sqlx::query(&del).bind(id).execute(db.pool()).await?;
     Ok(Json(json!({ "ok": true })))
 }

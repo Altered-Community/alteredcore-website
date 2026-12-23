@@ -1,0 +1,34 @@
+{
+  "db_name": "MySQL",
+  "query": "SELECT slug, image FROM `news` WHERE id = ? LIMIT 1",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "slug",
+        "type_info": {
+          "type": "VarString",
+          "flags": "UNIQUE_KEY",
+          "max_size": 1020
+        }
+      },
+      {
+        "ordinal": 1,
+        "name": "image",
+        "type_info": {
+          "type": "VarString",
+          "flags": "",
+          "max_size": 2000
+        }
+      }
+    ],
+    "parameters": {
+      "Right": 1
+    },
+    "nullable": [
+      true,
+      true
+    ]
+  },
+  "hash": "43dcf61b450047ffe20e973d4d275d7256bf501a3402908515c848bc9c1e4911"
+}

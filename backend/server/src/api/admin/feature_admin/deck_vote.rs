@@ -11,6 +11,7 @@ use regex::Regex;
 use safe_http::{SafeHttpPolicy, SystemDnsResolver, resolve_safe_url};
 use serde::Deserialize;
 use serde_json::{Value, json};
+use sql_macros::sql;
 use sqlx::Row;
 
 use crate::api::admin::{
@@ -87,20 +88,20 @@ pub(super) async fn get_deck_vote(
     let mut factions: Vec<Value> = Vec::new();
 
     if let Some(ref db) = admin.state.db {
-        let voters_sql = db.q(
-            "SELECT COUNT(DISTINCT user_id) FROM {plugin_dcv_votes} WHERE tier IS NOT NULL",
-        );
+        let voters_sql = db.q(sql!(
+            "SELECT COUNT(DISTINCT user_id) AS n FROM {plugin_dcv_votes} WHERE tier IS NOT NULL"
+        ));
         voters = sqlx::query_scalar::<_, i64>(&voters_sql)
             .fetch_one(db.pool())
             .await
             .unwrap_or(0);
 
-        let stats_sql = db.q(
+        let stats_sql = db.q(sql!(
             "SELECT deck_id, COUNT(tier) AS placed, CAST(COALESCE(SUM(tier), 0) AS SIGNED) AS points, \
                     CAST(AVG(tier) AS DOUBLE) AS mean, \
                     CAST(COALESCE(SUM(frustrating), 0) AS SIGNED) AS frustrating_n \
-             FROM {plugin_dcv_votes} GROUP BY deck_id",
-        );
+             FROM {plugin_dcv_votes} GROUP BY deck_id"
+        ));
         let mut stats: HashMap<String, (i64, i64, Option<f64>, i64)> = HashMap::new();
         if let Ok(rows) = sqlx::query(&stats_sql).fetch_all(db.pool()).await {
             for r in rows {
@@ -113,7 +114,7 @@ pub(super) async fn get_deck_vote(
             }
         }
 
-        let decks_sql = db.q("SELECT * FROM {plugin_dcv_decks} ORDER BY position");
+        let decks_sql = db.q(sql!("SELECT * FROM {plugin_dcv_decks} ORDER BY position"));
         if let Ok(rows) = sqlx::query(&decks_sql).fetch_all(db.pool()).await {
             let mut faction_order: Vec<String> = Vec::new();
             let mut by_faction: HashMap<String, Vec<sqlx::mysql::MySqlRow>> = HashMap::new();
@@ -283,7 +284,7 @@ pub(super) async fn toggle_deck_vote_deck(
 ) -> Result<Json<Value>, AppError> {
     let db = admin.db();
 
-    let upd = db.q("UPDATE {plugin_dcv_decks} SET active = 1 - active WHERE id = ?");
+    let upd = db.q(sql!("UPDATE {plugin_dcv_decks} SET active = 1 - active WHERE id = ?"));
     let res = sqlx::query(&upd)
         .bind(&id)
         .execute(db.pool())
@@ -297,7 +298,7 @@ pub(super) async fn toggle_deck_vote_deck(
         ));
     }
 
-    let sel = db.q("SELECT active FROM {plugin_dcv_decks} WHERE id = ?");
+    let sel = db.q(sql!("SELECT active FROM {plugin_dcv_decks} WHERE id = ?"));
     let active = sqlx::query_scalar::<_, i8>(&sel)
         .bind(&id)
         .fetch_optional(db.pool())
@@ -389,7 +390,7 @@ pub(super) async fn refresh_deck_vote_decks(
 ) -> Result<Json<Value>, AppError> {
     let db = admin.db();
 
-    let sel = db.q("SELECT id, deck_uuid FROM {plugin_dcv_decks} ORDER BY position");
+    let sel = db.q(sql!("SELECT id, deck_uuid FROM {plugin_dcv_decks} ORDER BY position"));
     let rows = sqlx::query(&sel)
         .fetch_all(db.pool())
         .await
@@ -437,7 +438,7 @@ pub(super) async fn refresh_deck_vote_decks(
         }
     };
 
-    let upd = db.q("UPDATE {plugin_dcv_decks} SET data = ?, fetched_at = NOW() WHERE id = ?");
+    let upd = db.q(sql!("UPDATE {plugin_dcv_decks} SET data = ?, fetched_at = NOW() WHERE id = ?"));
     let mut refreshed = 0usize;
 
     for row in rows {

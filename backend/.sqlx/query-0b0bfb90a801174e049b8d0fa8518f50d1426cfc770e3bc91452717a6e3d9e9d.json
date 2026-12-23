@@ -1,0 +1,12 @@
+{
+  "db_name": "MySQL",
+  "query": "UPDATE `sidebar_items` SET label_en = ?, label_fr = ?, url = ?, icon = ?, sort_order = ?, is_visible = ?, is_separator = ?, is_section_header = ?, is_blank = ? WHERE id = ?",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Right": 10
+    },
+    "nullable": []
+  },
+  "hash": "0b0bfb90a801174e049b8d0fa8518f50d1426cfc770e3bc91452717a6e3d9e9d"
+}

@@ -1,0 +1,24 @@
+{
+  "db_name": "MySQL",
+  "query": "SELECT type FROM `user_menu_items` WHERE id = ? LIMIT 1",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "type",
+        "type_info": {
+          "type": "String",
+          "flags": "NOT_NULL | ENUM",
+          "max_size": 36
+        }
+      }
+    ],
+    "parameters": {
+      "Right": 1
+    },
+    "nullable": [
+      false
+    ]
+  },
+  "hash": "a79374ea0a79f764738ceca0503ae68940e0f10ea8ae085473fbe1114f2a829b"
+}

@@ -1,0 +1,12 @@
+{
+  "db_name": "MySQL",
+  "query": "DELETE FROM `plugin_dcv_votes` WHERE user_id = ?",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Right": 1
+    },
+    "nullable": []
+  },
+  "hash": "8fdd193a10401dbb10a7da5ade948512ec4388b4cb5b0298bb9aad0d3f22815f"
+}

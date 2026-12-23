@@ -1,3 +1,4 @@
+use sql_macros::sql;
 use sqlx::Row;
 use sqlx::mysql::MySqlRow;
 
@@ -9,18 +10,18 @@ pub async fn fetch_user_with_group(
     db: &Database,
     id: i64,
 ) -> Result<Option<MySqlRow>, sqlx::Error> {
-    let sql = db.q(
+    let sql = db.q(sql!(
         "SELECT u.*, g.name AS group_name, g.color AS group_color, g.icon AS group_icon \
          FROM {users} u \
          LEFT JOIN {user_groups} g ON g.id = u.group_id \
-         WHERE u.id = ? LIMIT 1",
-    );
+         WHERE u.id = ? LIMIT 1"
+    ));
     sqlx::query(&sql).bind(id).fetch_optional(db.pool()).await
 }
 
 /// Load a user row by primary key (without joins).
 pub async fn fetch_user_by_id(db: &Database, id: i64) -> Result<Option<MySqlRow>, sqlx::Error> {
-    let sql = db.q("SELECT * FROM {users} WHERE id = ? LIMIT 1");
+    let sql = db.q(sql!("SELECT * FROM {users} WHERE id = ? LIMIT 1"));
     sqlx::query(&sql).bind(id).fetch_optional(db.pool()).await
 }
 
@@ -31,14 +32,14 @@ pub async fn admin_username_exists(
     exclude_id: Option<i64>,
 ) -> Result<bool, sqlx::Error> {
     let exists = if let Some(eid) = exclude_id {
-        let sql = db.q("SELECT id FROM {users} WHERE admin_username = ? AND id != ? LIMIT 1");
+        let sql = db.q(sql!("SELECT id FROM {users} WHERE admin_username = ? AND id != ? LIMIT 1"));
         sqlx::query_scalar::<_, i64>(&sql)
             .bind(username)
             .bind(eid)
             .fetch_optional(db.pool())
             .await?
     } else {
-        let sql = db.q("SELECT id FROM {users} WHERE admin_username = ? LIMIT 1");
+        let sql = db.q(sql!("SELECT id FROM {users} WHERE admin_username = ? LIMIT 1"));
         sqlx::query_scalar::<_, i64>(&sql)
             .bind(username)
             .fetch_optional(db.pool())
@@ -53,13 +54,13 @@ pub async fn count_super_admins(
     exclude_id: Option<i64>,
 ) -> Result<i64, sqlx::Error> {
     if let Some(eid) = exclude_id {
-        let sql = db.q("SELECT COUNT(*) FROM {users} WHERE is_admin = 1 AND id != ?");
+        let sql = db.q(sql!("SELECT COUNT(*) AS n FROM {users} WHERE is_admin = 1 AND id != ?"));
         sqlx::query_scalar::<_, i64>(&sql)
             .bind(eid)
             .fetch_one(db.pool())
             .await
     } else {
-        let sql = db.q("SELECT COUNT(*) FROM {users} WHERE is_admin = 1");
+        let sql = db.q(sql!("SELECT COUNT(*) AS n FROM {users} WHERE is_admin = 1"));
         sqlx::query_scalar::<_, i64>(&sql)
             .fetch_one(db.pool())
             .await
@@ -68,7 +69,7 @@ pub async fn count_super_admins(
 
 /// Delete a user row by primary key, returning rows affected.
 pub async fn delete_user_by_id(db: &Database, id: i64) -> Result<u64, sqlx::Error> {
-    let sql = db.q("DELETE FROM {users} WHERE id = ?");
+    let sql = db.q(sql!("DELETE FROM {users} WHERE id = ?"));
     Ok(sqlx::query(&sql)
         .bind(id)
         .execute(db.pool())

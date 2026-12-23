@@ -1,0 +1,44 @@
+{
+  "db_name": "MySQL",
+  "query": "SELECT deck_id, tier, frustrating FROM `plugin_dcv_votes` WHERE user_id = ?",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "deck_id",
+        "type_info": {
+          "type": "VarString",
+          "flags": "NOT_NULL | PRIMARY_KEY | MULTIPLE_KEY | NO_DEFAULT_VALUE",
+          "max_size": 256
+        }
+      },
+      {
+        "ordinal": 1,
+        "name": "tier",
+        "type_info": {
+          "type": "Tiny",
+          "flags": "",
+          "max_size": 4
+        }
+      },
+      {
+        "ordinal": 2,
+        "name": "frustrating",
+        "type_info": {
+          "type": "Tiny",
+          "flags": "NOT_NULL",
+          "max_size": 1
+        }
+      }
+    ],
+    "parameters": {
+      "Right": 1
+    },
+    "nullable": [
+      false,
+      true,
+      false
+    ]
+  },
+  "hash": "2acab837581616e2aa4fb61e182c9741b74c153f46e49235f82b5e7878cee8ad"
+}

@@ -1,0 +1,84 @@
+{
+  "db_name": "MySQL",
+  "query": "SELECT title_fr AS title, text_fr AS text, color, icon, link_url, link_target, link_label_fr AS link_label FROM `announcements` WHERE is_active = 1 ORDER BY sort_order ASC, id ASC LIMIT 1",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "title",
+        "type_info": {
+          "type": "VarString",
+          "flags": "",
+          "max_size": 800
+        }
+      },
+      {
+        "ordinal": 1,
+        "name": "text",
+        "type_info": {
+          "type": "Blob",
+          "flags": "BLOB",
+          "max_size": 262140
+        }
+      },
+      {
+        "ordinal": 2,
+        "name": "color",
+        "type_info": {
+          "type": "VarString",
+          "flags": "NOT_NULL",
+          "max_size": 80
+        }
+      },
+      {
+        "ordinal": 3,
+        "name": "icon",
+        "type_info": {
+          "type": "VarString",
+          "flags": "NOT_NULL",
+          "max_size": 400
+        }
+      },
+      {
+        "ordinal": 4,
+        "name": "link_url",
+        "type_info": {
+          "type": "VarString",
+          "flags": "",
+          "max_size": 2000
+        }
+      },
+      {
+        "ordinal": 5,
+        "name": "link_target",
+        "type_info": {
+          "type": "VarString",
+          "flags": "NOT_NULL",
+          "max_size": 40
+        }
+      },
+      {
+        "ordinal": 6,
+        "name": "link_label",
+        "type_info": {
+          "type": "VarString",
+          "flags": "",
+          "max_size": 800
+        }
+      }
+    ],
+    "parameters": {
+      "Right": 0
+    },
+    "nullable": [
+      true,
+      true,
+      false,
+      false,
+      true,
+      false,
+      true
+    ]
+  },
+  "hash": "4efabc015961debf90c3df480b6fca4f5c801ba501dd0aef0c45b54a59d0a13c"
+}

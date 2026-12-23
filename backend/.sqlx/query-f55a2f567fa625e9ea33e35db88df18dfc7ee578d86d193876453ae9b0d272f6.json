@@ -1,0 +1,24 @@
+{
+  "db_name": "MySQL",
+  "query": "SELECT slug FROM `pages` WHERE id = ? LIMIT 1",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "slug",
+        "type_info": {
+          "type": "VarString",
+          "flags": "NOT_NULL | UNIQUE_KEY | NO_DEFAULT_VALUE",
+          "max_size": 400
+        }
+      }
+    ],
+    "parameters": {
+      "Right": 1
+    },
+    "nullable": [
+      false
+    ]
+  },
+  "hash": "f55a2f567fa625e9ea33e35db88df18dfc7ee578d86d193876453ae9b0d272f6"
+}

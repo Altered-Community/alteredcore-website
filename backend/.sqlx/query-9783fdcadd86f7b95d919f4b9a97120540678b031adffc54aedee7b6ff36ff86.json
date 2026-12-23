@@ -1,0 +1,24 @@
+{
+  "db_name": "MySQL",
+  "query": "SELECT kc_remember_epoch FROM `users` WHERE id = ? LIMIT 1",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "kc_remember_epoch",
+        "type_info": {
+          "type": "String",
+          "flags": "",
+          "max_size": 128
+        }
+      }
+    ],
+    "parameters": {
+      "Right": 1
+    },
+    "nullable": [
+      true
+    ]
+  },
+  "hash": "9783fdcadd86f7b95d919f4b9a97120540678b031adffc54aedee7b6ff36ff86"
+}

@@ -1,0 +1,12 @@
+{
+  "db_name": "MySQL",
+  "query": "DELETE FROM `project_categories` WHERE id = ?",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Right": 1
+    },
+    "nullable": []
+  },
+  "hash": "17f3bb1310c40cb47d7c2b306bc5a125f90da0623804227b9d993b3c2f1307f1"
+}

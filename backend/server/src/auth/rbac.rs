@@ -1,4 +1,5 @@
 use serde::{Deserialize, Serialize};
+use sql_macros::sql;
 use sqlx::Row;
 
 use crate::auth::cipher::{constant_time_eq, sha256_hex};
@@ -239,12 +240,12 @@ pub async fn verify_admin_session(
     }
 
     let row = if uid > 0 {
-        let sql = db.q("SELECT is_admin, admin_password_hash FROM {users} WHERE id = ? LIMIT 1");
+        let sql = db.q(sql!("SELECT is_admin, admin_password_hash FROM {users} WHERE id = ? LIMIT 1"));
         sqlx::query(&sql).bind(uid).fetch_optional(db.pool()).await
     } else {
-        let sql = db.q(
-            "SELECT is_admin, admin_password_hash FROM {users} WHERE admin_username = ? LIMIT 1",
-        );
+        let sql = db.q(sql!(
+            "SELECT is_admin, admin_password_hash FROM {users} WHERE admin_username = ? LIMIT 1"
+        ));
         sqlx::query(&sql)
             .bind(admin_username)
             .fetch_optional(db.pool())
@@ -275,7 +276,7 @@ pub async fn load_real_user_group(db: &Database, user_id: i64) -> Option<UserGro
     if user_id <= 0 {
         return None;
     }
-    let sql = db.q(
+    let sql = db.q(sql!(
         "SELECT g.id, g.name, g.slug, g.color, g.icon, \
                 g.can_access_admin, g.can_delete, g.can_publish, g.can_create, \
                 g.can_edit, g.can_readonly_all, g.can_preview, \
@@ -284,8 +285,8 @@ pub async fn load_real_user_group(db: &Database, user_id: i64) -> Option<UserGro
          JOIN {user_groups} g ON g.id = u.group_id \
          LEFT JOIN {group_permissions} p ON p.group_id = g.id \
          WHERE u.id = ? \
-         GROUP BY g.id",
-    );
+         GROUP BY g.id"
+    ));
     let row = sqlx::query(&sql)
         .bind(user_id)
         .fetch_optional(db.pool())
@@ -298,7 +299,7 @@ pub async fn load_group_by_id(db: &Database, group_id: i64) -> Option<UserGroup>
     if group_id <= 0 {
         return None;
     }
-    let sql = db.q(
+    let sql = db.q(sql!(
         "SELECT g.id, g.name, g.slug, g.color, g.icon, \
                 g.can_access_admin, g.can_delete, g.can_publish, g.can_create, \
                 g.can_edit, g.can_readonly_all, g.can_preview, \
@@ -306,8 +307,8 @@ pub async fn load_group_by_id(db: &Database, group_id: i64) -> Option<UserGroup>
          FROM {user_groups} g \
          LEFT JOIN {group_permissions} p ON p.group_id = g.id \
          WHERE g.id = ? \
-         GROUP BY g.id",
-    );
+         GROUP BY g.id"
+    ));
     let row = sqlx::query(&sql)
         .bind(group_id)
         .fetch_optional(db.pool())

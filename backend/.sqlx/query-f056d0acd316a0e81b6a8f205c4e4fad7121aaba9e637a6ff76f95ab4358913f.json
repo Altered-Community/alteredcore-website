@@ -1,0 +1,12 @@
+{
+  "db_name": "MySQL",
+  "query": "INSERT INTO `community_builders` (title, desc_en, desc_fr, url, image, deckbuilder_url, deckbuilder_logo, deckbuilder_enabled, is_visible, sort_order) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Right": 10
+    },
+    "nullable": []
+  },
+  "hash": "f056d0acd316a0e81b6a8f205c4e4fad7121aaba9e637a6ff76f95ab4358913f"
+}

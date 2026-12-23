@@ -5,6 +5,7 @@ use axum::http::header;
 use md5::{Digest, Md5};
 use regex::Regex;
 use serde_json::Value;
+use sql_macros::sql;
 use sqlx::Row;
 
 use crate::policy::features::{FeaturePageInfo, FeaturePolicy};
@@ -660,7 +661,7 @@ pub(super) async fn fetch_deck_route_meta(
 
 pub(super) async fn load_banner_bg_image(db: Option<&crate::db::Database>) -> Option<String> {
     let db = db?;
-    sqlx::query_scalar::<_, Option<String>>(&db.q("SELECT bg_image FROM {banner} WHERE id = 1"))
+    sqlx::query_scalar::<_, Option<String>>(&db.q(sql!("SELECT bg_image FROM {banner} WHERE id = 1")))
         .fetch_optional(db.pool())
         .await
         .ok()
@@ -675,24 +676,30 @@ pub(super) async fn load_news_meta(
     published_only: bool,
 ) -> Option<NewsMetaRow> {
     let db = db?;
-    let pub_filter = if published_only {
-        " AND n.is_published = 1 AND (n.published_at IS NULL OR n.published_at <= NOW()) \
-          AND (c.is_hidden = 0 OR c.id IS NULL)"
-    } else {
-        ""
-    };
     let row = if let Some(s) = slug.filter(|s| !s.is_empty()) {
-        let sql = db.q(&format!(
+        let sql = db.q(sql!(
             "SELECT n.title_en, n.title_fr, n.excerpt_en, n.excerpt_fr, n.image \
-             FROM {{news}} n LEFT JOIN {{news_categories}} c ON n.category_id = c.id \
-             WHERE n.slug = ?{pub_filter} LIMIT 1"
+             FROM {news} n LEFT JOIN {news_categories} c ON n.category_id = c.id \
+             WHERE n.slug = ?{pub_filter} LIMIT 1",
+            pub_filter = if published_only {
+                " AND n.is_published = 1 AND (n.published_at IS NULL OR n.published_at <= NOW()) \
+                  AND (c.is_hidden = 0 OR c.id IS NULL)"
+            } else {
+                ""
+            },
         ));
         sqlx::query(&sql).bind(s).fetch_optional(db.pool()).await.ok()??
     } else if id > 0 {
-        let sql = db.q(&format!(
+        let sql = db.q(sql!(
             "SELECT n.title_en, n.title_fr, n.excerpt_en, n.excerpt_fr, n.image \
-             FROM {{news}} n LEFT JOIN {{news_categories}} c ON n.category_id = c.id \
-             WHERE n.id = ?{pub_filter} LIMIT 1"
+             FROM {news} n LEFT JOIN {news_categories} c ON n.category_id = c.id \
+             WHERE n.id = ?{pub_filter} LIMIT 1",
+            pub_filter = if published_only {
+                " AND n.is_published = 1 AND (n.published_at IS NULL OR n.published_at <= NOW()) \
+                  AND (c.is_hidden = 0 OR c.id IS NULL)"
+            } else {
+                ""
+            },
         ));
         sqlx::query(&sql).bind(id).fetch_optional(db.pool()).await.ok()??
     } else {
@@ -712,10 +719,10 @@ pub(super) async fn load_content_page_meta(
     slug: &str,
 ) -> Option<ContentPageMetaRow> {
     let db = db?;
-    let sql = db.q(
+    let sql = db.q(sql!(
         "SELECT title_en, title_fr, is_visible FROM {pages} \
-         WHERE slug = ? AND type = 'content' LIMIT 1",
-    );
+         WHERE slug = ? AND type = 'content' LIMIT 1"
+    ));
     let row = sqlx::query(&sql)
         .bind(slug)
         .fetch_optional(db.pool())

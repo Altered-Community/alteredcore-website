@@ -1,0 +1,12 @@
+{
+  "db_name": "MySQL",
+  "query": "INSERT INTO `rss_cache` (feed_id, lang, guid, guid_hash, title, link, description, image, published_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?) ON DUPLICATE KEY UPDATE title = VALUES(title), link = VALUES(link), description = VALUES(description), image = VALUES(image), published_at = VALUES(published_at), fetched_at = NOW()",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Right": 9
+    },
+    "nullable": []
+  },
+  "hash": "2c227a9c29ee5ebfb68bed54087ffa1239c36b417b6963b3c9558a38cbe56aec"
+}

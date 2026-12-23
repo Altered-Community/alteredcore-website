@@ -1,0 +1,44 @@
+{
+  "db_name": "MySQL",
+  "query": "SELECT COUNT(CASE WHEN date = CURDATE() THEN 1 END) AS unique_today, COUNT(DISTINCT CASE WHEN date >= CURDATE() - INTERVAL 6 DAY THEN visitor_id END) AS unique_7d, COUNT(DISTINCT visitor_id) AS unique_30d FROM `visitor_log` WHERE date >= CURDATE() - INTERVAL 29 DAY",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "unique_today",
+        "type_info": {
+          "type": "LongLong",
+          "flags": "NOT_NULL | BINARY",
+          "max_size": 21
+        }
+      },
+      {
+        "ordinal": 1,
+        "name": "unique_7d",
+        "type_info": {
+          "type": "LongLong",
+          "flags": "NOT_NULL | BINARY",
+          "max_size": 21
+        }
+      },
+      {
+        "ordinal": 2,
+        "name": "unique_30d",
+        "type_info": {
+          "type": "LongLong",
+          "flags": "NOT_NULL | BINARY",
+          "max_size": 21
+        }
+      }
+    ],
+    "parameters": {
+      "Right": 0
+    },
+    "nullable": [
+      false,
+      false,
+      false
+    ]
+  },
+  "hash": "37bc15f81b540fac242bb3a46617a124257c2d3f35d1651c6d2bfe308bcb17a7"
+}

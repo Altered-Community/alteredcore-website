@@ -1,4 +1,5 @@
 use serde_json::{Value, json};
+use sql_macros::sql;
 use sqlx::Row;
 use sqlx::mysql::MySqlRow;
 
@@ -26,13 +27,13 @@ pub fn announcement_row_to_json(r: &MySqlRow) -> Value {
 }
 
 pub async fn list_announcements(db: &Database) -> Result<Vec<Value>, sqlx::Error> {
-    let sql = db.q("SELECT * FROM {announcements} ORDER BY sort_order ASC, created_at DESC");
+    let sql = db.q(sql!("SELECT * FROM {announcements} ORDER BY sort_order ASC, created_at DESC"));
     let rows = sqlx::query(&sql).fetch_all(db.pool()).await?;
     Ok(rows.iter().map(announcement_row_to_json).collect())
 }
 
 pub async fn load_announcement(db: &Database, id: i64) -> Result<Option<Value>, sqlx::Error> {
-    let sql = db.q("SELECT * FROM {announcements} WHERE id = ? LIMIT 1");
+    let sql = db.q(sql!("SELECT * FROM {announcements} WHERE id = ? LIMIT 1"));
     Ok(sqlx::query(&sql)
         .bind(id)
         .fetch_optional(db.pool())
@@ -81,12 +82,12 @@ pub fn nav_row_to_json(r: &MySqlRow, depth: Option<i32>) -> Value {
 }
 
 pub async fn list_nav_rows(db: &Database) -> Result<Vec<MySqlRow>, sqlx::Error> {
-    let sql = db.q("SELECT * FROM {nav_items} ORDER BY sort_order, id");
+    let sql = db.q(sql!("SELECT * FROM {nav_items} ORDER BY sort_order, id"));
     sqlx::query(&sql).fetch_all(db.pool()).await
 }
 
 pub async fn load_nav_item(db: &Database, id: i64) -> Result<Option<Value>, sqlx::Error> {
-    let sql = db.q("SELECT * FROM {nav_items} WHERE id = ? LIMIT 1");
+    let sql = db.q(sql!("SELECT * FROM {nav_items} WHERE id = ? LIMIT 1"));
     Ok(sqlx::query(&sql)
         .bind(id)
         .fetch_optional(db.pool())
@@ -122,13 +123,13 @@ pub fn sidebar_row_to_json(r: &MySqlRow) -> Value {
 }
 
 pub async fn list_sidebar_items(db: &Database) -> Result<Vec<Value>, sqlx::Error> {
-    let sql = db.q("SELECT * FROM {sidebar_items} ORDER BY sort_order, id");
+    let sql = db.q(sql!("SELECT * FROM {sidebar_items} ORDER BY sort_order, id"));
     let rows = sqlx::query(&sql).fetch_all(db.pool()).await?;
     Ok(rows.iter().map(sidebar_row_to_json).collect())
 }
 
 pub async fn load_sidebar_item(db: &Database, id: i64) -> Result<Option<Value>, sqlx::Error> {
-    let sql = db.q("SELECT * FROM {sidebar_items} WHERE id = ? LIMIT 1");
+    let sql = db.q(sql!("SELECT * FROM {sidebar_items} WHERE id = ? LIMIT 1"));
     Ok(sqlx::query(&sql)
         .bind(id)
         .fetch_optional(db.pool())
@@ -138,7 +139,7 @@ pub async fn load_sidebar_item(db: &Database, id: i64) -> Result<Option<Value>, 
 }
 
 pub async fn list_sidebar_sort_order(db: &Database) -> Result<Vec<(i64, i64)>, sqlx::Error> {
-    let sql = db.q("SELECT id, sort_order FROM {sidebar_items} ORDER BY sort_order, id");
+    let sql = db.q(sql!("SELECT id, sort_order FROM {sidebar_items} ORDER BY sort_order, id"));
     fetch_sort_order_list(db, &sql).await
 }
 
@@ -163,13 +164,13 @@ pub fn user_menu_row_to_json(r: &MySqlRow) -> Value {
 }
 
 pub async fn list_user_menu_items(db: &Database) -> Result<Vec<Value>, sqlx::Error> {
-    let sql = db.q("SELECT * FROM {user_menu_items} ORDER BY sort_order, id");
+    let sql = db.q(sql!("SELECT * FROM {user_menu_items} ORDER BY sort_order, id"));
     let rows = sqlx::query(&sql).fetch_all(db.pool()).await?;
     Ok(rows.iter().map(user_menu_row_to_json).collect())
 }
 
 pub async fn load_user_menu_item(db: &Database, id: i64) -> Result<Option<Value>, sqlx::Error> {
-    let sql = db.q("SELECT * FROM {user_menu_items} WHERE id = ? LIMIT 1");
+    let sql = db.q(sql!("SELECT * FROM {user_menu_items} WHERE id = ? LIMIT 1"));
     Ok(sqlx::query(&sql)
         .bind(id)
         .fetch_optional(db.pool())
@@ -179,6 +180,6 @@ pub async fn load_user_menu_item(db: &Database, id: i64) -> Result<Option<Value>
 }
 
 pub async fn list_user_menu_sort_order(db: &Database) -> Result<Vec<(i64, i64)>, sqlx::Error> {
-    let sql = db.q("SELECT id, sort_order FROM {user_menu_items} ORDER BY sort_order, id");
+    let sql = db.q(sql!("SELECT id, sort_order FROM {user_menu_items} ORDER BY sort_order, id"));
     fetch_sort_order_list(db, &sql).await
 }

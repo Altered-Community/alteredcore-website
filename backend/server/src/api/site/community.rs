@@ -12,6 +12,7 @@ use integrations::listmonk::{
 };
 use serde::Serialize;
 use serde_json::{Value, json};
+use sql_macros::sql;
 use sqlx::Row;
 use tracing::warn;
 
@@ -137,10 +138,10 @@ pub async fn handle_projects(
         }
 
         if let Some(ref db) = state.db {
-            let sql = db.q(
+            let sql = db.q(sql!(
                 "INSERT INTO {projects} (title, description, url, image, submitted_by, source, is_approved, is_visible) \
-                 VALUES (?, ?, ?, ?, ?, 'user', 0, 0)",
-            );
+                 VALUES (?, ?, ?, ?, ?, 'user', 0, 0)"
+            ));
             let res = sqlx::query(&sql)
                 .bind(&p_title)
                 .bind((!p_desc.is_empty()).then_some(p_desc.as_str()))
@@ -163,15 +164,15 @@ pub async fn handle_projects(
     }
 
     // GET /api/v1/site/projects
-    let col = if ui_lang == "fr" { "fr" } else { "en" };
     let mut categories: Vec<Value> = Vec::new();
     let mut active_cat_id: Option<i64> = None;
     let cat_slug = query.get("cat").map(|s| s.trim()).unwrap_or("");
 
     if let Some(ref db) = state.db {
-        let cat_sql = db.q(&format!(
-            "SELECT id, slug, name_{col} AS name FROM {{project_categories}} \
-             WHERE is_hidden = 0 ORDER BY sort_order, name_{col}"
+        let cat_sql = db.q(sql!(
+            "SELECT id, slug, name_{col} AS name FROM {project_categories} \
+             WHERE is_hidden = 0 ORDER BY sort_order, name_{col}",
+            col = if ui_lang == "fr" { "fr" } else { "en" },
         ));
         if let Ok(rows) = sqlx::query(&cat_sql).fetch_all(db.pool()).await {
             for r in rows {
@@ -188,18 +189,15 @@ pub async fn handle_projects(
 
     let mut projects: Vec<Value> = Vec::new();
     if let Some(ref db) = state.db {
-        let where_cat = if active_cat_id.is_some() {
-            " AND p.category_id = ?"
-        } else {
-            ""
-        };
-        let proj_sql = db.q(&format!(
+        let proj_sql = db.q(sql!(
             "SELECT p.id, p.title, p.description, p.url, p.image, p.submitted_by, p.source, \
                     c.name_{col} AS category_name, c.slug AS category_slug \
-             FROM {{projects}} p \
-             LEFT JOIN {{project_categories}} c ON c.id = p.category_id \
-             WHERE p.is_approved = 1 AND p.is_visible = 1 AND (c.is_hidden = 0 OR c.id IS NULL){where_cat} \
-             ORDER BY p.sort_order ASC, p.created_at ASC"
+             FROM {projects} p \
+             LEFT JOIN {project_categories} c ON c.id = p.category_id \
+             WHERE p.is_approved = 1 AND p.is_visible = 1 AND (c.is_hidden = 0 OR c.id IS NULL){in_category} \
+             ORDER BY p.sort_order ASC, p.created_at ASC",
+            col = if ui_lang == "fr" { "fr" } else { "en" },
+            in_category = if active_cat_id.is_some() { " AND p.category_id = ?" } else { "" },
         ));
         let mut q = sqlx::query(&proj_sql);
         if let Some(cid) = active_cat_id {
@@ -460,7 +458,7 @@ pub async fn handle_newsletter(
 
     // Fallback to local `{prefix}newsletter_sub` table when Listmonk is not configured.
     let status = if let Some(ref db) = state.db {
-        let sql = db.q("INSERT IGNORE INTO {newsletter_sub} (email) VALUES (?)");
+        let sql = db.q(sql!("INSERT IGNORE INTO {newsletter_sub} (email) VALUES (?)"));
         match sqlx::query(&sql).bind(&nl_email).execute(db.pool()).await {
             Ok(res) if res.rows_affected() > 0 => "subscribed",
             Ok(_) => "already",
@@ -558,7 +556,7 @@ pub async fn handle_feedback(
 
     let now = unix_now();
     let last_at: i64 = if let Some(ref db) = state.db {
-        let sql = db.q("SELECT last_at FROM {feedback_rate_limit} WHERE kc_sub = ? LIMIT 1");
+        let sql = db.q(sql!("SELECT last_at FROM {feedback_rate_limit} WHERE kc_sub = ? LIMIT 1"));
         sqlx::query_scalar::<_, u32>(&sql)
             .bind(&kc_sub)
             .fetch_optional(db.pool())
@@ -638,7 +636,7 @@ pub async fn handle_feedback(
         let cutoff = (now - FEEDBACK_RATE_LIMIT_SECS).max(0) as u32;
         let now_u32 = now.max(0) as u32;
         if let Some(ref db) = state.db {
-            let ins = db.q("INSERT IGNORE INTO {feedback_rate_limit} (kc_sub, last_at) VALUES (?, ?)");
+            let ins = db.q(sql!("INSERT IGNORE INTO {feedback_rate_limit} (kc_sub, last_at) VALUES (?, ?)"));
             let ins_rows = sqlx::query(&ins)
                 .bind(&kc_sub)
                 .bind(now_u32)
@@ -649,9 +647,9 @@ pub async fn handle_feedback(
             let reserved = if ins_rows == 1 {
                 true
             } else {
-                let upd = db.q(
-                    "UPDATE {feedback_rate_limit} SET last_at = ? WHERE kc_sub = ? AND last_at <= ?",
-                );
+                let upd = db.q(sql!(
+                    "UPDATE {feedback_rate_limit} SET last_at = ? WHERE kc_sub = ? AND last_at <= ?"
+                ));
                 sqlx::query(&upd)
                     .bind(now_u32)
                     .bind(&kc_sub)
@@ -662,9 +660,9 @@ pub async fn handle_feedback(
                     .unwrap_or(false)
             };
             if !reserved {
-                let cur: i64 = sqlx::query_scalar::<_, u32>(&db.q(
-                    "SELECT last_at FROM {feedback_rate_limit} WHERE kc_sub = ? LIMIT 1",
-                ))
+                let cur: i64 = sqlx::query_scalar::<_, u32>(&db.q(sql!(
+                    "SELECT last_at FROM {feedback_rate_limit} WHERE kc_sub = ? LIMIT 1"
+                )))
                 .bind(&kc_sub)
                 .fetch_optional(db.pool())
                 .await
@@ -751,7 +749,7 @@ async fn rollback_feedback_rate_limit(state: &HostState, kc_sub: &str, prev_last
         return;
     };
     if prev_last_at > 0 {
-        let upd = db.q("UPDATE {feedback_rate_limit} SET last_at = ? WHERE kc_sub = ?");
+        let upd = db.q(sql!("UPDATE {feedback_rate_limit} SET last_at = ? WHERE kc_sub = ?"));
         if let Err(err) = sqlx::query(&upd)
             .bind(prev_last_at as u32)
             .bind(kc_sub)
@@ -761,7 +759,7 @@ async fn rollback_feedback_rate_limit(state: &HostState, kc_sub: &str, prev_last
             tracing::warn!(error = %err, "rollback feedback rate limit failed");
         }
     } else {
-        let del = db.q("DELETE FROM {feedback_rate_limit} WHERE kc_sub = ?");
+        let del = db.q(sql!("DELETE FROM {feedback_rate_limit} WHERE kc_sub = ?"));
         if let Err(err) = sqlx::query(&del).bind(kc_sub).execute(db.pool()).await {
             tracing::warn!(error = %err, "delete feedback rate limit rollback failed");
         }
@@ -858,9 +856,9 @@ async fn handle_account_delete(state: &Arc<HostState>, ctx: &mut SessionContext)
             }
         };
 
-        let del_user = db.q(
-            "DELETE FROM {users} WHERE id = ? AND (kc_sub IS NOT NULL OR local_password_hash IS NOT NULL)",
-        );
+        let del_user = db.q(sql!(
+            "DELETE FROM {users} WHERE id = ? AND (kc_sub IS NOT NULL OR local_password_hash IS NOT NULL)"
+        ));
         match sqlx::query(&del_user).bind(user_id).execute(&mut *tx).await {
             Ok(res) if res.rows_affected() == 0 => {
                 let _ = tx.rollback().await;
@@ -884,13 +882,13 @@ async fn handle_account_delete(state: &Arc<HostState>, ctx: &mut SessionContext)
             Ok(_) => {}
         }
 
-        for tbl in [
-            "plugin_cac_favorites",
-            "plugin_dcv_votes",
-            "rebuilder_deck_alt_arts",
-            "sessions",
+        for (tbl, sql) in [
+            ("plugin_cac_favorites", sql!("DELETE FROM {plugin_cac_favorites} WHERE user_id = ?")),
+            ("plugin_dcv_votes", sql!("DELETE FROM {plugin_dcv_votes} WHERE user_id = ?")),
+            ("rebuilder_deck_alt_arts", sql!("DELETE FROM {rebuilder_deck_alt_arts} WHERE user_id = ?")),
+            ("sessions", sql!("DELETE FROM {sessions} WHERE user_id = ?")),
         ] {
-            let sql = db.q(&format!("DELETE FROM {{{tbl}}} WHERE user_id = ?"));
+            let sql = db.q(sql);
             if let Err(err) = sqlx::query(&sql).bind(user_id).execute(&mut *tx).await
                 && !is_missing_table_error(&err)
             {
@@ -905,14 +903,14 @@ async fn handle_account_delete(state: &Arc<HostState>, ctx: &mut SessionContext)
 
         let uid_key = format!("user:{user_id}");
         let rl_res = if !kc_sub.is_empty() {
-            let sql = db.q("DELETE FROM {feedback_rate_limit} WHERE kc_sub = ? OR kc_sub = ?");
+            let sql = db.q(sql!("DELETE FROM {feedback_rate_limit} WHERE kc_sub = ? OR kc_sub = ?"));
             sqlx::query(&sql)
                 .bind(&kc_sub)
                 .bind(&uid_key)
                 .execute(&mut *tx)
                 .await
         } else {
-            let sql = db.q("DELETE FROM {feedback_rate_limit} WHERE kc_sub = ?");
+            let sql = db.q(sql!("DELETE FROM {feedback_rate_limit} WHERE kc_sub = ?"));
             sqlx::query(&sql).bind(&uid_key).execute(&mut *tx).await
         };
         if let Err(err) = rl_res
@@ -957,7 +955,7 @@ async fn handle_account_newsletter(
         && (account_email.is_empty() || action == "newsletter_subscribe")
         && let Some(ref db) = state.db
     {
-        let sql = db.q("SELECT email, lang_pref FROM {users} WHERE id = ? LIMIT 1");
+        let sql = db.q(sql!("SELECT email, lang_pref FROM {users} WHERE id = ? LIMIT 1"));
         if let Ok(Some(row)) = sqlx::query(&sql)
             .bind(user_id)
             .fetch_optional(db.pool())
@@ -1095,7 +1093,7 @@ async fn handle_account_save_preferences(
     if user_id > 0
         && let Some(ref db) = state.db
     {
-        let sql = db.q("UPDATE {users} SET lang_pref = ? WHERE id = ?");
+        let sql = db.q(sql!("UPDATE {users} SET lang_pref = ? WHERE id = ?"));
         if let Err(err) = sqlx::query(&sql)
             .bind(&lang_pref)
             .bind(user_id)
@@ -1140,11 +1138,11 @@ async fn handle_account_get(
     if user_id > 0
         && let Some(ref db) = state.db
     {
-        let sql = db.q(
+        let sql = db.q(sql!(
             "SELECT username, email, lang_pref, kc_sub, admin_username, \
                     CAST(created_at AS CHAR) AS created_at \
-             FROM {users} WHERE id = ? LIMIT 1",
-        );
+             FROM {users} WHERE id = ? LIMIT 1"
+        ));
         if let Ok(Some(row)) = sqlx::query(&sql)
             .bind(user_id)
             .fetch_optional(db.pool())

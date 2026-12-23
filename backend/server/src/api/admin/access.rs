@@ -10,6 +10,7 @@ use integrations::listmonk::is_valid_email;
 use regex::Regex;
 use serde::Deserialize;
 use serde_json::{Value, json};
+use sql_macros::sql;
 use sqlx::Row;
 
 use crate::auth::cipher::sha256_hex;
@@ -121,35 +122,29 @@ async fn list_users(
     let search = query.q.as_deref().unwrap_or("").trim().to_string();
     let group_filter = query.group.as_deref().unwrap_or("").trim().to_string();
 
-    let mut clauses: Vec<&str> = Vec::new();
-    let mut str_binds: Vec<String> = Vec::new();
-    let mut gid_bind: Option<i64> = None;
+    let str_binds = if search.is_empty() { Vec::new() } else { vec![format!("%{search}%"); 3] };
+    let gid_bind = group_filter.parse::<i64>().ok();
 
-    if !search.is_empty() {
-        clauses.push("(u.username LIKE ? OR u.email LIKE ? OR u.admin_username LIKE ?)");
-        let pat = format!("%{search}%");
-        str_binds.push(pat.clone());
-        str_binds.push(pat.clone());
-        str_binds.push(pat);
+    macro_rules! filtered {
+        ($sql:literal) => {
+            db.q(sql!(
+                $sql,
+                search = if search.is_empty() {
+                    ""
+                } else {
+                    " AND (u.username LIKE ? OR u.email LIKE ? OR u.admin_username LIKE ?)"
+                },
+                group = match group_filter.as_str() {
+                    "none" => " AND u.group_id IS NULL",
+                    "admin" => " AND u.is_admin = 1",
+                    _ if gid_bind.is_some() => " AND u.group_id = ?",
+                    _ => "",
+                }
+            ))
+        };
     }
-    if group_filter == "none" {
-        clauses.push("u.group_id IS NULL");
-    } else if group_filter == "admin" {
-        clauses.push("u.is_admin = 1");
-    } else if !group_filter.is_empty()
-        && let Ok(gid) = group_filter.parse::<i64>()
-    {
-        clauses.push("u.group_id = ?");
-        gid_bind = Some(gid);
-    }
 
-    let where_sql = if clauses.is_empty() {
-        String::new()
-    } else {
-        format!("WHERE {}", clauses.join(" AND "))
-    };
-
-    let count_sql = db.q(&format!("SELECT COUNT(*) FROM {{users}} u {where_sql}"));
+    let count_sql = filtered!("SELECT COUNT(*) AS n FROM {users} u WHERE 1 = 1{search}{group}");
     let mut count_q = sqlx::query_scalar::<_, i64>(&count_sql);
     for b in &str_binds {
         count_q = count_q.bind(b);
@@ -162,16 +157,16 @@ async fn list_users(
     let page = req_page.min(total_pages);
     let offset = (page - 1) * page_size;
 
-    let list_sql = db.q(&format!(
+    let list_sql = filtered!(
         "SELECT u.id, u.kc_sub, u.email, u.username, u.is_admin, u.admin_username, \
                 u.lang_pref, u.group_id, u.created_at, \
                 g.name AS group_name, g.color AS group_color \
-         FROM {{users}} u \
-         LEFT JOIN {{user_groups}} g ON g.id = u.group_id \
-         {where_sql} \
+         FROM {users} u \
+         LEFT JOIN {user_groups} g ON g.id = u.group_id \
+         WHERE 1 = 1{search}{group} \
          ORDER BY u.id DESC \
          LIMIT ? OFFSET ?"
-    ));
+    );
     let mut list_q = sqlx::query(&list_sql);
     for b in &str_binds {
         list_q = list_q.bind(b);
@@ -409,10 +404,10 @@ async fn create_user(
         })?;
 
     let lang_opt = (!lang_pref.is_empty()).then_some(lang_pref);
-    let ins = db.q(
+    let ins = db.q(sql!(
         "INSERT INTO {users} (username, email, lang_pref, is_admin, group_id, admin_username, admin_password_hash) \
-         VALUES (?, ?, ?, ?, ?, ?, ?)",
-    );
+         VALUES (?, ?, ?, ?, ?, ?, ?)"
+    ));
     let id = sqlx::query(&ins)
         .bind(&username)
         .bind(&email)
@@ -606,12 +601,12 @@ async fn update_user(
     }
 
     if let Some(ref hash) = new_pw_hash {
-        let sql = db.q(
+        let sql = db.q(sql!(
             "UPDATE {users} \
              SET username = ?, email = ?, lang_pref = ?, is_admin = ?, group_id = ?, \
                  admin_username = ?, admin_password_hash = ? \
-             WHERE id = ?",
-        );
+             WHERE id = ?"
+        ));
         sqlx::query(&sql)
             .bind(&username)
             .bind(&email)
@@ -624,12 +619,12 @@ async fn update_user(
             .execute(db.pool())
             .await?;
     } else {
-        let sql = db.q(
+        let sql = db.q(sql!(
             "UPDATE {users} \
              SET username = ?, email = ?, lang_pref = ?, is_admin = ?, group_id = ?, \
                  admin_username = ? \
-             WHERE id = ?",
-        );
+             WHERE id = ?"
+        ));
         sqlx::query(&sql)
             .bind(&username)
             .bind(&email)
@@ -719,7 +714,7 @@ async fn set_user_group(
         }
     }
 
-    let upd = db.q("UPDATE {users} SET group_id = ? WHERE id = ?");
+    let upd = db.q(sql!("UPDATE {users} SET group_id = ? WHERE id = ?"));
     sqlx::query(&upd)
         .bind(payload.group_id)
         .bind(id)
@@ -790,7 +785,7 @@ async fn force_logout_all_users(
         ));
     }
     if let Some(ref db) = admin.state.db {
-        let sql = db.q("UPDATE {users} SET kc_refresh_token = NULL, kc_token_expiry = 0");
+        let sql = db.q(sql!("UPDATE {users} SET kc_refresh_token = NULL, kc_token_expiry = 0"));
         sqlx::query(&sql).execute(db.pool()).await?;
     }
     Ok(Json(json!({ "ok": true })))
@@ -898,7 +893,7 @@ async fn list_groups(admin: AdminReadDb<section::Groups>) -> Result<Json<Value>,
     let groups = fetch_all_groups_with_sections(db).await?;
 
     let counts_sql =
-        db.q("SELECT group_id, COUNT(*) AS cnt FROM {users} WHERE group_id IS NOT NULL GROUP BY group_id");
+        db.q(sql!("SELECT group_id, COUNT(*) AS cnt FROM {users} WHERE group_id IS NOT NULL GROUP BY group_id"));
     let mut user_counts: HashMap<i64, i64> = HashMap::new();
     for r in sqlx::query(&counts_sql).fetch_all(db.pool()).await? {
         if let Some(gid) = row_opt_i64(&r, "group_id") {
@@ -1095,7 +1090,7 @@ async fn save_group_impl(
     };
     let mut slug = base_slug.clone();
     let mut suffix = 2u32;
-    let dup_sql = db.q("SELECT 1 FROM {user_groups} WHERE slug = ? AND id != ? LIMIT 1");
+    let dup_sql = db.q(sql!("SELECT 1 AS found FROM {user_groups} WHERE slug = ? AND id != ? LIMIT 1"));
     loop {
         let exists = sqlx::query_scalar::<_, i32>(&dup_sql)
             .bind(&slug)
@@ -1113,13 +1108,13 @@ async fn save_group_impl(
     let mut tx = db.pool().begin().await?;
 
     let saved_id = if let Some(gid) = id {
-        let upd = db.q(
+        let upd = db.q(sql!(
             "UPDATE {user_groups} \
              SET name = ?, slug = ?, color = ?, icon = ?, \
                  can_access_admin = ?, can_create = ?, can_edit = ?, can_publish = ?, \
                  can_delete = ?, can_readonly_all = ?, can_preview = ? \
-             WHERE id = ?",
-        );
+             WHERE id = ?"
+        ));
         sqlx::query(&upd)
             .bind(&name)
             .bind(&slug)
@@ -1135,16 +1130,16 @@ async fn save_group_impl(
             .bind(gid)
             .execute(&mut *tx)
             .await?;
-        let del_p = db.q("DELETE FROM {group_permissions} WHERE group_id = ?");
+        let del_p = db.q(sql!("DELETE FROM {group_permissions} WHERE group_id = ?"));
         sqlx::query(&del_p).bind(gid).execute(&mut *tx).await?;
         gid
     } else {
-        let ins = db.q(
+        let ins = db.q(sql!(
             "INSERT INTO {user_groups} \
              (name, slug, color, icon, can_access_admin, can_create, can_edit, can_publish, \
               can_delete, can_readonly_all, can_preview) \
-             VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
-        );
+             VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)"
+        ));
         sqlx::query(&ins)
             .bind(&name)
             .bind(&slug)
@@ -1162,7 +1157,7 @@ async fn save_group_impl(
             .last_insert_id() as i64
     };
 
-    let ins_p = db.q("INSERT IGNORE INTO {group_permissions} (group_id, section) VALUES (?, ?)");
+    let ins_p = db.q(sql!("INSERT IGNORE INTO {group_permissions} (group_id, section) VALUES (?, ?)"));
     for sec in &sections {
         sqlx::query(&ins_p)
             .bind(saved_id)
@@ -1223,7 +1218,7 @@ async fn delete_group(
         ));
     }
 
-    let del_p = db.q("DELETE FROM {group_permissions} WHERE group_id = ?");
+    let del_p = db.q(sql!("DELETE FROM {group_permissions} WHERE group_id = ?"));
     sqlx::query(&del_p).bind(id).execute(db.pool()).await?;
     delete_group_by_id(db, id).await?;
     Ok(Json(json!({ "ok": true })))

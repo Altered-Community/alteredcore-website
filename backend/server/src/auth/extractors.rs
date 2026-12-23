@@ -8,6 +8,7 @@ use axum::http::request::Parts;
 use axum::http::{HeaderMap, HeaderValue, header};
 use axum::middleware::Next;
 use axum::response::Response;
+use sql_macros::sql;
 
 /// Infallible Axum extractor yielding `Some(SocketAddr)` when served via
 /// `into_make_service_with_connect_info` and `None` in `tower::ServiceExt::oneshot` tests.
@@ -666,7 +667,7 @@ async fn resolve_request_lang(
     if user_id > 0
         && let Some(ref db) = state.db
     {
-        let sql = db.q("SELECT lang_pref FROM {users} WHERE id = ? LIMIT 1");
+        let sql = db.q(sql!("SELECT lang_pref FROM {users} WHERE id = ? LIMIT 1"));
         if let Ok(Some(Some(pref))) = sqlx::query_scalar::<_, Option<String>>(&sql)
             .bind(user_id)
             .fetch_optional(db.pool())

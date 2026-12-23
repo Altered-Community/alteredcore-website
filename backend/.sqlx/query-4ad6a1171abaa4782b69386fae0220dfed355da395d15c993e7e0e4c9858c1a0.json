@@ -1,0 +1,24 @@
+{
+  "db_name": "MySQL",
+  "query": "SELECT bg_image FROM `banner` WHERE id = 1 LIMIT 1",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "bg_image",
+        "type_info": {
+          "type": "VarString",
+          "flags": "",
+          "max_size": 2000
+        }
+      }
+    ],
+    "parameters": {
+      "Right": 0
+    },
+    "nullable": [
+      true
+    ]
+  },
+  "hash": "4ad6a1171abaa4782b69386fae0220dfed355da395d15c993e7e0e4c9858c1a0"
+}

@@ -1,0 +1,12 @@
+{
+  "db_name": "MySQL",
+  "query": "UPDATE `footer_links` SET label_en = ?, label_fr = ?, url = ?, icon = ?, column_num = ?, sort_order = ? WHERE id = ?",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Right": 7
+    },
+    "nullable": []
+  },
+  "hash": "c7d75cd302aa37e483edb7fc74185c3a962f5bcac2975a2a39d2193f3e22ea1b"
+}

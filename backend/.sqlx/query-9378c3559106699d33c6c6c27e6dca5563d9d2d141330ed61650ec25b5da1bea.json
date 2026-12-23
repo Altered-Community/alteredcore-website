@@ -1,0 +1,24 @@
+{
+  "db_name": "MySQL",
+  "query": "SELECT COUNT(*) AS n FROM `plugin_dcv_votes` v JOIN `plugin_dcv_decks` d ON d.id = v.deck_id WHERE v.user_id = ? AND v.tier IS NOT NULL AND d.active = 1",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "n",
+        "type_info": {
+          "type": "LongLong",
+          "flags": "NOT_NULL | BINARY",
+          "max_size": 21
+        }
+      }
+    ],
+    "parameters": {
+      "Right": 1
+    },
+    "nullable": [
+      false
+    ]
+  },
+  "hash": "9378c3559106699d33c6c6c27e6dca5563d9d2d141330ed61650ec25b5da1bea"
+}

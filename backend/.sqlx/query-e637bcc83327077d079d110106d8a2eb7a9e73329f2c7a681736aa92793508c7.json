@@ -1,0 +1,12 @@
+{
+  "db_name": "MySQL",
+  "query": "UPDATE `rss_feeds` SET name = ?, url = ?, url_fr = ?, category_id = ?, refresh_minutes = ?, map_title = ?, map_link = ?, map_description = ?, map_image = ?, map_date = ?, is_visible = ?, sort_order = ? WHERE id = ?",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Right": 13
+    },
+    "nullable": []
+  },
+  "hash": "e637bcc83327077d079d110106d8a2eb7a9e73329f2c7a681736aa92793508c7"
+}

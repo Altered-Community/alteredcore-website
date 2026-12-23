@@ -1,0 +1,34 @@
+{
+  "db_name": "MySQL",
+  "query": "SELECT page, CAST(SUM(views) AS SIGNED) AS total FROM `page_views` WHERE date >= CURDATE() - INTERVAL 29 DAY GROUP BY page ORDER BY total DESC LIMIT 8",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "page",
+        "type_info": {
+          "type": "VarString",
+          "flags": "NOT_NULL | PRIMARY_KEY | NO_DEFAULT_VALUE",
+          "max_size": 400
+        }
+      },
+      {
+        "ordinal": 1,
+        "name": "total",
+        "type_info": {
+          "type": "LongLong",
+          "flags": "BINARY",
+          "max_size": 21
+        }
+      }
+    ],
+    "parameters": {
+      "Right": 0
+    },
+    "nullable": [
+      false,
+      true
+    ]
+  },
+  "hash": "92f6ca9218a3eb19b43a20406f9e440cdd431e19246391a698db2bedf0c89e91"
+}

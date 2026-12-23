@@ -5,6 +5,7 @@ use axum::http::StatusCode;
 use axum::response::{IntoResponse, Response};
 use chrono::Utc;
 use serde_json::{Value, json};
+use sql_macros::sql;
 use sqlx::Row;
 
 use crate::api::site::{
@@ -163,11 +164,11 @@ async fn load_banner(
         };
     };
 
-    let col = if ui_lang == "fr" { "fr" } else { "en" };
-    let sql = db.q(&format!(
+    let sql = db.q(sql!(
         "SELECT title_{col} AS title, subtitle_{col} AS subtitle, \
                 btn_label_{col} AS btn_label, btn_url, bg_image \
-         FROM {{banner}} ORDER BY id ASC LIMIT 1"
+         FROM {banner} ORDER BY id ASC LIMIT 1",
+        col = if ui_lang == "fr" { "fr" } else { "en" },
     ));
     let Ok(Some(row)) = sqlx::query(&sql).fetch_optional(db.pool()).await else {
         return BannerData {
@@ -233,11 +234,11 @@ async fn load_active_announcement(
     ui_lang: &str,
 ) -> Option<AnnouncementData> {
     let db = db?;
-    let col = if ui_lang == "fr" { "fr" } else { "en" };
-    let sql = db.q(&format!(
+    let sql = db.q(sql!(
         "SELECT title_{col} AS title, text_{col} AS text, color, icon, \
                 link_url, link_target, link_label_{col} AS link_label \
-         FROM {{announcements}} WHERE is_active = 1 ORDER BY sort_order ASC, id ASC LIMIT 1"
+         FROM {announcements} WHERE is_active = 1 ORDER BY sort_order ASC, id ASC LIMIT 1",
+        col = if ui_lang == "fr" { "fr" } else { "en" },
     ));
     let row = sqlx::query(&sql)
         .fetch_optional(db.pool())
@@ -292,20 +293,7 @@ async fn load_news_list(
     let Some(db) = db else {
         return Vec::new();
     };
-    let col = if ui_lang == "fr" { "fr" } else { "en" };
-    let cat_n = if category_id.is_some() {
-        " AND n.category_id = ?"
-    } else {
-        ""
-    };
-    let cat_r = if category_id.is_some() {
-        " AND f.category_id = ?"
-    } else {
-        ""
-    };
-    let lim = if limit > 0 { " LIMIT ? OFFSET ?" } else { "" };
-
-    let merged_sql = db.q(&format!(
+    let merged_sql = db.q(sql!(
         "(SELECT n.id, n.slug, n.category_id, \
                  n.title_{col} AS title, n.excerpt_{col} AS excerpt, \
                  n.image, n.youtube_url, \
@@ -315,8 +303,8 @@ async fn load_news_list(
                  NULL AS rss_link, NULL AS source_name, 'native' AS source_type, \
                  n.is_pinned, \
                  COALESCE(n.published_at, n.created_at) AS sort_dt \
-          FROM {{news}} n \
-          LEFT JOIN {{news_categories}} c ON n.category_id = c.id \
+          FROM {news} n \
+          LEFT JOIN {news_categories} c ON n.category_id = c.id \
           WHERE n.is_published = 1 \
             AND (n.published_at IS NULL OR n.published_at <= NOW()) \
             AND (c.is_hidden = 0 OR c.id IS NULL){cat_n}) \
@@ -330,12 +318,16 @@ async fn load_news_list(
                  rc.link AS rss_link, f.name AS source_name, 'rss' AS source_type, \
                  0 AS is_pinned, \
                  COALESCE(rc.published_at, rc.fetched_at) AS sort_dt \
-          FROM {{rss_cache}} rc \
-          JOIN {{rss_feeds}} f ON f.id = rc.feed_id AND f.is_visible = 1 \
-          LEFT JOIN {{news_categories}} c ON c.id = f.category_id \
+          FROM {rss_cache} rc \
+          JOIN {rss_feeds} f ON f.id = rc.feed_id AND f.is_visible = 1 \
+          LEFT JOIN {news_categories} c ON c.id = f.category_id \
           WHERE (rc.lang = '' OR rc.lang = ?) \
             AND (c.is_hidden = 0 OR c.id IS NULL){cat_r}) \
-         ORDER BY is_pinned DESC, sort_dt DESC{lim}"
+         ORDER BY is_pinned DESC, sort_dt DESC{lim}",
+        col = if ui_lang == "fr" { "fr" } else { "en" },
+        cat_n = if category_id.is_some() { " AND n.category_id = ?" } else { "" },
+        cat_r = if category_id.is_some() { " AND f.category_id = ?" } else { "" },
+        lim = if limit > 0 { " LIMIT ? OFFSET ?" } else { "" },
     ));
 
     let mut q = sqlx::query(&merged_sql);
@@ -354,21 +346,24 @@ async fn load_news_list(
         Ok(r) => r,
         Err(_) => {
             // Fallback to native news only when RSS tables are absent.
-            let native_sql = db.q(&format!(
+            let native_sql = db.q(sql!(
                 "SELECT n.id, n.slug, n.category_id, \
                         n.title_{col} AS title, n.excerpt_{col} AS excerpt, \
                         n.image, n.youtube_url, \
                         CAST(n.published_at AS CHAR) AS published_at, \
                         CAST(n.created_at AS CHAR) AS created_at, \
                         c.name_{col} AS category_name, \
-                        NULL AS rss_link, NULL AS source_name, 'native' AS source_type, \
+                        CAST(NULL AS CHAR) AS rss_link, CAST(NULL AS CHAR) AS source_name, 'native' AS source_type, \
                         n.is_pinned \
-                 FROM {{news}} n \
-                 LEFT JOIN {{news_categories}} c ON n.category_id = c.id \
+                 FROM {news} n \
+                 LEFT JOIN {news_categories} c ON n.category_id = c.id \
                  WHERE n.is_published = 1 \
                    AND (n.published_at IS NULL OR n.published_at <= NOW()) \
                    AND (c.is_hidden = 0 OR c.id IS NULL){cat_n} \
-                 ORDER BY n.is_pinned DESC, COALESCE(n.published_at, n.created_at) DESC{lim}"
+                 ORDER BY n.is_pinned DESC, COALESCE(n.published_at, n.created_at) DESC{lim}",
+                col = if ui_lang == "fr" { "fr" } else { "en" },
+                cat_n = if category_id.is_some() { " AND n.category_id = ?" } else { "" },
+                lim = if limit > 0 { " LIMIT ? OFFSET ?" } else { "" },
             ));
             let mut nq = sqlx::query(&native_sql);
             if let Some(cid) = category_id {
@@ -432,30 +427,22 @@ async fn count_news(db: Option<&Database>, ui_lang: &str, category_id: Option<i6
     let Some(db) = db else {
         return 0;
     };
-    let cat_n = if category_id.is_some() {
-        " AND n.category_id = ?"
-    } else {
-        ""
-    };
-    let cat_r = if category_id.is_some() {
-        " AND f.category_id = ?"
-    } else {
-        ""
-    };
-    let merged_sql = db.q(&format!(
-        "SELECT COUNT(*) FROM ( \
-            (SELECT 1 FROM {{news}} n \
-             LEFT JOIN {{news_categories}} c ON n.category_id = c.id \
+    let merged_sql = db.q(sql!(
+        "SELECT COUNT(*) AS n FROM ( \
+            (SELECT 1 AS found FROM {news} n \
+             LEFT JOIN {news_categories} c ON n.category_id = c.id \
              WHERE n.is_published = 1 \
                AND (n.published_at IS NULL OR n.published_at <= NOW()) \
                AND (c.is_hidden = 0 OR c.id IS NULL){cat_n}) \
             UNION ALL \
-            (SELECT 1 FROM {{rss_cache}} rc \
-             JOIN {{rss_feeds}} f ON f.id = rc.feed_id AND f.is_visible = 1 \
-             LEFT JOIN {{news_categories}} c ON c.id = f.category_id \
+            (SELECT 1 AS found FROM {rss_cache} rc \
+             JOIN {rss_feeds} f ON f.id = rc.feed_id AND f.is_visible = 1 \
+             LEFT JOIN {news_categories} c ON c.id = f.category_id \
              WHERE (rc.lang = '' OR rc.lang = ?) \
                AND (c.is_hidden = 0 OR c.id IS NULL){cat_r}) \
-         ) AS merged"
+         ) AS merged",
+        cat_n = if category_id.is_some() { " AND n.category_id = ?" } else { "" },
+        cat_r = if category_id.is_some() { " AND f.category_id = ?" } else { "" },
     ));
     let mut q = sqlx::query_scalar::<_, i64>(&merged_sql);
     if let Some(cid) = category_id {
@@ -469,12 +456,13 @@ async fn count_news(db: Option<&Database>, ui_lang: &str, category_id: Option<i6
         return n;
     }
 
-    let fallback_sql = db.q(&format!(
-        "SELECT COUNT(*) FROM {{news}} n \
-         LEFT JOIN {{news_categories}} c ON n.category_id = c.id \
+    let fallback_sql = db.q(sql!(
+        "SELECT COUNT(*) AS n FROM {news} n \
+         LEFT JOIN {news_categories} c ON n.category_id = c.id \
          WHERE n.is_published = 1 \
            AND (n.published_at IS NULL OR n.published_at <= NOW()) \
-           AND (c.is_hidden = 0 OR c.id IS NULL){cat_n}"
+           AND (c.is_hidden = 0 OR c.id IS NULL){cat_n}",
+        cat_n = if category_id.is_some() { " AND n.category_id = ?" } else { "" },
     ));
     let mut fq = sqlx::query_scalar::<_, i64>(&fallback_sql);
     if let Some(cid) = category_id {
@@ -487,9 +475,9 @@ async fn load_news_categories(db: Option<&Database>, ui_lang: &str) -> Vec<Value
     let Some(db) = db else {
         return Vec::new();
     };
-    let col = if ui_lang == "fr" { "fr" } else { "en" };
-    let sql = db.q(&format!(
-        "SELECT id, name_{col} AS name FROM {{news_categories}} WHERE is_hidden = 0 ORDER BY sort_order, name_{col}"
+    let sql = db.q(sql!(
+        "SELECT id, name_{col} AS name FROM {news_categories} WHERE is_hidden = 0 ORDER BY sort_order, name_{col}",
+        col = if ui_lang == "fr" { "fr" } else { "en" },
     ));
     sqlx::query(&sql)
         .fetch_all(db.pool())
@@ -727,25 +715,25 @@ pub async fn handle_news_detail(
         return ApiError::not_found("News article not found.").into_response();
     };
 
-    let col_ui = if ui_lang == "fr" { "fr" } else { "en" };
-    let pub_filter = if is_preview {
-        ""
-    } else {
-        " AND n.is_published = 1 AND (n.published_at IS NULL OR n.published_at <= NOW()) \
-          AND (c.is_hidden = 0 OR c.id IS NULL)"
-    };
 
     let row = if !slug.is_empty() {
-        let sql = db.q(&format!(
+        let sql = db.q(sql!(
             "SELECT n.id, n.slug, n.category_id, n.title_en, n.title_fr, \
                     n.excerpt_en, n.excerpt_fr, n.content_en, n.content_fr, \
                     n.image, n.youtube_url, n.authors, n.translators, \
                     CAST(n.published_at AS CHAR) AS published_at, \
                     CAST(n.created_at AS CHAR) AS created_at, \
-                    c.name_{col_ui} AS category_name \
-             FROM {{news}} n \
-             LEFT JOIN {{news_categories}} c ON n.category_id = c.id \
-             WHERE n.slug = ?{pub_filter} LIMIT 1"
+                    c.name_{col} AS category_name \
+             FROM {news} n \
+             LEFT JOIN {news_categories} c ON n.category_id = c.id \
+             WHERE n.slug = ?{pub_filter} LIMIT 1",
+            col = if ui_lang == "fr" { "fr" } else { "en" },
+            pub_filter = if is_preview {
+                ""
+            } else {
+                " AND n.is_published = 1 AND (n.published_at IS NULL OR n.published_at <= NOW()) \
+                  AND (c.is_hidden = 0 OR c.id IS NULL)"
+            },
         ));
         sqlx::query(&sql)
             .bind(slug)
@@ -754,16 +742,23 @@ pub async fn handle_news_detail(
             .ok()
             .flatten()
     } else if id > 0 {
-        let sql = db.q(&format!(
+        let sql = db.q(sql!(
             "SELECT n.id, n.slug, n.category_id, n.title_en, n.title_fr, \
                     n.excerpt_en, n.excerpt_fr, n.content_en, n.content_fr, \
                     n.image, n.youtube_url, n.authors, n.translators, \
                     CAST(n.published_at AS CHAR) AS published_at, \
                     CAST(n.created_at AS CHAR) AS created_at, \
-                    c.name_{col_ui} AS category_name \
-             FROM {{news}} n \
-             LEFT JOIN {{news_categories}} c ON n.category_id = c.id \
-             WHERE n.id = ?{pub_filter} LIMIT 1"
+                    c.name_{col} AS category_name \
+             FROM {news} n \
+             LEFT JOIN {news_categories} c ON n.category_id = c.id \
+             WHERE n.id = ?{pub_filter} LIMIT 1",
+            col = if ui_lang == "fr" { "fr" } else { "en" },
+            pub_filter = if is_preview {
+                ""
+            } else {
+                " AND n.is_published = 1 AND (n.published_at IS NULL OR n.published_at <= NOW()) \
+                  AND (c.is_hidden = 0 OR c.id IS NULL)"
+            },
         ));
         sqlx::query(&sql)
             .bind(id)
@@ -934,10 +929,10 @@ pub async fn handle_page(
         let Some(ref db) = state.db else {
             return ApiError::not_found("Iframe page not found.").into_response();
         };
-        let sql = db.q(
+        let sql = db.q(sql!(
             "SELECT label_en, label_fr, url, is_fullwidth FROM {nav_items} \
-             WHERE id = ? AND is_iframe = 1 AND is_visible = 1 LIMIT 1",
-        );
+             WHERE id = ? AND is_iframe = 1 AND is_visible = 1 LIMIT 1"
+        ));
         let Ok(Some(row)) = sqlx::query(&sql)
             .bind(nav_id)
             .fetch_optional(db.pool())
@@ -981,10 +976,10 @@ pub async fn handle_page(
     let Some(ref db) = state.db else {
         return ApiError::not_found("Page not found.").into_response();
     };
-    let sql = db.q(
+    let sql = db.q(sql!(
         "SELECT title_en, title_fr, content_en, content_fr, is_visible, allow_scripts \
-         FROM {pages} WHERE slug = ? AND type = 'content' LIMIT 1",
-    );
+         FROM {pages} WHERE slug = ? AND type = 'content' LIMIT 1"
+    ));
     let Ok(Some(row)) = sqlx::query(&sql)
         .bind(slug)
         .fetch_optional(db.pool())

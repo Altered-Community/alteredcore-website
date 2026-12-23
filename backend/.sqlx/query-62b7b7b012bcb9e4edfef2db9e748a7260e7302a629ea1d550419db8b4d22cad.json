@@ -1,0 +1,12 @@
+{
+  "db_name": "MySQL",
+  "query": "INSERT IGNORE INTO `visitor_log` (visitor_id, date) VALUES (?, CURDATE())",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Right": 1
+    },
+    "nullable": []
+  },
+  "hash": "62b7b7b012bcb9e4edfef2db9e748a7260e7302a629ea1d550419db8b4d22cad"
+}

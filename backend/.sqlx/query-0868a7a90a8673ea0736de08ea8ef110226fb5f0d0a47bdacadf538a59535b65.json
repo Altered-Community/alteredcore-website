@@ -1,0 +1,12 @@
+{
+  "db_name": "MySQL",
+  "query": "UPDATE `plugin_cac_favorites` SET faction  = CASE WHEN faction  = '' AND ? <> '' THEN ? ELSE faction  END, rarity   = CASE WHEN rarity   = '' AND ? <> '' THEN ? ELSE rarity   END, card_set = CASE WHEN card_set = '' AND ? <> '' THEN ? ELSE card_set END WHERE user_id = ? AND card_ref = ? AND (faction = '' OR rarity = '' OR card_set = '')",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Right": 8
+    },
+    "nullable": []
+  },
+  "hash": "0868a7a90a8673ea0736de08ea8ef110226fb5f0d0a47bdacadf538a59535b65"
+}

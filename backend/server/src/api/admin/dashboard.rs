@@ -5,6 +5,7 @@ use axum::routing::get;
 use axum::{Json, Router};
 use chrono::{Duration, Utc};
 use serde_json::{Value, json};
+use sql_macros::sql;
 use sqlx::Row;
 
 use crate::db::Database;
@@ -144,39 +145,39 @@ async fn fetch_dashboard_stats(
     }
 
     let pool = db.pool();
-    let news_sql = db.q(
+    let news_sql = db.q(sql!(
         "SELECT COUNT(*) AS total_news, \
                 CAST(COALESCE(SUM(CASE WHEN is_published = 1 THEN 1 ELSE 0 END), 0) AS SIGNED) AS published_news, \
                 (SELECT COUNT(*) FROM {news_categories}) AS news_categories \
-         FROM {news}",
-    );
-    let users_sql = db.q(
+         FROM {news}"
+    ));
+    let users_sql = db.q(sql!(
         "SELECT COUNT(*) AS total_users, \
                 CAST(COALESCE(SUM(CASE WHEN kc_sub IS NOT NULL THEN 1 ELSE 0 END), 0) AS SIGNED) AS kc_users, \
                 CAST(COALESCE(SUM(CASE WHEN is_admin = 1 THEN 1 ELSE 0 END), 0) AS SIGNED) AS admin_users \
-         FROM {users}",
-    );
-    let views_sql = db.q(
+         FROM {users}"
+    ));
+    let views_sql = db.q(sql!(
         "SELECT CAST(COALESCE(SUM(CASE WHEN date = CURDATE() THEN views ELSE 0 END), 0) AS SIGNED) AS views_today, \
                 CAST(COALESCE(SUM(CASE WHEN date >= CURDATE() - INTERVAL 6 DAY THEN views ELSE 0 END), 0) AS SIGNED) AS views_7d, \
                 CAST(COALESCE(SUM(views), 0) AS SIGNED) AS views_30d \
          FROM {page_views} \
-         WHERE date >= CURDATE() - INTERVAL 29 DAY",
-    );
-    let visitors_sql = db.q(
+         WHERE date >= CURDATE() - INTERVAL 29 DAY"
+    ));
+    let visitors_sql = db.q(sql!(
         "SELECT COUNT(CASE WHEN date = CURDATE() THEN 1 END) AS unique_today, \
                 COUNT(DISTINCT CASE WHEN date >= CURDATE() - INTERVAL 6 DAY THEN visitor_id END) AS unique_7d, \
                 COUNT(DISTINCT visitor_id) AS unique_30d \
          FROM {visitor_log} \
-         WHERE date >= CURDATE() - INTERVAL 29 DAY",
-    );
-    let top_sql = db.q(
+         WHERE date >= CURDATE() - INTERVAL 29 DAY"
+    ));
+    let top_sql = db.q(sql!(
         "SELECT page, CAST(SUM(views) AS SIGNED) AS total \
          FROM {page_views} WHERE date >= CURDATE() - INTERVAL 29 DAY \
-         GROUP BY page ORDER BY total DESC LIMIT 8",
-    );
+         GROUP BY page ORDER BY total DESC LIMIT 8"
+    ));
     // Pre-aggregated subqueries avoid the P x N cartesian product (ADM-018).
-    let chart_sql = db.q(
+    let chart_sql = db.q(sql!(
         "SELECT CAST(d.date AS CHAR) AS day_str, \
                 CAST(COALESCE(p.views, 0) AS SIGNED) AS views, \
                 CAST(COALESCE(v.uniques, 0) AS SIGNED) AS uniques \
@@ -195,8 +196,8 @@ async fn fetch_dashboard_stats(
              FROM {visitor_log} WHERE date >= CURDATE() - INTERVAL 29 DAY \
              GROUP BY date \
          ) v ON v.date = d.date \
-         ORDER BY d.date ASC",
-    );
+         ORDER BY d.date ASC"
+    ));
 
     let (news_row, users_row, views_row, visitors_row, top_rows, chart_rows) = tokio::try_join!(
         sqlx::query(&news_sql).fetch_one(pool),
@@ -259,12 +260,12 @@ async fn fetch_pending_items(
         if !can_pub_news {
             return Ok::<_, sqlx::Error>(Vec::new());
         }
-        let sql = db.q(
+        let sql = db.q(sql!(
             "SELECT n.id, COALESCE(NULLIF(n.title_en, ''), NULLIF(n.title_fr, ''), '(no title)') AS title, \
                     c.name_en AS category, n.created_at \
              FROM {news} n LEFT JOIN {news_categories} c ON c.id = n.category_id \
-             WHERE n.is_published = 0 ORDER BY n.created_at DESC LIMIT 10",
-        );
+             WHERE n.is_published = 0 ORDER BY n.created_at DESC LIMIT 10"
+        ));
         let rows = sqlx::query(&sql).fetch_all(pool).await?;
         Ok(rows
             .into_iter()
@@ -283,11 +284,11 @@ async fn fetch_pending_items(
         if !can_pub_projects {
             return Ok::<_, sqlx::Error>(Vec::new());
         }
-        let sql = db.q(
+        let sql = db.q(sql!(
             "SELECT p.id, p.title, pc.name_en AS category, p.submitted_by, p.created_at \
              FROM {projects} p LEFT JOIN {project_categories} pc ON pc.id = p.category_id \
-             WHERE p.is_approved = 0 ORDER BY p.created_at DESC LIMIT 10",
-        );
+             WHERE p.is_approved = 0 ORDER BY p.created_at DESC LIMIT 10"
+        ));
         let rows = sqlx::query(&sql).fetch_all(pool).await?;
         Ok(rows
             .into_iter()
@@ -307,10 +308,10 @@ async fn fetch_pending_items(
         if !can_pub_builders {
             return Ok::<_, sqlx::Error>(Vec::new());
         }
-        let sql = db.q(
+        let sql = db.q(sql!(
             "SELECT id, title, created_at FROM {community_builders} \
-             WHERE is_visible = 0 ORDER BY created_at DESC LIMIT 10",
-        );
+             WHERE is_visible = 0 ORDER BY created_at DESC LIMIT 10"
+        ));
         let rows = sqlx::query(&sql).fetch_all(pool).await?;
         Ok(rows
             .into_iter()

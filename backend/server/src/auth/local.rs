@@ -7,6 +7,7 @@ use axum::http::{HeaderMap, HeaderValue, Method, StatusCode, header};
 use axum::response::{IntoResponse, Response};
 use regex::Regex;
 use serde_json::{Value, json};
+use sql_macros::sql;
 use sqlx::Row;
 use tracing::warn;
 
@@ -86,7 +87,7 @@ pub async fn validate_or_restore_session(
     }
 
     if let Some(ref db) = state.db {
-        let sql = db.q("SELECT 1 FROM {users} WHERE id = ? LIMIT 1");
+        let sql = db.q(sql!("SELECT 1 AS found FROM {users} WHERE id = ? LIMIT 1"));
         let exists = sqlx::query(&sql)
             .bind(user_id)
             .fetch_optional(db.pool())
@@ -138,8 +139,8 @@ async fn restore_local_session(
     }
     let db = state.db.as_ref()?;
     let tok_hash = sha256_hex(raw_token);
-    let sql = db.q("SELECT id, email, username, local_remember_expiry \
-         FROM {users} WHERE local_remember_token = ? AND local_remember_expiry > ? LIMIT 1");
+    let sql = db.q(sql!("SELECT id, email, username, local_remember_expiry \
+         FROM {users} WHERE local_remember_token = ? AND local_remember_expiry > ? LIMIT 1"));
     let initial_row = match sqlx::query(&sql)
         .bind(&tok_hash)
         .bind(now)
@@ -170,10 +171,10 @@ async fn restore_local_session(
 
     let result = async {
         // Re-verify the remember token row under the advisory lock before rotating.
-        let recheck_sql = db.q(
+        let recheck_sql = db.q(sql!(
             "SELECT id, email, username, local_remember_expiry \
-             FROM {users} WHERE id = ? AND local_remember_token = ? AND local_remember_expiry > ? LIMIT 1",
-        );
+             FROM {users} WHERE id = ? AND local_remember_token = ? AND local_remember_expiry > ? LIMIT 1"
+        ));
         let row = match sqlx::query(&recheck_sql)
             .bind(user_id)
             .bind(&tok_hash)
@@ -209,7 +210,7 @@ async fn restore_local_session(
         // Rotate remember token on restore and persist only SHA-256 hash in DB.
         let new_token = random_hex(32);
         let new_expiry = now.max(logout_at + 1) + lifetime_secs;
-        let upd_sql = db.q("UPDATE {users} SET local_remember_token = ?, local_remember_expiry = ? WHERE id = ?");
+        let upd_sql = db.q(sql!("UPDATE {users} SET local_remember_token = ?, local_remember_expiry = ? WHERE id = ?"));
         if sqlx::query(&upd_sql)
             .bind(sha256_hex(&new_token))
             .bind(new_expiry)
@@ -284,7 +285,7 @@ async fn ip_throttle_check(
         return 0;
     }
     let sql =
-        db.q("SELECT attempts, window_start FROM {login_rate_limit} WHERE ip_hash = ? LIMIT 1");
+        db.q(sql!("SELECT attempts, window_start FROM {login_rate_limit} WHERE ip_hash = ? LIMIT 1"));
     let Ok(Some(row)) = sqlx::query(&sql)
         .bind(ip_hash)
         .fetch_optional(db.pool())
@@ -312,12 +313,12 @@ async fn ip_throttle_record(db: Option<&Database>, ip_hash: &str, now: i64, wind
     }
     let cutoff = (now - window).max(0) as u32;
     let now_u32 = now.max(0) as u32;
-    let sql = db.q(
+    let sql = db.q(sql!(
         "INSERT INTO {login_rate_limit} (ip_hash, attempts, window_start) VALUES (?, 1, ?) \
          ON DUPLICATE KEY UPDATE \
            attempts     = IF(window_start <= ?, 1, attempts + 1), \
-           window_start = IF(window_start <= ?, ?, window_start)",
-    );
+           window_start = IF(window_start <= ?, ?, window_start)"
+    ));
     if let Err(err) = sqlx::query(&sql)
         .bind(ip_hash)
         .bind(now_u32)
@@ -474,7 +475,7 @@ async fn issue_remember_cookie(
     let token = random_hex(32);
     let lifetime_secs = (state.config.session_lifetime_days as i64) * 86_400;
     let upd =
-        db.q("UPDATE {users} SET local_remember_token = ?, local_remember_expiry = ? WHERE id = ?");
+        db.q(sql!("UPDATE {users} SET local_remember_token = ?, local_remember_expiry = ? WHERE id = ?"));
     if let Err(err) = sqlx::query(&upd)
         .bind(sha256_hex(&token))
         .bind(login_ts + lifetime_secs)
@@ -594,8 +595,8 @@ pub async fn handle_login(
     };
 
     // 1. Break-glass Super Admin account (`admin_username` + `is_admin = 1` + `admin_password_hash`)
-    let admin_sql = db.q("SELECT id, admin_password_hash FROM {users} \
-         WHERE admin_username = ? AND is_admin = 1 AND admin_password_hash IS NOT NULL LIMIT 1");
+    let admin_sql = db.q(sql!("SELECT id, admin_password_hash FROM {users} \
+         WHERE admin_username = ? AND is_admin = 1 AND admin_password_hash IS NOT NULL LIMIT 1"));
     let admin_row = sqlx::query(&admin_sql)
         .bind(&identifier)
         .fetch_optional(db.pool())
@@ -637,10 +638,10 @@ pub async fn handle_login(
     }
 
     // 2. Regular local account (email or username + local_password_hash)
-    let user_sql = db.q(
+    let user_sql = db.q(sql!(
         "SELECT id, email, username, local_password_hash FROM {users} \
-         WHERE (email = ? OR username = ?) AND local_password_hash IS NOT NULL LIMIT 1",
-    );
+         WHERE (email = ? OR username = ?) AND local_password_hash IS NOT NULL LIMIT 1"
+    ));
     let user_row = sqlx::query(&user_sql)
         .bind(&identifier)
         .bind(&identifier)
@@ -850,9 +851,9 @@ pub async fn handle_register(
     };
 
     let insert_outcome = async {
-        let chk_sql = db.q(
-            "SELECT COUNT(*) FROM {users} WHERE username = ? OR admin_username = ? OR email = ?",
-        );
+        let chk_sql = db.q(sql!(
+            "SELECT COUNT(*) AS n FROM {users} WHERE username = ? OR admin_username = ? OR email = ?"
+        ));
         let existing: i64 = sqlx::query_scalar(&chk_sql)
             .bind(&username)
             .bind(&username)
@@ -864,7 +865,7 @@ pub async fn handle_register(
             return Err(StatusCode::CONFLICT);
         }
         let ins_sql =
-            db.q("INSERT INTO {users} (username, email, local_password_hash) VALUES (?, ?, ?)");
+            db.q(sql!("INSERT INTO {users} (username, email, local_password_hash) VALUES (?, ?, ?)"));
         match sqlx::query(&ins_sql)
             .bind(&username)
             .bind(&email)
@@ -988,9 +989,9 @@ pub async fn handle_logout(
 
     if let Some(ref db) = state.db {
         if user_id > 0 {
-            let sql = db.q(
-                "UPDATE {users} SET local_remember_token = NULL, local_remember_expiry = NULL WHERE id = ?",
-            );
+            let sql = db.q(sql!(
+                "UPDATE {users} SET local_remember_token = NULL, local_remember_expiry = NULL WHERE id = ?"
+            ));
             if let Err(err) = sqlx::query(&sql).bind(user_id).execute(db.pool()).await {
                 tracing::warn!(user_id, error = %err, "revoke local remember token failed");
             }
@@ -998,9 +999,9 @@ pub async fn handle_logout(
             && raw.len() == 64
             && raw.bytes().all(|b| b.is_ascii_hexdigit())
         {
-            let sql = db.q(
-                "UPDATE {users} SET local_remember_token = NULL, local_remember_expiry = NULL WHERE local_remember_token = ?",
-            );
+            let sql = db.q(sql!(
+                "UPDATE {users} SET local_remember_token = NULL, local_remember_expiry = NULL WHERE local_remember_token = ?"
+            ));
             if let Err(err) = sqlx::query(&sql)
                 .bind(sha256_hex(raw))
                 .execute(db.pool())

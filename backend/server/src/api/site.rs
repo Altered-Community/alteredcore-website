@@ -14,6 +14,7 @@ use content_html::{FeatureLinkPolicy, ShortcodeContext, raw_url_encode};
 use integrations::rss::{RssFieldMapping, RssFetcher, compute_failed_backoff_minutes};
 use regex::Regex;
 use serde_json::{Value, json};
+use sql_macros::sql;
 use sqlx::Row;
 use tracing::warn;
 
@@ -73,7 +74,7 @@ async fn handle_lang(
     if user_id > 0
         && let Some(ref db) = state.db
     {
-        let sql = db.q("UPDATE {users} SET lang_pref = ? WHERE id = ?");
+        let sql = db.q(sql!("UPDATE {users} SET lang_pref = ? WHERE id = ?"));
         if let Err(err) = sqlx::query(&sql)
             .bind(lang)
             .bind(user_id)
@@ -579,7 +580,7 @@ pub(crate) async fn refresh_rss_feed(
     target: &RssRefreshTarget,
 ) -> Result<bool, sqlx::Error> {
     if target.url_fr.is_some() {
-        let del = db.q("DELETE FROM {rss_cache} WHERE feed_id = ? AND lang = ''");
+        let del = db.q(sql!("DELETE FROM {rss_cache} WHERE feed_id = ? AND lang = ''"));
         sqlx::query(&del)
             .bind(target.feed_id)
             .execute(db.pool())
@@ -591,14 +592,14 @@ pub(crate) async fn refresh_rss_feed(
         None => vec![("", target.url.as_str())],
     };
 
-    let upsert_sql = db.q(
+    let upsert_sql = db.q(sql!(
         "INSERT INTO {rss_cache} (feed_id, lang, guid, guid_hash, title, link, description, image, published_at) \
          VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?) \
          ON DUPLICATE KEY UPDATE \
            title = VALUES(title), link = VALUES(link), \
            description = VALUES(description), image = VALUES(image), \
-           published_at = VALUES(published_at), fetched_at = NOW()",
-    );
+           published_at = VALUES(published_at), fetched_at = NOW()"
+    ));
 
     let mut any_ok = false;
     let now = Utc::now();
@@ -628,16 +629,16 @@ pub(crate) async fn refresh_rss_feed(
     }
 
     if any_ok {
-        let upd = db.q("UPDATE {rss_feeds} SET last_fetched_at = NOW() WHERE id = ?");
+        let upd = db.q(sql!("UPDATE {rss_feeds} SET last_fetched_at = NOW() WHERE id = ?"));
         sqlx::query(&upd)
             .bind(target.feed_id)
             .execute(db.pool())
             .await?;
     } else {
         let backoff = compute_failed_backoff_minutes(target.refresh_minutes);
-        let upd = db.q(
-            "UPDATE {rss_feeds} SET last_fetched_at = DATE_SUB(NOW(), INTERVAL ? MINUTE) WHERE id = ?",
-        );
+        let upd = db.q(sql!(
+            "UPDATE {rss_feeds} SET last_fetched_at = DATE_SUB(NOW(), INTERVAL ? MINUTE) WHERE id = ?"
+        ));
         sqlx::query(&upd)
             .bind(i32::from(backoff))
             .bind(target.feed_id)
@@ -659,12 +660,12 @@ pub fn spawn_rss_background_refresh(state: &Arc<HostState>) {
         let Ok(_guard) = lock.try_lock() else {
             return;
         };
-        let stale_sql = db.q(
+        let stale_sql = db.q(sql!(
             "SELECT id, url, url_fr, refresh_minutes, map_title, map_link, map_description, map_image, map_date \
              FROM {rss_feeds} \
              WHERE is_visible = 1 \
-               AND (last_fetched_at IS NULL OR last_fetched_at <= DATE_SUB(NOW(), INTERVAL GREATEST(1, refresh_minutes) MINUTE))",
-        );
+               AND (last_fetched_at IS NULL OR last_fetched_at <= DATE_SUB(NOW(), INTERVAL GREATEST(1, refresh_minutes) MINUTE))"
+        ));
         let rows = match sqlx::query(&stale_sql).fetch_all(db.pool()).await {
             Ok(r) => r,
             Err(err) => {

@@ -1,0 +1,12 @@
+{
+  "db_name": "MySQL",
+  "query": "UPDATE `users` SET local_remember_token = NULL, local_remember_expiry = NULL WHERE local_remember_token = ?",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Right": 1
+    },
+    "nullable": []
+  },
+  "hash": "be1b2d84161194293c1b6081383ff1bea91a38a2c97e9187ba287622800c6e9f"
+}
