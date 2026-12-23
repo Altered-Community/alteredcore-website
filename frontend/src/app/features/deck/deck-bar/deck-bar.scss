@@ -228,8 +228,8 @@
 /* Reduced bar (editor search, starting hand): one row. */
 :host(.reduced) {
   gap: var(--ac-space-4);
-  /* The text: back link, name, meta. */
-  min-height: calc(1.3 * var(--ac-font-size-caption) + 1.3 * var(--ac-font-size-heading) + 1.4 * var(--ac-font-size-small) + 2 * 2px
+  /* The text: back link, name with its rename button, meta. */
+  min-height: calc(1.3 * var(--ac-font-size-caption) + var(--ac-control-sm) + 1.4 * var(--ac-font-size-small) + 2 * 2px
     + 2 * var(--ac-space-2) + 2px);
   padding-right: var(--ac-space-4);
 }
@@ -259,9 +259,6 @@
 }
 :host(.reduced) .text {
   padding: var(--ac-space-2) var(--ac-space-3);
-}
-:host(.reduced) .name-row {
-  min-height: 0;
 }
 :host(.reduced) .name {
   font: var(--ac-font-heading);
