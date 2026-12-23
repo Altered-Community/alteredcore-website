@@ -1,8 +1,8 @@
 <div class="intro">
-  @if (bp.compact()) {
+  @if (bp.narrow()) {
     <p i18n="@@shared.heroPicker.description">Le héros détermine votre faction et les cartes disponibles.</p>
   }
-  <ac-faction-tabs size="sm" [layout]="bp.compact() ? 'scroll' : 'grid'" controls="hero-picker-panel" [(active)]="faction" />
+  <ac-faction-tabs size="sm" [layout]="bp.narrow() ? 'scroll' : 'grid'" controls="hero-picker-panel" [(active)]="faction" />
   <div class="prints" role="group" aria-label="Illustrations" i18n-aria-label="@@shared.heroPicker.prints">
     <ac-chip shape="square" label="Alt arts" i18n-label="@@shared.heroPicker.altArts" [selected]="altArts()" (selectedChange)="onAltArtsChange($event)" />
     @if (altArts()) {
@@ -16,7 +16,7 @@
     [heroes]="heroes()"
     [error]="error()"
     [faction]="faction()"
-    [columns]="bp.compact() ? 3 : 4"
+    [columns]="bp.narrow() ? 3 : 4"
     [selected]="picked()"
     (selectedChange)="onSelectHero($event)"
   />
@@ -30,5 +30,5 @@
     }
   </span>
   <button type="button" acButton variant="secondary" class="secondary-action" (click)="ref.close()" i18n="@@shared.heroPicker.cancel">Annuler</button>
-  <button type="button" acButton [size]="bp.compact() ? 'lg' : 'md'" [fullWidth]="bp.compact()" [disabled]="!picked()" (click)="confirm()" i18n="@@shared.heroPicker.confirm">Choisir ce héros</button>
+  <button type="button" acButton [size]="bp.narrow() ? 'lg' : 'md'" [fullWidth]="bp.narrow()" [disabled]="!picked()" (click)="confirm()" i18n="@@shared.heroPicker.confirm">Choisir ce héros</button>
 </div>

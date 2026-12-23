@@ -1,18 +1,32 @@
 import { DOCUMENT } from '@angular/common';
 import { DestroyRef, Service, computed, inject, signal } from '@angular/core';
-import { windowSizeFor, type WindowSize } from '../core/breakpoints';
+import { BREAKPOINTS, windowSizeFor, type WindowSize } from '../core/breakpoints';
 
 function readWidth(): number {
   return typeof window === 'undefined' ? 1440 : window.innerWidth;
 }
 
-/** Logical window size: compact < 768, medium 768–1199, expanded ≥ 1200. */
+function readHeight(): number {
+  return typeof window === 'undefined' ? 900 : window.innerHeight;
+}
+
+/**
+ * Logical window size: compact < 768, medium 768–1199, expanded ≥ 1200. The pages take their mobile layout (`compact`)
+ * on a phone held upright (`narrow`) or in landscape (`landscape`: a medium window under 540 px high). Windows
+ * (AcOverlayService) follow the width alone: `narrow`.
+ */
 @Service()
 export class AcBreakpointService {
   private readonly destroyRef = inject(DestroyRef);
   readonly width = signal(readWidth());
+  readonly height = signal(readHeight());
   readonly size = computed<WindowSize>(() => windowSizeFor(this.width()));
-  readonly compact = computed(() => this.size() === 'compact');
+  /** Under 768 px wide: a phone held upright. */
+  readonly narrow = computed(() => this.size() === 'compact');
+  /** A phone in landscape. In CSS: `(min-width: 768px) and (max-width: 1199.98px) and (max-height: 539.98px)`. */
+  readonly landscape = computed(() => this.size() === 'medium' && this.height() < BREAKPOINTS.short);
+  /** Mobile layout of the pages. In CSS, its contrary: `(min-width: 768px) and (min-height: 540px), (min-width: 1200px)`. */
+  readonly compact = computed(() => this.narrow() || this.landscape());
   readonly expanded = computed(() => this.size() === 'expanded');
 
   constructor() {
@@ -20,7 +34,10 @@ export class AcBreakpointService {
     let frame = 0;
     const onResize = () => {
       cancelAnimationFrame(frame);
-      frame = requestAnimationFrame(() => this.width.set(readWidth()));
+      frame = requestAnimationFrame(() => {
+        this.width.set(readWidth());
+        this.height.set(readHeight());
+      });
     };
     window.addEventListener('resize', onResize, { passive: true });
     this.destroyRef.onDestroy(() => {
@@ -32,6 +49,11 @@ export class AcBreakpointService {
   /** Test hook. */
   setWidth(width: number): void {
     this.width.set(width);
+  }
+
+  /** Test hook. */
+  setHeight(height: number): void {
+    this.height.set(height);
   }
 }
 

@@ -18,3 +18,30 @@
   /* Leaves room for the chips' tap area (--ac-hit-min, wider than the chip in touch density). */
   gap: var(--ac-space-2);
 }
+
+/* One field each, side by side with the card filter in the panel. */
+.checks {
+  display: contents;
+}
+
+/* The panel of a phone in landscape: everything in the height of the screen. */
+.panel {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  align-items: end;
+  gap: var(--ac-space-2-5) var(--ac-space-4);
+  padding: var(--ac-space-2-5) var(--ac-space-4);
+}
+.panel ac-segmented {
+  --ac-segmented-button-padding-x: var(--ac-space-1);
+}
+.panel .checks:not(:empty) {
+  display: flex;
+  flex-direction: column;
+}
+.panel .chips {
+  display: grid;
+  grid-template-columns: repeat(6, minmax(0, 1fr));
+  justify-items: center;
+  gap: 0;
+}

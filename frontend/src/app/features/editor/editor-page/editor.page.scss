@@ -117,7 +117,8 @@
 }
 
 /* ---------- medium and up ---------- */
-@media (min-width: 768px) {
+/* Not the compact layout: wider than a phone upright, and not a phone in landscape (AcBreakpointService.compact). */
+@media (min-width: 768px) and (min-height: 540px), (min-width: 1200px) {
   /* The deck bar and the modes row span the page; the main column and the deck panel share the row below. */
   .editor {
     flex-wrap: wrap;
@@ -345,4 +346,28 @@
 .bar-deck:focus-visible {
   outline: 2px solid var(--ac-color-focus);
   outline-offset: -2px;
+}
+
+/* A phone in landscape: the deck's name and its rarities on one line, a one-line notice. */
+@media (min-width: 768px) and (max-width: 1199.98px) and (max-height: 539.98px) {
+  .bar-deck {
+    flex-direction: row;
+    align-items: center;
+    justify-content: flex-start;
+    gap: var(--ac-space-2-5);
+  }
+
+  .bar-deck-name {
+    flex: 0 1 auto;
+    min-width: 0;
+  }
+
+  .bar-deck-sub {
+    flex-shrink: 0;
+  }
+
+  .banner {
+    flex-wrap: nowrap;
+    padding-block: var(--ac-space-1-5);
+  }
 }

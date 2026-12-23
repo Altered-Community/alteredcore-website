@@ -19,7 +19,7 @@ export interface AcBottomNavItem {
   exact?: boolean;
 }
 
-/** Bottom navigation (compact only), above the gesture area. */
+/** Bottom navigation (compact only), above the gesture area. On a phone in landscape, one line: icon beside label. */
 @Component({
   selector: 'ac-bottom-nav',
   imports: [RouterLink, RouterLinkActive, NgTemplateOutlet, AcIcon, AcCount],

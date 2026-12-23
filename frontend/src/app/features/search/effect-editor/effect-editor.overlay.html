@@ -1,4 +1,4 @@
-@if (bp.compact()) {
+@if (bp.narrow()) {
   <div class="ac-overlay-body stack">
     <ng-container *ngTemplateOutlet="intro" />
     @for (c of criteria; track c.kind) {
@@ -39,7 +39,7 @@
 }
 <div class="ac-overlay-footer">
   <button acButton variant="secondary" class="secondary-action" (click)="ref.close()" i18n="@@search.effect.cancel">Annuler</button>
-  <button acButton [size]="bp.compact() ? 'lg' : 'md'" [fullWidth]="bp.compact()" (click)="apply()" i18n="@@search.effect.apply">Appliquer</button>
+  <button acButton [size]="bp.narrow() ? 'lg' : 'md'" [fullWidth]="bp.narrow()" (click)="apply()" i18n="@@search.effect.apply">Appliquer</button>
 </div>
 <ng-template #intro>
   <p class="intro" i18n="@@search.effect.intro">Une carte correspond si elle a <strong>au moins une</strong> des valeurs de chaque critère rempli.</p>

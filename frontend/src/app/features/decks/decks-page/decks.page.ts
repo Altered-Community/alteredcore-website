@@ -95,7 +95,7 @@ export class DecksPage {
    */
   protected readonly skeletons = computed(() => {
     const listed = this.list().length;
-    return Array.from({ length: this.bp.compact() ? 5 : 10 }, (_, i) => `${listed}-${i}`);
+    return Array.from({ length: this.bp.narrow() ? 5 : 10 }, (_, i) => `${listed}-${i}`);
   });
 
   protected readonly contestSets = [
@@ -107,6 +107,11 @@ export class DecksPage {
     { id: 'community', label: $localize`:@@decks.page.tabCommunity:Communauté` },
     { id: 'contest', label: $localize`:@@decks.page.tabContest:Concours deck de démarrage` },
   ]);
+  /** On one bar with the search and the actions (a phone in landscape): the short names of the bottom navigation. */
+  protected readonly shortTabs = computed(() => {
+    const [mine, community, contest] = this.tabs();
+    return [mine, community, { ...contest, label: $localize`:@@decks.nav.contest:Concours` }];
+  });
   /** Compact: the tabs are a bottom navigation, as in the editor and the deck page. */
   protected readonly navItems = computed<AcBottomNavItem[]>(() => {
     const item = (tab: Tab, icon: AcBottomNavItem['icon'], label: string): AcBottomNavItem => ({
@@ -335,9 +340,12 @@ export class DecksPage {
   }
 
   protected openFilters(): void {
+    const landscape = this.bp.landscape();
     this.overlay
       .open<DeckFiltersSheet, DeckFiltersResult>(DeckFiltersSheet, {
-        title: $localize`:@@decks.page.filters:Filtres`,
+        title: landscape ? $localize`:@@decks.page.filtersAndSort:Filtres et tri` : $localize`:@@decks.page.filters:Filtres`,
+        landscape: 'side',
+        width: 620,
         data: {
           filters: this.filters(),
           formats: this.formats(),
@@ -352,6 +360,8 @@ export class DecksPage {
           showLegalOnly: this.tab() === 'community',
           showCommunity: this.tab() === 'community',
           cardChoice: this.cardChoice(),
+          // In landscape the page has no room for the sort nor for the number of decks.
+          ...(landscape ? { panel: true, sorts: this.tab() === 'contest' ? undefined : this.sorts, countFor: this.tab() === 'mine' ? (f: DeckFilters) => this.catalog.countMine(f) : undefined } : {}),
           suggestCards: (q: string) => this.catalog.suggestCards(q),
         },
       })

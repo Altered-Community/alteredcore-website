@@ -142,4 +142,22 @@
   gap: var(--ac-space-2-5);
 }
 
-
+/* A phone in landscape: the sheet takes the whole window, its sections spread over three columns. */
+@media (min-width: 768px) and (max-width: 1199.98px) and (max-height: 539.98px) {
+  :host(.sheet) {
+    display: block;
+    columns: 3;
+    column-gap: var(--ac-space-5);
+  }
+  :host(.sheet) > * {
+    break-inside: avoid;
+    margin-bottom: var(--ac-space-3);
+  }
+  /* The six marks in a column's width: their touch areas side by side. */
+  .factions {
+    display: grid;
+    grid-template-columns: repeat(6, minmax(0, 1fr));
+    justify-items: center;
+    gap: 0;
+  }
+}
