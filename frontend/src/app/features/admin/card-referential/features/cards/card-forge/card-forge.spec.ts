@@ -81,6 +81,7 @@ describe('CardForge hardening (I4, I5, I10, DestroyRef)', () => {
   const uploadPrintImages = vi.fn<CardApiService['uploadPrintImages']>();
   const createVariant = vi.fn<CardApiService['createVariant']>();
   const createAltArt = vi.fn<CardApiService['createAltArt']>();
+  const deleteEntity = vi.fn<CardApiService['deleteEntity']>();
   const searchEffectFragments = vi.fn<CardApiService['searchEffectFragments']>();
   const getHistory = vi.fn<CardApiService['getHistory']>();
   const fetchSourceArt = vi.fn<CardApiService['fetchSourceArt']>();
@@ -96,6 +97,7 @@ describe('CardForge hardening (I4, I5, I10, DestroyRef)', () => {
     uploadPrintImages.mockReset();
     createVariant.mockReset();
     createAltArt.mockReset();
+    deleteEntity.mockReset();
     searchEffectFragments.mockReset();
     getHistory.mockReset();
     fetchSourceArt.mockReset();
@@ -181,6 +183,7 @@ describe('CardForge hardening (I4, I5, I10, DestroyRef)', () => {
             uploadPrintImages,
             createVariant,
             createAltArt,
+            deleteEntity,
             searchEffectFragments,
             getHistory,
             fetchSourceArt,
@@ -210,7 +213,7 @@ describe('CardForge hardening (I4, I5, I10, DestroyRef)', () => {
       communityCdnUrl: 'https://cdn.alteredcore.org',
       csrf: 'tok',
       sections: {
-        cards: { access: true, canEdit: true, canPublish: true },
+        cards: { access: true, canEdit: true, canPublish: true, canDelete: true },
         effects: { access: true, canEdit: true },
         catalog: { access: true, canEdit: true },
         lore: { access: true, canEdit: true },
@@ -1393,6 +1396,86 @@ describe('CardForge hardening (I4, I5, I10, DestroyRef)', () => {
       getCard.mockResolvedValue({ ...makeDetail(), effects: [line(fragment(1, 'Piochez une carte.', 'Draw a card.'))] });
       const fixture = await mountForge();
       expect((fixture.nativeElement as HTMLElement).querySelector('.cr-line-gold')).toBeNull();
+    });
+  });
+
+  describe('deletion', () => {
+    const rare = makePrint({ id: 101, reference: 'ALT_CORE_B_AX_04_R1', rarityReference: 'R' });
+    const result = { entityType: 'print', entityKey: '', dryRun: true, prints: [rare.reference], hasPublicPrints: false, batchId: null };
+
+    function withPrints(prints: CardPrint[], uniqueCount = 0): void {
+      getFamily.mockResolvedValue({ family: makeFamily(), prints, statuses: {}, uniqueCount });
+      getCard.mockImplementation((ref) => Promise.resolve(makeDetail(prints.find((p) => p.reference === ref) ?? prints[0])));
+    }
+
+    const button = (root: HTMLElement, label: string) =>
+      [...root.querySelectorAll('button')].find((b) => b.textContent?.includes(label));
+
+    async function click(fixture: Awaited<ReturnType<typeof mountForge>>, label: string): Promise<void> {
+      button(fixture.nativeElement, label)!.click();
+      await new Promise((r) => setTimeout(r, 0));
+      fixture.detectChanges();
+    }
+
+    beforeEach(() => {
+      vi.spyOn(TestBed.inject(ConfirmService), 'ask').mockResolvedValue(true);
+      deleteEntity.mockResolvedValue(result);
+    });
+
+    it('deletes the active print and shows another one', async () => {
+      withPrints([makePrint(), rare]);
+      const fixture = await mountForge();
+      await click(fixture, 'R1');
+      withPrints([makePrint()]);
+      const stale = vi.fn();
+      fixture.componentInstance.staleChanged.subscribe(stale);
+
+      await click(fixture, 'Supprimer cette édition');
+
+      expect(deleteEntity).toHaveBeenLastCalledWith('prints', rare.reference, { reason: null });
+      expect(stale).toHaveBeenCalled();
+      const chips = [...(fixture.nativeElement as HTMLElement).querySelectorAll('.cr-variant-bar .ac-chip')];
+      expect(chips.map((c) => c.getAttribute('aria-pressed'))).toEqual(['true']);
+      // The last print only goes with its card.
+      expect(button(fixture.nativeElement, 'Supprimer cette édition')).toBeUndefined();
+    });
+
+    it('deletes the whole card and goes back to the search', async () => {
+      const fixture = await mountForge();
+      const back = vi.fn();
+      fixture.componentInstance.backToList.subscribe(back);
+      await click(fixture, 'Supprimer la carte');
+      expect(deleteEntity).toHaveBeenLastCalledWith('families', 42, { reason: null });
+      expect(back).toHaveBeenCalledTimes(1);
+    });
+
+    it('stays on the card and says why when it cannot go', async () => {
+      deleteEntity.mockRejectedValue(new ApiError(409, 'detail', 'released'));
+      const fixture = await mountForge();
+      const back = vi.fn();
+      fixture.componentInstance.backToList.subscribe(back);
+      await click(fixture, 'Supprimer la carte');
+      expect((fixture.nativeElement as HTMLElement).querySelector('[role="alert"]')?.textContent).toContain('release CardsData');
+      expect(back).not.toHaveBeenCalled();
+    });
+
+    it('offers it only with the delete right, the publishing right for a public card, and no unique', async () => {
+      const store = TestBed.inject(ReferentialStore);
+      const setRights = (canDelete: boolean, canPublish: boolean) =>
+        store.context.update((c) => ({ ...c!, sections: { ...c!.sections, cards: { access: true, canEdit: true, canPublish, canDelete } } }));
+      const offered = async () => {
+        const root: HTMLElement = (await mountForge()).nativeElement;
+        return [!!button(root, 'Supprimer cette édition'), !!button(root, 'Supprimer la carte')];
+      };
+      withPrints([makePrint({ isPublic: true }), rare]);
+      expect(await offered()).toEqual([true, true]);
+      setRights(true, false);
+      expect(await offered()).toEqual([false, false]);
+      setRights(false, true);
+      expect(await offered()).toEqual([false, false]);
+      setRights(true, true);
+      withPrints([makePrint(), rare], 3);
+      expect(await offered()).toEqual([true, false]);
     });
   });
 });

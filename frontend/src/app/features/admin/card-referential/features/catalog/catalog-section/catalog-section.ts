@@ -30,6 +30,7 @@ export class CatalogSection {
   protected readonly artistQuery = computed(() => this.catalogState().q);
 
   protected readonly canEdit = computed(() => !!this.store.context()?.sections.catalog.canEdit);
+  protected readonly canDelete = computed(() => !!this.store.context()?.sections.catalog.canDelete);
 
   constructor() {
     void this.store.ensureReferentialsLoaded();

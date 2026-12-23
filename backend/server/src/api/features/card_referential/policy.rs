@@ -33,6 +33,8 @@ pub struct CardRefRouteRule {
     pub section: &'static str,
     pub any_of_sections: Option<&'static [&'static str]>,
     pub write: bool,
+    /// Deleting a card or a catalog entry also takes the group's delete right.
+    pub needs_delete: bool,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -191,6 +193,17 @@ pub fn evaluate_write_perm(
     if publish { g.can_publish } else { true }
 }
 
+/// Why this admin may not call this write route, if so.
+pub fn write_denial(rule: &CardRefRouteRule, admin: &AdminAccess) -> Option<&'static str> {
+    if !admin.can_edit(rule.section) {
+        return Some("You do not have permission to edit this section.");
+    }
+    if rule.needs_delete && !admin.can_delete(rule.section) {
+        return Some("You do not have permission to delete in this section.");
+    }
+    None
+}
+
 pub fn can_edit_any_domain(admin: &AdminAccess) -> bool {
     if admin.is_super_admin && !admin.is_previewing {
         return true;
@@ -206,7 +219,7 @@ pub fn can_edit_any_domain(admin: &AdminAccess) -> bool {
         .any(|sec| DOMAIN_TO_SECTION.iter().any(|(_, s)| *s == sec))
 }
 
-/// Exact port of `crProxyMatchRoute()` covering all 26 GET read routes and 26 write routes.
+/// Exact port of `crProxyMatchRoute()` covering all 26 GET read routes and 31 write routes.
 pub fn match_cardapi_route(method: &Method, path: &str) -> Option<CardRefRouteRule> {
     if path.is_empty() || !path.starts_with('/') || path.contains("..") || path.contains('\0') {
         return None;
@@ -280,6 +293,7 @@ pub fn match_cardapi_route(method: &Method, path: &str) -> Option<CardRefRouteRu
                     section: r.section,
                     any_of_sections: r.any_of,
                     write: false,
+                    needs_delete: false,
                 });
             }
         }
@@ -300,6 +314,8 @@ pub fn match_cardapi_route(method: &Method, path: &str) -> Option<CardRefRouteRu
             (Method::PUT, r"^/api/admin/families/\d+/variants/[A-Za-z0-9]+\z", "cardref-cards"),
             (Method::POST, r"^/api/admin/prints\z", "cardref-cards"),
             (Method::PATCH, r"^/api/admin/prints/[A-Za-z0-9_-]{3,80}\z", "cardref-cards"),
+            (Method::DELETE, r"^/api/admin/prints/[A-Za-z0-9_-]{3,80}\z", "cardref-cards"),
+            (Method::DELETE, r"^/api/admin/families/\d+\z", "cardref-cards"),
             (Method::PATCH, r"^/api/admin/effect-fragments/-?\d+\z", "cardref-effects"),
             (Method::POST, r"^/api/admin/organizations\z", "cardref-catalog"),
             (Method::PATCH, r"^/api/admin/organizations/[A-Za-z0-9_]+\z", "cardref-catalog"),
@@ -307,6 +323,9 @@ pub fn match_cardapi_route(method: &Method, path: &str) -> Option<CardRefRouteRu
             (Method::PATCH, r"^/api/admin/sets/[A-Z][A-Z0-9]{1,23}\z", "cardref-catalog"),
             (Method::POST, r"^/api/admin/artists\z", "cardref-catalog"),
             (Method::PATCH, r"^/api/admin/artists/\d+\z", "cardref-catalog"),
+            (Method::DELETE, r"^/api/admin/organizations/[A-Za-z0-9_]+\z", "cardref-catalog"),
+            (Method::DELETE, r"^/api/admin/sets/[A-Z][A-Z0-9]{1,23}\z", "cardref-catalog"),
+            (Method::DELETE, r"^/api/admin/artists/\d+\z", "cardref-catalog"),
             (Method::POST, r"^/api/admin/lore\z", "cardref-lore"),
             (Method::PUT, r"^/api/admin/lore/[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}\z", "cardref-lore"),
             (Method::DELETE, r"^/api/admin/lore/[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}\z", "cardref-lore"),
@@ -337,6 +356,8 @@ pub fn match_cardapi_route(method: &Method, path: &str) -> Option<CardRefRouteRu
                 section: w.section,
                 any_of_sections: None,
                 write: true,
+                needs_delete: w.method == Method::DELETE
+                    && matches!(w.section, "cardref-cards" | "cardref-catalog"),
             });
         }
     }

@@ -132,6 +132,7 @@ export class CardForgeState {
   // Permissions & derived computeds
   readonly canEdit = computed(() => !!this.store.context()?.sections.cards.canEdit);
   readonly canPublish = computed(() => !!this.store.context()?.sections.cards.canPublish);
+  readonly canDelete = computed(() => !!this.store.context()?.sections.cards.canDelete);
   readonly canViewHistory = computed(() => !!this.store.context()?.sections?.history?.access);
 
   readonly isActivePrintPublic = computed(() => !!this.activePrint()?.isPublic);
@@ -142,6 +143,9 @@ export class CardForgeState {
   readonly canEditLevel3 = computed(() => this.canEdit() && (this.canPublish() || !this.isActivePrintPublic()));
   readonly canEditLevel2 = computed(() => this.canEdit() && (this.canPublish() || !this.isActiveVariantPublic()));
   readonly canEditLevel1 = computed(() => this.canEdit() && (this.canPublish() || !this.isFamilyPublic()));
+  /** The active print alone; the last one goes with its card ({@link canDeleteFamily}). */
+  readonly canDeletePrint = computed(() => this.canDelete() && this.prints().length > 1 && this.canEditLevel3());
+  readonly canDeleteFamily = computed(() => this.canDelete() && this.canEditLevel1() && this.familyUniqueCount() === 0);
   readonly isLockedByPublishPermission = computed(
     () =>
       this.canEdit() &&

@@ -1,6 +1,7 @@
 import { Component, ElementRef, computed, effect, inject, input, output, signal, viewChild } from '@angular/core';
 import { CardApiService } from '../../../core/card-api.service';
 import type { OrganizationEntry } from '../../../core/models';
+import { EntityDeletionService } from '../../../core/entity-deletion.service';
 import { ReferentialStore } from '../../../core/referential.store';
 import { ReleaseStatusService } from '../../../core/release-status.service';
 import { errorMessage, inputValue } from '../../../core/utils';
@@ -23,9 +24,11 @@ export class CatalogOrgsTab {
   private readonly releaseStatus = inject(ReleaseStatusService);
   private readonly confirm = inject(ConfirmService);
   private readonly toast = inject(ToastService);
+  private readonly deletion = inject(EntityDeletionService);
   protected readonly inputValue = inputValue;
 
   readonly canEdit = input<boolean>(false);
+  readonly canDelete = input<boolean>(false);
   readonly initialRef = input<string>('');
   readonly selectedRefChange = output<string>();
 
@@ -167,6 +170,37 @@ export class CatalogOrgsTab {
     this.closePanel();
     void this.releaseStatus.refresh();
 
+    try {
+      await this.store.reloadReferentials();
+    } catch (err) {
+      this.reloadWarning.set(
+        $localize`:@@cardref.catalog.reloadAfterSaveWarning:Modification enregistrée, mais l’actualisation de la liste a échoué : ${errorMessage(err)}:error:`,
+      );
+    }
+  }
+
+  protected async deleteOrg(): Promise<void> {
+    const cur = this.editingOrg();
+    if (!cur || this.saving() || !this.canDelete()) return;
+    this.formError.set(null);
+    this.reloadWarning.set(null);
+    this.saving.set(true);
+    try {
+      const outcome = await this.deletion.run({
+        resource: 'organizations',
+        key: cur.reference,
+        label: cur.name,
+        reason: this.orgReason().trim() || null,
+      });
+      if (outcome.status === 'refused') this.formError.set(outcome.message);
+      if (outcome.status !== 'deleted') return;
+      this.toast.show($localize`:@@cardref.catalog.orgDeleted:Organisation supprimée.`);
+    } finally {
+      this.saving.set(false);
+    }
+
+    this.closePanel();
+    void this.releaseStatus.refresh();
     try {
       await this.store.reloadReferentials();
     } catch (err) {

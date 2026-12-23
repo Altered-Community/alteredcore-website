@@ -701,6 +701,17 @@ async fn card_referential_proxy_allowlist_frontier_sync_source_art_and_uploads()
             }),
         )
         .route(
+            "/api/admin/prints/{reference}",
+            axum::routing::delete(
+                |headers: HeaderMap,
+                 Path(r): Path<String>,
+                 axum::extract::RawQuery(query): axum::extract::RawQuery| async move {
+                    assert_eq!(headers.get("x-actor-can-publish-cards").unwrap(), "true");
+                    axum::Json(json!({ "deleted": r, "query": query }))
+                },
+            ),
+        )
+        .route(
             "/api/admin/sets/{reference}/logo",
             post(|headers: HeaderMap, Path(r): Path<String>| async move {
                 assert!(
@@ -752,6 +763,8 @@ async fn card_referential_proxy_allowlist_frontier_sync_source_art_and_uploads()
     let ctx_json = body_json(ctx_resp).await;
     assert_eq!(ctx_json["configured"], true);
     assert_eq!(ctx_json["sections"]["cards"]["canPublish"], true);
+    assert_eq!(ctx_json["sections"]["cards"]["canDelete"], true);
+    assert_eq!(ctx_json["sections"]["catalog"]["canDelete"], true);
     assert_eq!(ctx_json["sections"]["formats"]["canEdit"], true);
 
     // 3. Allowed CardApi read route -> 200; disallowed route -> 404 without hitting CardApi
@@ -803,6 +816,32 @@ async fn card_referential_proxy_allowlist_frontier_sync_source_art_and_uploads()
         state.settings.get("uniques_frontier_format", "").await,
         "frontier-s2"
     );
+
+    // 4b. Deletion: CSRF required, the dry run and the reason reach CardApi
+    let delete_uri = "/api/card-referential/cardapi?path=/api/admin/prints/ALT_CORE_B_AX_90_C&reason=typo&dryRun=true";
+    for (csrf, status) in [
+        ("wrong", StatusCode::FORBIDDEN),
+        (admin_csrf.as_str(), StatusCode::OK),
+    ] {
+        let del = app
+            .clone()
+            .oneshot(
+                Request::delete(delete_uri)
+                    .header(header::COOKIE, &admin_cookie)
+                    .header("x-csrf-token", csrf)
+                    .body(Body::empty())
+                    .unwrap(),
+            )
+            .await
+            .unwrap();
+        assert_eq!(del.status(), status);
+        if status == StatusCode::OK {
+            let deleted = body_json(del).await;
+            assert_eq!(deleted["deleted"], "ALT_CORE_B_AX_90_C");
+            let query = deleted["query"].as_str().unwrap();
+            assert!(query.contains("dryRun=true") && query.contains("reason=typo"));
+        }
+    }
 
     // 5. Revert endpoint
     let rev = app
