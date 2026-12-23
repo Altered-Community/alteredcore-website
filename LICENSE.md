@@ -18,6 +18,12 @@ The credit must link to the original repository and must not be removed, hidden,
 
 ---
 
+## Additional Permission — Deck builder (GPL-3.0 §7)
+
+The deck builder may be included in the Altered Re:Union applications under the conditions of [LICENSE-EXCEPTION.md](LICENSE-EXCEPTION.md).
+
+---
+
 ## GNU General Public License v3.0
 
     This program is free software: you can redistribute it and/or modify
