@@ -1,6 +1,6 @@
 name: Build & Publish OCI Image
 
-# Verifies the unified Rust 1.100 backend (with embedded SearchApi) and Angular 22 Full-SPA,
+# Verifies the unified Rust 1.100 backend and Angular 22 Full-SPA,
 # then builds and publishes the immutable OCI image to GitHub Container Registry:
 #   • push on preprod -> ghcr.io/altered-community/alteredcore-website:preprod (+ sha-<short>)
 #   • push on main    -> ghcr.io/altered-community/alteredcore-website:latest  (+ sha-<short>)

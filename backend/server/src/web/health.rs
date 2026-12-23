@@ -18,7 +18,8 @@ pub async fn live() -> Response {
     resp
 }
 
-/// `GET /healthz/ready` — readiness probe verifying MySQL and embedded SearchApi index readiness.
+/// `GET /healthz/ready` — readiness probe verifying MySQL. SearchApi and the other services are
+/// left out: the site stays up without them.
 pub async fn ready(State(state): State<Arc<HostState>>) -> Response {
     let db_status = match state.db.as_ref() {
         Some(db) => match db.ping().await {
@@ -28,13 +29,7 @@ pub async fn ready(State(state): State<Arc<HostState>>) -> Response {
         None => "unconfigured",
     };
 
-    let search_status = if state.search.is_ready() {
-        "ok"
-    } else {
-        "warming"
-    };
-
-    let all_ready = db_status == "ok" && search_status == "ok";
+    let all_ready = db_status == "ok";
 
     let status_code = if all_ready {
         StatusCode::OK
@@ -46,7 +41,6 @@ pub async fn ready(State(state): State<Arc<HostState>>) -> Response {
         Json(json!({
             "status": if all_ready { "ready" } else { "not_ready" },
             "db": db_status,
-            "search": search_status,
         })),
     )
         .into_response();

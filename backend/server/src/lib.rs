@@ -18,8 +18,8 @@ use tower_http::trace::TraceLayer;
 
 use crate::state::HostState;
 
-/// Build the complete Axum router (website + embedded SearchApi), wrapped with security
-/// headers, tracing, and gzip compression.
+/// Build the complete Axum router of the website, wrapped with security headers,
+/// tracing, and gzip compression.
 pub fn build_router(state: Arc<HostState>) -> Router {
     let host_routes = Router::new()
         .merge(web::health_router())
@@ -29,8 +29,7 @@ pub fn build_router(state: Arc<HostState>) -> Router {
 
     let app: Router = host_routes.with_state(Arc::clone(&state));
 
-    // Apply `BASE_URL` nesting only to website routes; keep `/api/v2/*` and `/internal/reload`
-    // (embedded SearchApi) plus `/healthz/*` mounted at the server root.
+    // `/healthz/*` stays at the server root with a `BASE_URL`.
     let base = state.config.base_url.trim_end_matches('/').to_string();
     let app = if !base.is_empty() && base != "/" {
         Router::new()
@@ -40,11 +39,10 @@ pub fn build_router(state: Arc<HostState>) -> Router {
         app
     };
 
-    app.merge(search::router(&state))
-        .layer(middleware::from_fn_with_state(
-            state,
-            web::security::security_headers_middleware,
-        ))
-        .layer(CompressionLayer::new())
-        .layer(TraceLayer::new_for_http())
+    app.layer(middleware::from_fn_with_state(
+        state,
+        web::security::security_headers_middleware,
+    ))
+    .layer(CompressionLayer::new())
+    .layer(TraceLayer::new_for_http())
 }

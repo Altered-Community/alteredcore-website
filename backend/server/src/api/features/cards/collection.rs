@@ -13,7 +13,8 @@ use crate::auth::extractors::SessionContext;
 use crate::error::ApiError;
 use crate::state::HostState;
 
-use super::search::batch_hydrate_cards;
+use super::search::hydrate_cards;
+use super::search_error;
 
 const MAX_FAV_REF_LEN: usize = 100;
 const MAX_FAV_FACTION_LEN: usize = 8;
@@ -175,16 +176,14 @@ pub async fn handle_favorites_search(
         refs.push(cref);
     }
 
-    let hydrated = match batch_hydrate_cards(state, &refs, locale).await {
-        Ok(h) => h,
-        Err(err) => {
-            let mut resp = err.into_response();
-            ctx.commit(state, resp.headers_mut()).await;
-            return resp;
-        }
-    };
+    let hydrated = hydrate_cards(state, &refs, locale).await;
+    if let Some(err) = hydrated.search_error {
+        let mut resp = search_error(&err).into_response();
+        ctx.commit(state, resp.headers_mut()).await;
+        return resp;
+    }
     let mut by_ref: HashMap<String, Value> = HashMap::new();
-    for c in hydrated {
+    for c in hydrated.cards {
         if let Some(r) = c.get("reference").and_then(Value::as_str) {
             by_ref.insert(r.to_ascii_uppercase(), c);
         }

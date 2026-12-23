@@ -160,6 +160,7 @@ impl KeycloakConfig {
 pub struct ServiceUrls {
     pub cards_api_url: String,
     pub cards_api_public_url: Option<String>,
+    pub uniques_api_url: String,
     pub uniques_api_public_url: Option<String>,
     pub decks_api_url: String,
     pub decks_api_maintenance_key: String,
@@ -204,6 +205,7 @@ impl fmt::Debug for ServiceUrls {
         f.debug_struct("ServiceUrls")
             .field("cards_api_url", &self.cards_api_url)
             .field("cards_api_public_url", &self.cards_api_public_url)
+            .field("uniques_api_url", &self.uniques_api_url)
             .field("uniques_api_public_url", &self.uniques_api_public_url)
             .field("decks_api_url", &self.decks_api_url)
             .field("decks_api_maintenance_key", &"[REDACTED]")
@@ -273,12 +275,7 @@ impl ServiceUrls {
     }
 
     pub fn public_uniques(&self) -> String {
-        self.uniques_api_public_url
-            .as_deref()
-            .map(str::trim)
-            .filter(|s| !s.is_empty())
-            .map(|s| s.trim_end_matches('/').to_string())
-            .unwrap_or_default()
+        pick_public(&self.uniques_api_public_url, &self.uniques_api_url)
     }
 
     /// Proxied upstream services (`/api/v1/services/{service}/*`).
@@ -511,6 +508,10 @@ impl AppConfig {
         let services = ServiceUrls {
             cards_api_url: get_or(&["CARDS_API_URL", "AC_CARDS_API_URL"], "https://cards.alteredcore.org"),
             cards_api_public_url: get(&["CARDS_API_PUBLIC_URL", "AC_CARDS_API_PUBLIC_URL"]),
+            uniques_api_url: get_or(
+                &["UNIQUES_API_URL", "AC_UNIQUES_API_URL"],
+                "https://search.altered.re",
+            ),
             uniques_api_public_url: get(&[
                 "UNIQUES_API_PUBLIC_URL",
                 "AC_UNIQUES_PUBLIC_URL",
@@ -752,8 +753,12 @@ mod tests {
                 "https://cardapi.altered.local.gd/".into(),
             ),
             ("CDN_URL".into(), "https://cdn.alteredcore.org/".into()),
+            ("UNIQUES_API_URL".into(), "http://altered-uniques-api:8080/".into()),
         ]);
-        let cfg = AppConfig::from_map(&map).unwrap();
+        let mut cfg = AppConfig::from_map(&map).unwrap();
+        assert_eq!(cfg.services.public_uniques(), "http://altered-uniques-api:8080");
+        cfg.services.uniques_api_public_url = Some("https://search.altered.local.gd/".into());
+        assert_eq!(cfg.services.public_uniques(), "https://search.altered.local.gd");
         assert_eq!(
             cfg.services.public_card_api(),
             "https://cardapi.altered.local.gd"
@@ -765,6 +770,7 @@ mod tests {
             empty_cfg.services.public_card_api(),
             "https://cardapi.altered.re"
         );
+        assert_eq!(empty_cfg.services.public_uniques(), "https://search.altered.re");
     }
 
     #[test]

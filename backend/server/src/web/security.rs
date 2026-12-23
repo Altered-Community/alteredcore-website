@@ -38,11 +38,6 @@ pub async fn security_headers_middleware(
                     .and_then(|v| v.to_str().ok())
                     .is_some_and(|s| s.trim().eq_ignore_ascii_case("on"))));
 
-    let is_search_api_v2 = {
-        let p = req.uri().path();
-        p == "/api/v2" || p.starts_with("/api/v2/")
-    };
-
     let mut resp = next.run(req).await;
     let headers = resp.headers_mut();
 
@@ -52,21 +47,18 @@ pub async fn security_headers_middleware(
         HeaderValue::from_static("nosniff"),
     );
 
-    // Scope HTML-only headers away from `/api/v2/*` JSON responses.
-    if !is_search_api_v2 {
-        headers
-            .entry(header::REFERRER_POLICY)
-            .or_insert_with(|| HeaderValue::from_static("strict-origin-when-cross-origin"));
-        headers
-            .entry(header::X_FRAME_OPTIONS)
-            .or_insert_with(|| HeaderValue::from_static("SAMEORIGIN"));
-        headers
-            .entry(HeaderName::from_static("content-security-policy-report-only"))
-            .or_insert_with(|| HeaderValue::from_static(CSP_REPORT_ONLY));
-        headers
-            .entry(HeaderName::from_static("permissions-policy"))
-            .or_insert_with(|| HeaderValue::from_static(PERMISSIONS_POLICY));
-    }
+    headers
+        .entry(header::REFERRER_POLICY)
+        .or_insert_with(|| HeaderValue::from_static("strict-origin-when-cross-origin"));
+    headers
+        .entry(header::X_FRAME_OPTIONS)
+        .or_insert_with(|| HeaderValue::from_static("SAMEORIGIN"));
+    headers
+        .entry(HeaderName::from_static("content-security-policy-report-only"))
+        .or_insert_with(|| HeaderValue::from_static(CSP_REPORT_ONLY));
+    headers
+        .entry(HeaderName::from_static("permissions-policy"))
+        .or_insert_with(|| HeaderValue::from_static(PERMISSIONS_POLICY));
 
     if is_https {
         headers

@@ -21,16 +21,13 @@ use alteredcore_server::config::AppConfig;
 use alteredcore_server::db::Database;
 use alteredcore_server::db::settings::SettingsCache;
 use alteredcore_server::policy::features::FeatureRegistry;
-use alteredcore_server::search::SearchRuntime;
 use alteredcore_server::state::HostState;
 
 pub const TEST_ENC_KEY: &str =
     "4f3c2a1b0d9e8f70615243342536271809a1b2c3d4e5f60718293a4b5c6d7e8f";
 
-pub const MINIMAL_INDEX_FIXTURE: &str = concat!(
-    env!("CARGO_MANIFEST_DIR"),
-    "/../crates/uniques-http-api/tests/fixtures/minimal_index"
-);
+/// A port nothing listens on: tests must not call the public SearchApi, which is the default.
+pub const NO_SEARCH_API: &str = "http://127.0.0.1:9";
 
 pub const SITE_ROOT_DIR: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/../..");
 
@@ -76,7 +73,7 @@ impl TestHarness {
     ) -> Self {
         let (tmp, cfg) = build_harness_config("AlteredCore Admin Test", "dev_", env_overrides);
         let settings = SettingsCache::from_in_memory(settings_map);
-        let state = HostState::for_tests(cfg, settings, SearchRuntime::warming_for_tests(None));
+        let state = HostState::for_tests(cfg, settings);
         let (session_cookie, csrf_token) = seed_admin_session(&state).await;
         let app = build_router(Arc::clone(&state));
 
@@ -97,13 +94,8 @@ impl TestHarness {
         let (tmp, cfg) = build_harness_config("AlteredCore MySQL Test", prefix, env_overrides);
         let features = FeatureRegistry::load(&cfg.features_manifest_path)
             .unwrap_or_else(|_| FeatureRegistry::embedded_default());
-        let state = HostState::new(
-            cfg,
-            Some(db),
-            features,
-            SearchRuntime::warming_for_tests(None),
-        )
-        .expect("build DB-backed HostState");
+        let state =
+            HostState::new(cfg, Some(db), features).expect("build DB-backed HostState");
         let (session_cookie, csrf_token) = seed_admin_session(&state).await;
         let app = build_router(Arc::clone(&state));
 
@@ -212,6 +204,7 @@ fn build_harness_config(
         ("ENCRYPTION_KEY".into(), TEST_ENC_KEY.into()),
         ("SITE_NAME".into(), site_name.into()),
         ("DB_PREFIX".into(), prefix.into()),
+        ("UNIQUES_API_URL".into(), NO_SEARCH_API.into()),
         (
             "AC_SITE_ROOT".into(),
             site_root.to_string_lossy().into_owned(),
@@ -238,34 +231,34 @@ fn build_harness_config(
 pub fn make_state(
     env_overrides: HashMap<String, String>,
     settings_map: HashMap<String, String>,
-    search: SearchRuntime,
 ) -> Arc<HostState> {
     let mut env = HashMap::from([
         ("ENCRYPTION_KEY".into(), TEST_ENC_KEY.into()),
         ("SITE_NAME".into(), "AlteredCore Test".into()),
         ("DB_PREFIX".into(), "dev_".into()),
+        ("UNIQUES_API_URL".into(), NO_SEARCH_API.into()),
     ]);
     env.extend(env_overrides);
     let cfg = AppConfig::from_map(&env).expect("valid test config");
     let settings = SettingsCache::from_in_memory(settings_map);
-    HostState::for_tests(cfg, settings, search)
+    HostState::for_tests(cfg, settings)
 }
 
 pub fn make_public_state(
     env_overrides: HashMap<String, String>,
     settings_map: HashMap<String, String>,
-    search: SearchRuntime,
 ) -> Arc<HostState> {
     let mut env = HashMap::from([
         ("ENCRYPTION_KEY".into(), TEST_ENC_KEY.into()),
         ("SITE_NAME".into(), "AlteredCore Test".into()),
         ("DB_PREFIX".into(), "dev_".into()),
+        ("UNIQUES_API_URL".into(), NO_SEARCH_API.into()),
         ("AC_SITE_ROOT".into(), SITE_ROOT_DIR.into()),
     ]);
     env.extend(env_overrides);
     let cfg = AppConfig::from_map(&env).expect("valid test config");
     let settings = SettingsCache::from_in_memory(settings_map);
-    HostState::for_tests(cfg, settings, search)
+    HostState::for_tests(cfg, settings)
 }
 
 pub struct MultipartPart {
@@ -474,16 +467,6 @@ pub async fn spawn_mock_server(router: Router) -> String {
         let _ = axum::serve(listener, router).await;
     });
     format!("http://{addr}")
-}
-
-pub async fn wait_search_ready(search: &SearchRuntime) {
-    for _ in 0..100 {
-        if search.is_ready() {
-            return;
-        }
-        tokio::time::sleep(std::time::Duration::from_millis(50)).await;
-    }
-    panic!("background SearchApi warmup did not finish");
 }
 
 pub async fn send_oneshot(app: &Router, req: Request<Body>) -> Response {

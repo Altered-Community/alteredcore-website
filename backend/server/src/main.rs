@@ -15,14 +15,10 @@ use alteredcore_server::build_router;
 use alteredcore_server::config::AppConfig;
 use alteredcore_server::db::Database;
 use alteredcore_server::policy::features::FeatureRegistry;
-use alteredcore_server::search::{SearchRuntime, normalize_search_env};
 use alteredcore_server::state::HostState;
 
 fn main() -> anyhow::Result<()> {
     let _ = dotenvy::dotenv();
-    // SAFETY: invoked synchronously before constructing the Tokio runtime or spawning any threads.
-    unsafe { normalize_search_env() };
-
     let runtime = tokio::runtime::Builder::new_multi_thread()
         .enable_all()
         .build()
@@ -103,9 +99,7 @@ async fn async_main() -> anyhow::Result<()> {
     // Optional local-stack startup hooks (used by docker-compose.stack.yml / Aspire).
     run_startup_stack_hooks(&db, &config).await;
 
-    let search = SearchRuntime::start_from_env().context("initialize embedded SearchApi")?;
-
-    let state = HostState::new(config.clone(), Some(db), features, search.clone())?;
+    let state = HostState::new(config.clone(), Some(db), features)?;
 
     // Periodic expired-session cleanup task (every 15 minutes).
     let cleanup_state = Arc::clone(&state);
@@ -158,7 +152,6 @@ async fn async_main() -> anyhow::Result<()> {
     .await
     .context("axum server error")?;
 
-    search.shutdown();
     Ok(())
 }
 

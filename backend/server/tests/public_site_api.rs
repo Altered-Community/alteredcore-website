@@ -15,7 +15,6 @@ use tower::ServiceExt;
 
 use alteredcore_server::auth::session::SessionData;
 use alteredcore_server::build_router;
-use alteredcore_server::search::SearchRuntime;
 use common::{
     body_json, kc_user_session, make_public_state, seed_session, spawn_mock_server,
     test_github_key_b64,
@@ -38,7 +37,6 @@ async fn site_home_page_and_news_endpoints() {
     let state = make_public_state(
         HashMap::from([("SHOW_NEWSLETTER".into(), "1".into())]),
         settings,
-        SearchRuntime::warming_for_tests(None),
     );
     let app = build_router(Arc::clone(&state));
 
@@ -125,7 +123,7 @@ async fn site_home_page_and_news_endpoints() {
 
 #[tokio::test]
 async fn site_projects_validation_and_honeypot() {
-    let state = make_public_state(HashMap::new(), HashMap::new(), SearchRuntime::warming_for_tests(None));
+    let state = make_public_state(HashMap::new(), HashMap::new());
     let (cookie, csrf) = seed_session(&state, SessionData::default()).await;
     let app = build_router(Arc::clone(&state));
 
@@ -245,7 +243,6 @@ async fn site_newsletter_listmonk_and_double_opt_in_anti_enumeration() {
     let disabled_state = make_public_state(
         HashMap::from([("SHOW_NEWSLETTER".into(), "0".into())]),
         HashMap::new(),
-        SearchRuntime::warming_for_tests(None),
     );
     let (dc, dcsrf) = seed_session(&disabled_state, SessionData::default()).await;
     let disabled_resp = build_router(disabled_state)
@@ -273,7 +270,6 @@ async fn site_newsletter_listmonk_and_double_opt_in_anti_enumeration() {
             ("LISTMONK_DOUBLE_OPT_IN".into(), "1".into()),
         ]),
         HashMap::new(),
-        SearchRuntime::warming_for_tests(None),
     );
     let app = build_router(Arc::clone(&state));
 
@@ -417,7 +413,6 @@ async fn site_feedback_validation_and_github_app_base64_key_e2e() {
         ]),
         // Disable rebuilder so "deckbuilder" feedback service is filtered out
         HashMap::from([("features_disabled".into(), r#"["rebuilder"]"#.into())]),
-        SearchRuntime::warming_for_tests(None),
     );
     let app = build_router(Arc::clone(&state));
 
@@ -563,7 +558,6 @@ async fn site_account_preferences_newsletter_and_delete() {
             ("LISTMONK_LIST_FR".into(), "11".into()),
         ]),
         HashMap::new(),
-        SearchRuntime::warming_for_tests(None),
     );
     let (cookie, csrf) = seed_session(
         &state,

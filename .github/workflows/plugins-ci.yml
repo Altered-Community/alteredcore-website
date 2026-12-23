@@ -1,7 +1,7 @@
 name: Plugins CI
 
 # Checks every pull request against preprod / main, separately from deploy.yml:
-#   • Rust 1.100 backend (`backend/crates/*` + `backend/server` with embedded SearchApi): cargo test & clippy;
+#   • Rust 1.100 backend (`backend/crates/*` + `backend/server`): cargo test & clippy;
 #   • Feature Node tests (`features/*/tests/*.test.mjs`, `frontend/tests/*.test.mjs`);
 #   • Shared card renderer (`shared/card-renderer`): typecheck, tests, build, committed bundle parity;
 #   • Unified Angular 22 Full-SPA (`frontend/`): install, lint, i18n, unit tests, build;

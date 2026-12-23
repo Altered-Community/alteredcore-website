@@ -18,42 +18,22 @@ use axum::response::{IntoResponse, Response};
 use regex::Regex;
 use serde_json::{Map, Value, json};
 use sqlx::Row;
-use uniques_http_api::{CardV2, CompareOp, CostPredicate};
 
 use crate::api::features::{MultiQuery, authed_service_request};
 use crate::api::site::{asset_url, search_matches};
 use crate::auth::extractors::SessionContext;
 use crate::error::ApiError;
+use crate::search::{Localized, SearchCard};
 use crate::state::HostState;
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-enum SearchLookupError {
-    /// Embedded SearchApi is enabled on this node and still warming up its initial snapshot.
-    Warming,
-    /// Embedded SearchApi query or blocking task failed.
-    Failed,
-}
-
-impl SearchLookupError {
-    fn into_response(self) -> Response {
-        match self {
-            Self::Warming => {
-                let mut resp = ApiError::with_body(
-                    StatusCode::SERVICE_UNAVAILABLE,
-                    json!({ "error": "index_warming_up" }),
-                )
-                .into_response();
-                resp.headers_mut()
-                    .insert(header::RETRY_AFTER, HeaderValue::from_static("2"));
-                resp
-            }
-            Self::Failed => ApiError::with_body(
-                StatusCode::SERVICE_UNAVAILABLE,
-                json!({ "error": "search_unavailable" }),
-            )
-            .into_response(),
-        }
+/// Response to a failed SearchApi request.
+fn search_error(err: &reqwest::Error) -> ApiError {
+    if err.status() == Some(StatusCode::BAD_REQUEST) {
+        // The filters come from the page's query string, and SearchApi is stricter on them.
+        return ApiError::bad_request("invalid_search_filters");
     }
+    tracing::warn!(error = ?err, "SearchApi request failed");
+    ApiError::service_unavailable("search_unavailable").with_header(header::RETRY_AFTER, "5")
 }
 
 // ─── Shared Account-Card-Search Filtering Helpers ────────────────────────────
@@ -115,42 +95,24 @@ fn plan_numeric_filter(query: &MultiQuery, field_map: &[(&str, &str)]) -> Numeri
     plan
 }
 
-fn build_cost_predicate(query: &MultiQuery, in_key: &str) -> Option<CostPredicate> {
-    if let Some(sub) = query.sub_map(in_key) {
-        let mut bounds = Vec::new();
-        for (op_name, cmp) in [
-            ("gte", CompareOp::Gte),
-            ("lte", CompareOp::Lte),
-            ("gt", CompareOp::Gt),
-            ("lt", CompareOp::Lt),
-        ] {
-            if let Some(raw) = sub.get(op_name)
-                && let Ok(n) = raw.trim().parse::<u8>()
-            {
-                bounds.push((cmp, n));
-            }
-        }
-        if !bounds.is_empty() {
-            return Some(CostPredicate::RangeBounds(bounds));
-        }
-    }
-    let mut vals: Vec<u8> = query
-        .values(in_key)
-        .iter()
-        .filter_map(|v| {
-            let t = v.trim();
-            (!t.is_empty() && t.bytes().all(|b| b.is_ascii_digit()))
-                .then(|| t.parse::<u8>().ok())
-                .flatten()
+/// Filters of `/api/v2/search` for a cost or a power: bounds, or a list of accepted values.
+fn stat_filters(query: &MultiQuery, key: &str) -> Vec<(String, String)> {
+    let number = |raw: &str| raw.trim().parse::<u8>().ok().map(|n| n.to_string());
+    let bounds: Vec<_> = ["gte", "lte", "gt", "lt"]
+        .into_iter()
+        .filter_map(|op| {
+            let value = number(query.sub_map(key)?.get(op)?)?;
+            Some((format!("{key}[{op}]"), value))
         })
         .collect();
-    vals.sort_unstable();
-    vals.dedup();
-    match vals.len() {
-        0 => None,
-        1 => Some(CostPredicate::Exact(vals[0])),
-        _ => Some(CostPredicate::AnyOf(vals)),
+    if !bounds.is_empty() {
+        return bounds;
     }
+    query
+        .values(key)
+        .iter()
+        .filter_map(|raw| Some((format!("{key}[]"), number(raw)?)))
+        .collect()
 }
 
 fn parse_cost_relation(query: &MultiQuery) -> Option<&'static str> {
@@ -432,11 +394,10 @@ fn paginate_account_items(items: Vec<Value>, page: usize, per_page: usize) -> Va
     })
 }
 
-/// Convert a `CardV2` JSON object from SearchApi into an ownership-search item (`cacUniqueAsOwnershipItem`).
-/// Map a [`CardV2`] struct directly to an ownership search item without JSON round-tripping.
-fn unique_card_v2_as_ownership_item(card: &CardV2, quantity: i64, locale: &str) -> Value {
+/// Convert a card from SearchApi into an ownership-search item (`cacUniqueAsOwnershipItem`).
+fn unique_card_v2_as_ownership_item(card: &SearchCard, quantity: i64, locale: &str) -> Value {
     let pref = locale.get(..2).unwrap_or("en");
-    let localized = |map: &std::collections::BTreeMap<String, String>| -> Option<String> {
+    let localized = |map: &Localized| -> Option<String> {
         for (k, v) in map {
             if !v.is_empty() && k.len() >= 2 && k[..2].eq_ignore_ascii_case(pref) {
                 return Some(v.clone());
@@ -569,9 +530,9 @@ fn expand_keyword_codes(text: &str, locale: &str) -> String {
         .into_owned()
 }
 
-/// Convert a [`CardV2`] struct directly into legacy `card:read` format without JSON round-tripping.
-fn adapt_card_v2(card: &CardV2) -> Value {
-    let to_short_map = |src: &std::collections::BTreeMap<String, String>, expand_kw: bool| -> Value {
+/// Convert a card from SearchApi into the legacy `card:read` format.
+fn adapt_card_v2(card: &SearchCard) -> Value {
+    let to_short_map = |src: &Localized, expand_kw: bool| -> Value {
         let mut out = Map::new();
         for (k, v) in src {
             if !v.is_empty() && k.len() >= 2 {
@@ -872,5 +833,54 @@ mod tests {
         assert_eq!(expand_keyword_codes("[TOUGH_7]", "fr"), "[Coriace 7]");
         assert_eq!(expand_keyword_codes("[TOUGH_7]", "en"), "[Tough 7]");
         assert_eq!(expand_keyword_codes("[UNKNOWN_XYZ]", "en"), "[UNKNOWN_XYZ]");
+    }
+
+    #[test]
+    fn stat_filters_send_bounds_or_a_list() {
+        let filters = |query| stat_filters(&MultiQuery::parse(Some(query)), "mainCost");
+        let pair = |k: &str, v: &str| (k.to_string(), v.to_string());
+        assert_eq!(filters("mainCost=2"), [pair("mainCost[]", "2")]);
+        assert_eq!(
+            filters("mainCost[]=1&mainCost[]=x&mainCost[]=4"),
+            [pair("mainCost[]", "1"), pair("mainCost[]", "4")]
+        );
+        assert_eq!(
+            filters("mainCost[gte]=1&mainCost[lt]=4"),
+            [pair("mainCost[gte]", "1"), pair("mainCost[lt]", "4")]
+        );
+        assert!(filters("recallCost=2").is_empty());
+    }
+
+    #[test]
+    fn search_cards_become_legacy_cards() {
+        // Fields that SearchApi leaves out when empty, or that older versions do not send.
+        let minimal = json!({
+            "reference": "ALT_TEST_B_AX_04_U_1",
+            "name": { "en_US": "Test Bot", "fr_FR": "Robot Test" },
+            "set": { "reference": "TEST", "name": "Test" },
+            "faction": { "code": "AX", "name": "Axiom" },
+        });
+        let adapted = adapt_card_v2(&serde_json::from_value(minimal.clone()).unwrap());
+        assert_eq!(adapted["name"], json!({ "en": "Test Bot", "fr": "Robot Test" }));
+        assert_eq!(adapted["rarity"]["reference"], "UNIQUE");
+        assert_eq!(adapted["cardType"]["name"]["fr"], "Personnage");
+        assert_eq!(adapted["hasCommunityImages"], false);
+        assert_eq!(adapted["imageVersion"], 0);
+        assert!(adapted.get("gameplayFormat").is_none());
+
+        let mut full = minimal;
+        for (key, value) in [
+            ("mainEffect", json!({ "en_US": "[FLEETING]", "fr_FR": "[FLEETING]" })),
+            ("legalFormats", json!(["standard", "frontier"])),
+            ("hasCommunityImages", json!(true)),
+            ("imageVersion", json!(3)),
+        ] {
+            full[key] = value;
+        }
+        let adapted = adapt_card_v2(&serde_json::from_value(full).unwrap());
+        assert_eq!(adapted["mainEffect"], json!({ "en": "[Fleeting]", "fr": "[Fugace]" }));
+        assert_eq!(adapted["gameplayFormat"], json!(["STANDARD", "FRONTIER"]));
+        assert_eq!(adapted["hasCommunityImages"], true);
+        assert_eq!(adapted["imageVersion"], 3);
     }
 }

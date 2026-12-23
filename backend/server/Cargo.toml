@@ -3,7 +3,7 @@ name = "alteredcore-server"
 version.workspace = true
 edition.workspace = true
 rust-version.workspace = true
-description = "Unified AlteredCore website server (Axum 0.8 + Tokio + SQLx MySQL 8.0 + embedded SearchApi)"
+description = "Unified AlteredCore website server (Axum 0.8 + Tokio + SQLx MySQL 8.0)"
 
 [dependencies]
 # Web & async runtime
@@ -20,7 +20,8 @@ mime_guess = { workspace = true }
 # Database (MySQL 8.0 / MariaDB 10.11+)
 sqlx = { workspace = true }
 
-# HTTP client (Keycloak, service proxy, upstream metadata)
+# HTTP client (Keycloak, service proxy, SearchApi, upstream metadata)
+futures-util = { workspace = true }
 reqwest = { workspace = true, features = ["json", "gzip", "multipart", "stream"] }
 
 # Serialization & config
@@ -54,9 +55,6 @@ tracing-subscriber = { workspace = true }
 
 # Image decoding / WebP conversion for admin media & uploads
 image = { workspace = true, features = ["jpeg", "png", "webp", "gif"] }
-
-# Embedded SearchApi (without GCS object_store dependency)
-uniques-http-api = { workspace = true }
 
 # Domain library crates
 content-html = { workspace = true }

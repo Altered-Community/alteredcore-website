@@ -1,11 +1,10 @@
 use std::collections::{HashMap, HashSet};
 use std::sync::Arc;
 
-use axum::http::{Method, StatusCode, header};
+use axum::http::{Method, StatusCode};
 use axum::response::{IntoResponse, Response};
 use content_html::raw_url_encode;
 use serde_json::{Value, json};
-use uniques_http_api::{CardSearchFilter, KindFilter, QuerySnapshot};
 
 use crate::api::features::{MultiQuery, authed_service_request};
 use crate::auth::extractors::SessionContext;
@@ -13,162 +12,136 @@ use crate::error::ApiError;
 use crate::state::HostState;
 
 use super::{
-    SearchLookupError, adapt_card_v2, build_cost_predicate, filter_items_by_cost_relation,
-    filter_items_by_name, filter_items_by_numeric, filter_items_by_out_of_faction,
-    filter_items_by_subtypes, is_unique_reference, looks_like_card_reference,
-    looks_like_collector_number, normalize_account_item, owned_uniques_wanted,
-    paginate_account_items, parse_cost_relation, parse_out_of_faction, plan_numeric_filter,
-    unique_card_v2_as_ownership_item,
+    adapt_card_v2, filter_items_by_cost_relation, filter_items_by_name, filter_items_by_numeric,
+    filter_items_by_out_of_faction, filter_items_by_subtypes, is_unique_reference,
+    looks_like_card_reference, looks_like_collector_number, normalize_account_item,
+    owned_uniques_wanted, paginate_account_items, parse_cost_relation, parse_out_of_faction,
+    plan_numeric_filter, search_error, stat_filters, unique_card_v2_as_ownership_item,
 };
 
-async fn run_search_blocking<T, E, F>(
-    state: &HostState,
-    op_name: &'static str,
-    f: F,
-) -> Result<T, SearchLookupError>
-where
-    T: Send + 'static,
-    E: std::fmt::Display + Send + 'static,
-    F: FnOnce(Arc<QuerySnapshot>) -> Result<T, E> + Send + 'static,
-{
-    let Some(snapshot) = state.search.snapshot() else {
-        return Err(SearchLookupError::Warming);
-    };
-    tokio::task::spawn_blocking(move || f(snapshot))
-        .await
-        .map_err(|err| {
-            tracing::error!(error = %err, op = op_name, "embedded SearchApi task panicked");
-            SearchLookupError::Failed
-        })?
-        .map_err(|err| {
-            tracing::warn!(error = %err, op = op_name, "embedded SearchApi lookup failed");
-            SearchLookupError::Failed
-        })
-}
-
-/// Filter owned Uniques using embedded `state.search.snapshot()` directly in-process
-/// (returning `503 + Retry-After: 2` while warming).
+/// The owned Uniques that match the page's filters. They are applied by SearchApi because the
+/// Ownership API does not know the characteristics of a Unique.
 async fn fetch_owned_uniques(
     state: &HostState,
     owned: &HashMap<String, i64>,
     query: &MultiQuery,
     locale: &str,
-) -> Result<Vec<Value>, SearchLookupError> {
-    if owned.is_empty() {
-        return Ok(Vec::new());
-    }
-    let raw_name = query.scalar("name").map(str::trim).unwrap_or("");
+) -> reqwest::Result<Vec<Value>> {
     let mut refs: Vec<String> = owned.keys().cloned().collect();
-    if !raw_name.is_empty() && looks_like_card_reference(raw_name) {
-        let needle = raw_name.to_ascii_lowercase();
+    let mut filters = vec![("kind".to_string(), "unique".to_string())];
+    let name = query.scalar("name").map(str::trim).unwrap_or("");
+    if looks_like_card_reference(name) {
+        let needle = name.to_ascii_lowercase();
         refs.retain(|r| r.to_ascii_lowercase().contains(&needle));
-        if refs.is_empty() {
-            return Ok(Vec::new());
-        }
+    } else if looks_like_collector_number(name) {
+        filters.push(("collectorNumber[]".to_string(), name.to_ascii_uppercase()));
+    } else if !name.is_empty() {
+        filters.push(("name".to_string(), name.to_string()));
+    }
+    for key in ["faction", "subTypes"] {
+        let values = query.values(key).into_iter();
+        filters.extend(values.map(|value| (format!("{key}[]"), value)));
+    }
+    for key in ["mainCost", "recallCost", "forestPower", "mountainPower", "oceanPower"] {
+        filters.extend(stat_filters(query, key));
     }
 
-    let mut filter = CardSearchFilter {
-        kind: KindFilter::UniqueOnly,
-        factions: query.values("faction"),
-        sub_types: query.values("subTypes"),
-        main_cost: build_cost_predicate(query, "mainCost"),
-        recall_cost: build_cost_predicate(query, "recallCost"),
-        forest_power: build_cost_predicate(query, "forestPower"),
-        mountain_power: build_cost_predicate(query, "mountainPower"),
-        ocean_power: build_cost_predicate(query, "oceanPower"),
-        ..CardSearchFilter::default()
-    };
-    if !raw_name.is_empty() && !looks_like_card_reference(raw_name) {
-        if looks_like_collector_number(raw_name) {
-            filter.collector_numbers = vec![raw_name.to_ascii_uppercase()];
-        } else {
-            filter.name = Some(raw_name.to_string());
-        }
-    }
-    let matches = run_search_blocking(state, "filter_cards_by_refs", move |snapshot| {
-        snapshot.filter_cards_by_refs(&refs, &filter)
-    })
-    .await?;
-    let mut items = Vec::with_capacity(matches.len());
-    for card in &matches {
-        if let Some(&qty) = owned.get(&card.reference) {
-            items.push(unique_card_v2_as_ownership_item(card, qty, locale));
-        }
-    }
-    Ok(items)
+    let cards = state.search.cards_by_refs(&refs, &filters).await?;
+    Ok(cards
+        .iter()
+        .filter_map(|card| {
+            let quantity = *owned.get(&card.reference)?;
+            Some(unique_card_v2_as_ownership_item(card, quantity, locale))
+        })
+        .collect())
 }
 
-/// Hydrate card references for `favorites-search` and `deck-image` directly via embedded SearchApi
-/// in-process, falling back to CardApi / CardsApi only for still-missing refs.
-pub(super) async fn batch_hydrate_cards(
+/// Cards described by [`hydrate_cards`].
+pub(super) struct HydratedCards {
+    pub cards: Vec<Value>,
+    /// SearchApi failed, and some of the cards asked for are missing: do not take them for unknown
+    /// cards.
+    pub search_error: Option<reqwest::Error>,
+}
+
+/// Describe the cards of `refs` for `favorites-search` and `deck-image`: from SearchApi, then from
+/// CardApi / CardsApi for those it does not know, or for all of them when it is unavailable.
+pub(super) async fn hydrate_cards(
     state: &HostState,
     refs: &[String],
     locale: &str,
-) -> Result<Vec<Value>, SearchLookupError> {
-    let mut deduped = Vec::new();
+) -> HydratedCards {
     let mut seen = HashSet::new();
-    for r in refs {
-        let up = r.trim().to_ascii_uppercase();
-        if !up.is_empty() && seen.insert(up.clone()) {
-            deduped.push(up);
-        }
-    }
-    if deduped.is_empty() {
-        return Ok(Vec::new());
-    }
-
-    let mut out = Vec::new();
-    let mut found_refs: HashSet<String> = HashSet::new();
-
-    // 1. In-process embedded SearchApi lookup (handles both Uniques and non-Uniques).
-    let lookup_refs = deduped.clone();
-    let cards = run_search_blocking(state, "cards_by_references", move |snapshot| {
-        snapshot.cards_by_references(&lookup_refs)
-    })
-    .await?;
-    for c in &cards {
-        found_refs.insert(c.reference.to_ascii_uppercase());
-        out.push(adapt_card_v2(c));
-    }
-
-    // 2. Fallback to CardApi / CardsApi for any still-missing refs.
-    let missing: Vec<String> = deduped
-        .into_iter()
-        .filter(|r| !found_refs.contains(r))
+    let mut missing: Vec<String> = refs
+        .iter()
+        .map(|r| r.trim().to_ascii_uppercase())
+        .filter(|r| !r.is_empty() && seen.insert(r.clone()))
         .collect();
+
+    let (mut cards, search_error) = match state.search.cards_by_refs(&missing, &[]).await {
+        Ok(found) => (found.iter().map(adapt_card_v2).collect(), None),
+        Err(err) => {
+            tracing::warn!(error = ?err, "SearchApi is unavailable; describing cards from CardApi");
+            (Vec::new(), Some(err))
+        }
+    };
+    retain_missing(&mut missing, &cards);
     if !missing.is_empty() {
-        let base = if !state.config.services.cardapi_url.trim().is_empty() {
-            state.config.services.cardapi_url.trim().trim_end_matches('/')
-        } else {
-            state.config.services.cards_api_url.trim().trim_end_matches('/')
-        };
-        if !base.is_empty() {
-            let url = format!(
-                "{base}/api/cards/batch?locale={}",
-                raw_url_encode(locale)
-            );
-            if let Ok(resp) = state
-                .http
-                .post(&url)
-                .header(header::ACCEPT, "application/json")
-                .json(&json!({ "references": missing }))
-                .send()
-                .await
-                && resp.status().is_success()
-                && let Ok(data) = resp.json::<Value>().await
-            {
-                let items = data
-                    .as_array()
-                    .or_else(|| data.get("cards").and_then(Value::as_array))
-                    .or_else(|| data.get("member").and_then(Value::as_array));
-                if let Some(arr) = items {
-                    out.extend(arr.iter().cloned());
-                }
+        let found = fetch_cards_from_card_api(state, &missing, locale).await;
+        retain_missing(&mut missing, &found);
+        cards.extend(found);
+    }
+    HydratedCards {
+        cards,
+        search_error: search_error.filter(|_| !missing.is_empty()),
+    }
+}
+
+fn retain_missing(refs: &mut Vec<String>, found: &[Value]) {
+    let found: HashSet<String> = found
+        .iter()
+        .filter_map(|card| card.get("reference")?.as_str())
+        .map(str::to_ascii_uppercase)
+        .collect();
+    refs.retain(|r| !found.contains(r));
+}
+
+async fn fetch_cards_from_card_api(
+    state: &HostState,
+    refs: &[String],
+    locale: &str,
+) -> Vec<Value> {
+    const BATCH_SIZE: usize = 200;
+    let services = &state.config.services;
+    let base = [&services.cardapi_url, &services.cards_api_url]
+        .into_iter()
+        .map(|url| url.trim().trim_end_matches('/'))
+        .find(|url| !url.is_empty());
+    let Some(base) = base else {
+        return Vec::new();
+    };
+    let url = format!("{base}/api/cards/batch?locale={}", raw_url_encode(locale));
+    let mut cards = Vec::new();
+    for chunk in refs.chunks(BATCH_SIZE) {
+        let request = state.http.post(&url).json(&json!({ "references": chunk }));
+        let data: reqwest::Result<Value> = async {
+            request.send().await?.error_for_status()?.json().await
+        }
+        .await;
+        match data {
+            Ok(Value::Array(found)) => cards.extend(found),
+            Ok(data) => {
+                let found = data.get("cards").or_else(|| data.get("member"));
+                let found = found.and_then(Value::as_array);
+                cards.extend(found.into_iter().flatten().cloned());
+            }
+            Err(err) => {
+                tracing::warn!(error = ?err, "card batch lookup failed");
+                break;
             }
         }
     }
-
-    Ok(out)
+    cards
 }
 
 /// `GET /api/cards/collection-search` — exact port of `features/cards/api/collection-search.php`.
@@ -291,7 +264,7 @@ pub async fn handle_collection_search(
 }
 
 /// `GET /api/cards/ownership-search` — exact port of `features/cards/api/ownership-search.php`,
-/// querying embedded `state.search.snapshot()` directly in-process for owned Uniques.
+/// with the owned Uniques filtered by SearchApi.
 pub async fn handle_ownership_search(
     state: &Arc<HostState>,
     mut ctx: SessionContext,
@@ -433,7 +406,7 @@ pub async fn handle_ownership_search(
                         }
                     }
                     Err(err) => {
-                        let mut resp = err.into_response();
+                        let mut resp = search_error(&err).into_response();
                         ctx.commit(state, resp.headers_mut()).await;
                         return resp;
                     }
@@ -450,4 +423,142 @@ pub async fn handle_ownership_search(
     let mut resp = (StatusCode::OK, axum::Json(payload)).into_response();
     ctx.commit(state, resp.headers_mut()).await;
     resp
+}
+
+#[cfg(test)]
+mod tests {
+    use std::sync::Mutex;
+
+    use axum::Router;
+    use axum::extract::{Form, State};
+    use axum::http::header;
+    use axum::routing::post;
+
+    use super::*;
+    use crate::config::AppConfig;
+    use crate::db::settings::SettingsCache;
+
+    type FormPairs = Vec<(String, String)>;
+
+    /// SearchApi and CardApi on one server. SearchApi knows the references that contain `_U_`.
+    #[derive(Clone, Default)]
+    struct Upstream {
+        search_status: Arc<Mutex<StatusCode>>,
+        search_batches: Arc<Mutex<Vec<usize>>>,
+        card_api_refs: Arc<Mutex<Vec<String>>>,
+    }
+
+    async fn search(State(up): State<Upstream>, Form(form): Form<FormPairs>) -> Response {
+        let refs: Vec<_> = form
+            .into_iter()
+            .filter_map(|(k, v)| (k == "ref[]").then_some(v))
+            .collect();
+        up.search_batches.lock().unwrap().push(refs.len());
+        let cards: Vec<Value> = refs
+            .iter()
+            .filter(|r| r.contains("_U_"))
+            .map(|r| {
+                json!({
+                    "reference": r,
+                    "name": { "en_US": "Unique" },
+                    "set": { "reference": "CORE", "name": "Core" },
+                    "faction": { "code": "AX", "name": "Axiom" },
+                })
+            })
+            .collect();
+        let status = *up.search_status.lock().unwrap();
+        (status, axum::Json(json!({ "cards": cards }))).into_response()
+    }
+
+    async fn card_batch(State(up): State<Upstream>, body: axum::Json<Value>) -> axum::Json<Value> {
+        let refs = body["references"].as_array().unwrap().iter();
+        let refs: Vec<String> = refs.map(|r| r.as_str().unwrap().to_string()).collect();
+        let known = refs.iter().filter(|r| !r.contains("_NONE_"));
+        let cards = known.map(|r| json!({ "reference": r })).collect();
+        up.card_api_refs.lock().unwrap().extend(refs);
+        axum::Json(cards)
+    }
+
+    async fn state_with_upstream() -> (Arc<HostState>, Upstream) {
+        let upstream = Upstream::default();
+        let router = Router::new()
+            .route("/api/v2/search", post(search))
+            .route("/api/cards/batch", post(card_batch))
+            .with_state(upstream.clone());
+        let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let url = format!("http://{}/", listener.local_addr().unwrap());
+        tokio::spawn(async move { axum::serve(listener, router).await });
+        let config = AppConfig::from_map(&HashMap::from([
+            ("UNIQUES_API_URL".into(), url.clone()),
+            ("CARDAPI_URL".into(), url),
+        ]))
+        .unwrap();
+        let settings = SettingsCache::from_in_memory(HashMap::new());
+        (HostState::for_tests(config, settings), upstream)
+    }
+
+    fn references(cards: &[Value]) -> Vec<&str> {
+        cards.iter().map(|c| c["reference"].as_str().unwrap()).collect()
+    }
+
+    fn strings<const N: usize>(refs: [&str; N]) -> Vec<String> {
+        refs.map(String::from).to_vec()
+    }
+
+    #[tokio::test]
+    async fn hydration_asks_card_api_for_what_search_api_does_not_know() {
+        let (state, upstream) = state_with_upstream().await;
+        let refs = strings(["alt_core_b_ax_04_u_1", "ALT_CORE_B_AX_04_U_1", " ", "ALT_NEW_C"]);
+        let hydrated = hydrate_cards(&state, &refs, "en").await;
+        assert_eq!(references(&hydrated.cards), ["ALT_CORE_B_AX_04_U_1", "ALT_NEW_C"]);
+        assert!(hydrated.search_error.is_none());
+        assert_eq!(*upstream.card_api_refs.lock().unwrap(), ["ALT_NEW_C"]);
+    }
+
+    #[tokio::test]
+    async fn hydration_reports_cards_left_out_by_a_search_api_failure() {
+        let (state, upstream) = state_with_upstream().await;
+        *upstream.search_status.lock().unwrap() = StatusCode::BAD_GATEWAY;
+
+        let hydrated = hydrate_cards(&state, &strings(["ALT_A_C", "ALT_B_C"]), "en").await;
+        assert_eq!(references(&hydrated.cards), ["ALT_A_C", "ALT_B_C"]);
+        assert!(hydrated.search_error.is_none(), "CardApi knew every card");
+
+        let hydrated = hydrate_cards(&state, &strings(["ALT_A_C", "ALT_NONE_C"]), "en").await;
+        assert_eq!(references(&hydrated.cards), ["ALT_A_C"]);
+        let error = hydrated.search_error.expect("ALT_NONE_C may exist");
+        let response = search_error(&error).into_response();
+        assert_eq!(response.status(), StatusCode::SERVICE_UNAVAILABLE);
+        assert!(response.headers().contains_key(header::RETRY_AFTER));
+    }
+
+    #[tokio::test]
+    async fn owned_uniques_are_asked_by_batches() {
+        let (state, upstream) = state_with_upstream().await;
+        let owned: HashMap<String, i64> =
+            (0..450).map(|i| (format!("ALT_CORE_B_AX_04_U_{i}"), i)).collect();
+        let query = MultiQuery::parse(Some("name=kelon"));
+        let items = fetch_owned_uniques(&state, &owned, &query, "en").await.unwrap();
+        assert_eq!(items.len(), 450);
+        for item in &items {
+            let reference = item["reference"].as_str().unwrap();
+            assert_eq!(item["quantity"].as_i64(), owned.get(reference).copied());
+        }
+        let mut batches = std::mem::take(&mut *upstream.search_batches.lock().unwrap());
+        batches.sort_unstable();
+        assert_eq!(batches, [50, 200, 200]);
+
+        // A reference typed as a name narrows the list, without a request when nothing is left.
+        let query = MultiQuery::parse(Some("name=ALT_CORE_B_BR"));
+        let items = fetch_owned_uniques(&state, &owned, &query, "en").await.unwrap();
+        assert!(items.is_empty());
+        assert!(upstream.search_batches.lock().unwrap().is_empty());
+
+        // SearchApi refuses some filters.
+        *upstream.search_status.lock().unwrap() = StatusCode::BAD_REQUEST;
+        let query = MultiQuery::parse(Some("mainCost=99"));
+        let error = fetch_owned_uniques(&state, &owned, &query, "en").await.unwrap_err();
+        let response = search_error(&error).into_response();
+        assert_eq!(response.status(), StatusCode::BAD_REQUEST);
+    }
 }
