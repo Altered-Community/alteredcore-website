@@ -3,6 +3,11 @@
   flex-direction: column;
   gap: var(--ac-space-4);
 }
+/* The summary, the stats and the illustrations; the lists: one column, two on a phone in landscape. */
+.side,
+.lists {
+  display: contents;
+}
 .stats {
   border-radius: var(--ac-radius-card);
 }
@@ -36,4 +41,20 @@
   justify-content: space-between;
   gap: var(--ac-space-3);
   height: 51px;
+}
+
+@media (min-width: 768px) and (max-width: 1199.98px) and (max-height: 539.98px) {
+  :host {
+    display: grid;
+    grid-template-columns: 280px minmax(0, 1fr);
+    align-items: start;
+    gap: var(--ac-space-3);
+  }
+  .side,
+  .lists {
+    display: flex;
+    flex-direction: column;
+    gap: var(--ac-space-3);
+    min-width: 0;
+  }
 }

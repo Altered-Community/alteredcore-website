@@ -42,6 +42,14 @@
   max-height: calc(var(--ac-visible-height, 100dvh) - 48px - env(safe-area-inset-top));
   padding-bottom: env(safe-area-inset-bottom);
 }
+/* A panel against the right edge of a phone in landscape: clear of the camera cutout on that side. */
+:host(.ac-overlay--drawer) {
+  height: var(--ac-visible-height, 100dvh);
+  max-height: var(--ac-visible-height, 100dvh);
+  padding-right: env(safe-area-inset-right);
+  padding-bottom: env(safe-area-inset-bottom);
+  box-shadow: var(--ac-shadow-dialog);
+}
 :host(.ac-overlay--fullscreen) {
   height: var(--ac-visible-height, 100dvh);
   max-height: var(--ac-visible-height, 100dvh);
@@ -89,6 +97,9 @@
 }
 :host(.ac-overlay--sheet) .head:has(.icon-btn:first-child) {
   padding-left: 8px;
+}
+:host(.ac-overlay--drawer) .head {
+  padding: var(--ac-space-0-5) var(--ac-space-1) var(--ac-space-0-5) var(--ac-space-4);
 }
 .titles {
   flex-grow: 1;
@@ -159,4 +170,20 @@
   cursor: pointer;
   padding: var(--ac-space-2);
   white-space: nowrap;
+}
+
+/* A phone in landscape: the windows take the height there is, less a margin, their body scrolling. */
+@media (min-width: 768px) and (max-width: 1199.98px) and (max-height: 539.98px) {
+  :host(.ac-overlay--dialog:not(.ac-overlay--bare)) {
+    max-height: calc(100dvh - 2 * var(--ac-space-2));
+  }
+  :host(.ac-overlay--dialog.ac-overlay--fill) {
+    height: calc(100dvh - 2 * var(--ac-space-2));
+  }
+  :host(.ac-overlay--dialog) .head {
+    padding-block: var(--ac-space-1);
+  }
+  :host(.ac-overlay--fullscreen) {
+    padding-inline: env(safe-area-inset-left) env(safe-area-inset-right);
+  }
 }

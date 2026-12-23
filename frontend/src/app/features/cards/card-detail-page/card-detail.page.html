@@ -175,7 +175,7 @@
             </div>
           }
 
-          <ac-tabs class="card-detail-tabs" [tabs]="tabs()" [(active)]="activeTab" [appearance]="bp.compact() ? 'pill' : 'underline'" />
+          <ac-tabs class="card-detail-tabs" [tabs]="tabs()" [(active)]="activeTab" [appearance]="bp.narrow() ? 'pill' : 'underline'" />
 
           @switch (activeTab()) {
             @case ('rules') {

@@ -442,6 +442,24 @@ describe('CardSearch tabs parity (browse & builder modes)', () => {
     }
   });
 
+  it('keeps the phone layout in landscape: the search head beside the tabs, never condensed', async () => {
+    const { fixture, el, cleanup } = await setup({ loggedIn: true, browse: true });
+    const bp = TestBed.inject(AcBreakpointService);
+    bp.setWidth(844);
+    bp.setHeight(390);
+    fixture.detectChanges();
+    expect(el.querySelector('.search-head ac-input')).not.toBeNull();
+    expect(el.querySelector('.toolbar .q-inline')).toBeNull();
+
+    const scroll = vi.spyOn(window, 'scrollY', 'get').mockReturnValue(600);
+    window.dispatchEvent(new Event('scroll'));
+    fixture.detectChanges();
+    expect(el.querySelector('.to-top')).not.toBeNull();
+    expect(el.querySelector('.search-head.condensed, .summary-line')).toBeNull();
+    scroll.mockRestore();
+    cleanup();
+  });
+
   it('keeps the card name search input accessible in the toolbar at medium breakpoints and when the desktop rail is collapsed', async () => {
     const { fixture, el, cleanup } = await setup({ loggedIn: true, browse: true });
     const bp = TestBed.inject(AcBreakpointService);

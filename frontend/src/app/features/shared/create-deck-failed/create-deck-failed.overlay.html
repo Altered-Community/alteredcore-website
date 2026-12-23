@@ -5,5 +5,5 @@
 <div class="ac-overlay-footer">
   <button type="button" acButton variant="secondary" class="secondary-action" (click)="ref.close()" i18n="@@shared.createFailed.cancel">Annuler</button>
   <button type="button" acButton variant="secondary" (click)="ref.close('local')" i18n="@@shared.createFailed.local">Créer sur cet appareil</button>
-  <button type="button" acButton icon="rotate-ccw" [size]="bp.compact() ? 'lg' : 'md'" [fullWidth]="bp.compact()" (click)="ref.close('retry')" i18n="@@shared.createFailed.retry">Réessayer</button>
+  <button type="button" acButton icon="rotate-ccw" [size]="bp.narrow() ? 'lg' : 'md'" [fullWidth]="bp.narrow()" (click)="ref.close('retry')" i18n="@@shared.createFailed.retry">Réessayer</button>
 </div>

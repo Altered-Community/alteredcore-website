@@ -1,5 +1,5 @@
 @if (bp.compact()) {
-  <div class="search-head" [class.condensed]="condensed()">
+  <div class="search-head" [class.condensed]="condensed() && !bp.landscape()">
     <div class="search-row">
       <!-- Favoris: the site's favorites search has no name filter, no field. -->
       @if (search.source() !== 'favorites') {
@@ -20,7 +20,7 @@
         }
       </button>
     </div>
-    @if (condensed()) {
+    @if (condensed() && !bp.landscape()) {
       <div class="summary-line">
         <span><strong>{{ totalLabel() }}</strong> · {{ sourceLabel() }}</span>
         @if (sortable()) {

@@ -8,7 +8,7 @@
 //                       main, new; the screens of a deck use a new deck of the account
 //     --base <url>      site to load (default E2E_BASE_URL or http://localhost:8080)
 //     --compare <url>   a second site (another checkout's stack: before / after), drawn as a second row
-//     --viewport <v>    a size of VIEWPORTS in loading.ts: phone-s, phone (default, 390×844), tablet, laptop-s, laptop,
+//     --viewport <v>    a size of VIEWPORTS in loading.ts: phone-s, phone (default, 390×844), phone-landscape, tablet, laptop-s, laptop,
 //                       desktop, wide
 //     --desktop         --viewport desktop (1440×900)
 //     --first-visit     empty cache (default: second visit, the page loaded once before)

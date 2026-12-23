@@ -587,13 +587,13 @@ ac-rich-content {
  * On-screen keyboard (KeyboardInsetTracker, ui/overlay/keyboard-inset.ts): the browser draws it over the page and
  * `100dvh` doesn't shrink, so the sheet or the full-screen page rises above it, at the height it leaves.
  */
-.cdk-global-overlay-wrapper:has(> .ac-overlay-pane--sheet, > .ac-overlay-pane--fullscreen) {
+.cdk-global-overlay-wrapper:has(> .ac-overlay-pane--sheet, > .ac-overlay-pane--fullscreen, > .ac-overlay-pane--drawer) {
   box-sizing: border-box;
   padding-bottom: var(--ac-keyboard-inset, 0px);
 }
 
 /* Its top: the visible area may start below the top of the page (iOS scrolls it to the focused field). */
-.cdk-overlay-container[data-ac-keyboard] .cdk-overlay-pane.ac-overlay-pane--fullscreen {
+.cdk-overlay-container[data-ac-keyboard] .cdk-overlay-pane:is(.ac-overlay-pane--fullscreen, .ac-overlay-pane--drawer) {
   align-self: flex-end;
 }
 
@@ -619,6 +619,10 @@ ac-rich-content {
 
 .ac-overlay-pane--sheet {
   max-height: calc(var(--ac-visible-height, 100dvh) - 48px);
+}
+
+.ac-overlay-pane--drawer {
+  max-height: var(--ac-visible-height, 100dvh);
 }
 
 .ac-overlay-pane ac-overlay-container {
@@ -674,6 +678,20 @@ ac-rich-content {
 .ac-overlay--fullscreen .ac-overlay-footer .secondary-action {
   order: 1;
   height: var(--ac-control-lg);
+}
+
+/* A phone in landscape (ui/layout.services.ts): the windows as high as the screen allows, thinner footers. */
+@media (min-width: 768px) and (max-width: 1199.98px) and (max-height: 539.98px) {
+  .ac-overlay-pane--dialog:not(.ac-overlay-pane--bare, .ac-overlay-pane--fill) {
+    max-height: calc(100dvh - 2 * var(--ac-space-2));
+  }
+
+  .ac-overlay-footer,
+  .ac-overlay--fullscreen .ac-overlay-footer {
+    flex-direction: row;
+    align-items: center;
+    padding: var(--ac-space-2) var(--ac-space-4);
+  }
 }
 
 /* Legacy CMS shortcode card embed styling */

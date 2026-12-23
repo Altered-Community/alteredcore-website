@@ -8,8 +8,8 @@
     acButton
     [variant]="ref.data.danger ? 'danger' : 'primary'"
     [icon]="ref.data.icon"
-    [size]="bp.compact() ? 'lg' : 'md'"
-    [fullWidth]="bp.compact()"
+    [size]="bp.narrow() ? 'lg' : 'md'"
+    [fullWidth]="bp.narrow()"
     (click)="ref.close(true)"
   >{{ ref.data.confirmLabel }}</button>
 </div>

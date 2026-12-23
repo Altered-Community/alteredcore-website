@@ -17,7 +17,7 @@ the site has a light and a dark theme and two densities, nothing else to choose.
 | Path | Role |
 |---|---|
 | `tokens/tokens.css` | **Every raw value**: colours (light and dark), typography, spacing, radii, shadows, control heights (pointer and touch), layout sizes. The only file with hex colours. |
-| `tokens/breakpoints.scss`, `tokens/breakpoints.ts` | The two breakpoints (768, 1200) for media queries and code. CSS cannot read variables in `@media`. |
+| `tokens/breakpoints.scss`, `tokens/breakpoints.ts` | The two breakpoints (768, 1200) and the height of a phone in landscape (540), for media queries and code. CSS cannot read variables in `@media`. |
 | `fonts/` | Figtree, self-hosted (OFL). The only site font: the admin has no font setting. |
 | `css/base.css` | Document defaults, text styles (`ac-text-*`, `ac-prose`), `ac-sr-only`, SPA root defaults. |
 | `css/components/*.css` | The `ac-*` components, one file per family. |
@@ -51,7 +51,7 @@ Full rules and enforcement details live in [AGENTS.md](AGENTS.md) and [docs/toke
 1. **Tokens only (`var(--ac-*)`)** for colours, radii, shadows, spacing, font sizes, and control heights (`--ac-control-sm | md | lg`). Never hard-code hex colours, pixel heights, or `[data-theme]` / `[data-density]` selectors outside `tokens/tokens.css`.
 2. **Components first**: reuse `ac-*` classes ([docs/components/README.md](docs/components/README.md)) and Angular primitives (`frontend/src/app/ui/`). Domain-specific pieces stay in their feature folder and consume `--ac-*` tokens.
 3. **Icons**: Lucide names via `<ac-icon name="trash-2" />` (`frontend/`) or `acIcon('trash-2')` (standalone JS). Altered game glyphs (`fak fa-collection`, `assets/font/alteredicons.css`) stay as they are.
-4. **Accessibility & breakpoints**: native `<button>` / `<a>` / `<input>`, `aria-label` on icon-only buttons, clickable targets ≥ `--ac-hit-min`, WCAG AA in both themes, and only the `768px` / `1200px` breakpoints (`@media (hover: hover)` for `:hover`).
+4. **Accessibility & breakpoints**: native `<button>` / `<a>` / `<input>`, `aria-label` on icon-only buttons, clickable targets ≥ `--ac-hit-min`, WCAG AA in both themes, and only the `768px` / `1200px` breakpoints, with `540px` high for a phone in landscape ([docs/tokens.md](docs/tokens.md)) (`@media (hover: hover)` for `:hover`).
 
 ## Using it
 

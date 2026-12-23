@@ -27,7 +27,8 @@
   grid-template-columns: repeat(3, minmax(0, 1fr));
   gap: var(--ac-space-2);
 }
-@media (min-width: 768px) {
+/* Not the compact layout: wider than a phone upright, and not a phone in landscape (AcBreakpointService.compact). */
+@media (min-width: 768px) and (min-height: 540px), (min-width: 1200px) {
   .grid,
   .grid.dense {
     grid-template-columns: repeat(auto-fill, minmax(120px, 1fr));
@@ -50,6 +51,14 @@
   .grid.dense ac-card-tile {
     width: min(100%, calc(var(--ac-card-tile-max-h) * 5 / 7));
     justify-self: start;
+  }
+}
+/* A phone in landscape: six cards a row or more. */
+@media (min-width: 768px) and (max-width: 1199.98px) and (max-height: 539.98px) {
+  .grid,
+  .grid.dense {
+    grid-template-columns: repeat(auto-fill, minmax(112px, 1fr));
+    gap: var(--ac-space-2);
   }
 }
 .empty {

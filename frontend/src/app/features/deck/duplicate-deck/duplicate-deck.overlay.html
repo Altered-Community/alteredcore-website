@@ -23,7 +23,7 @@
 </div>
 <div class="ac-overlay-footer">
   <button acButton variant="secondary" class="secondary-action" [disabled]="busy()" (click)="ref.close()" i18n="@@deck.duplicate.cancel">Annuler</button>
-  <button acButton icon="copy-plus" [size]="bp.compact() ? 'lg' : 'md'" [fullWidth]="bp.compact()" [disabled]="busy()" (click)="submit()">
+  <button acButton icon="copy-plus" [size]="bp.narrow() ? 'lg' : 'md'" [fullWidth]="bp.narrow()" [disabled]="busy()" (click)="submit()">
     @if (busy()) {
       <ng-container i18n="@@deck.duplicate.busy">Duplication…</ng-container>
     } @else {
