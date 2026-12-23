@@ -1,0 +1,45 @@
+name: Deck builder release
+
+# A tag `deckbuilder-vX.Y.Z` publishes a GitHub release with the package to install (`frontend/src/deckbuilder/README.md`).
+on:
+  push:
+    tags: ['deckbuilder-v*']
+
+permissions:
+  contents: read
+
+jobs:
+  version:
+    name: Version of the tag
+    runs-on: ubuntu-latest
+    outputs:
+      version: ${{ steps.version.outputs.version }}
+    steps:
+      - id: version
+        run: echo "version=${GITHUB_REF_NAME#deckbuilder-v}" >> "$GITHUB_OUTPUT"
+
+  package:
+    name: Package
+    needs: version
+    uses: ./.github/workflows/deck-builder.yml
+    with:
+      version: ${{ needs.version.outputs.version }}
+
+  release:
+    # Runs no code of the repository: it only publishes the tested archive.
+    name: Publish
+    needs: package
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
+        with:
+          name: deck-builder
+          path: package
+      - name: Create the release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release create "$GITHUB_REF_NAME" package/*.tgz --repo "$GITHUB_REPOSITORY" --verify-tag --latest=false \
+            --title "Deck builder ${GITHUB_REF_NAME#deckbuilder-}" --generate-notes

@@ -1,0 +1,63 @@
+name: Deck builder package
+
+# The deck builder for another application (`frontend/src/deckbuilder`): builds the package and runs it in a page that
+# is not the site (`tests/e2e/deckbuilder`). Called by plugins-ci.yml and deck-builder-release.yml.
+on:
+  workflow_call:
+    inputs:
+      version:
+        type: string
+        default: 0.0.0
+
+permissions:
+  contents: read
+
+jobs:
+  package:
+    name: Build and test
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
+        with:
+          node-version: '22'
+          cache: npm
+          cache-dependency-path: |
+            shared/card-renderer/package-lock.json
+            frontend/package-lock.json
+            tests/e2e/package-lock.json
+      - name: Install shared card renderer
+        working-directory: shared/card-renderer
+        run: npm ci
+      - name: Install
+        working-directory: frontend
+        run: npm ci
+      - name: Build the package
+        working-directory: frontend
+        env:
+          VERSION: ${{ inputs.version }}
+        run: npm run deck-builder:package -- "$VERSION"
+      - uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830 # v4.3.0
+        with:
+          path: ~/.cache/ms-playwright
+          key: playwright-${{ runner.os }}-${{ hashFiles('tests/e2e/package-lock.json') }}
+      - name: Install Playwright
+        working-directory: tests/e2e
+        run: npm ci && npx playwright install --with-deps chromium
+      - name: Run the package in another page
+        working-directory: tests/e2e
+        run: npm run deck-builder
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: deck-builder
+          path: frontend/dist-deckbuilder/altered-deckbuilder-*.tgz
+          if-no-files-found: error
+          retention-days: 14
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        if: failure()
+        with:
+          name: deck-builder-test-results
+          path: tests/e2e/test-results
+          if-no-files-found: ignore
+          retention-days: 14

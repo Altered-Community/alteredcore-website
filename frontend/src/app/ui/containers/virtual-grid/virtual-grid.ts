@@ -1,4 +1,5 @@
 import { Component, DestroyRef, ElementRef, afterNextRender, computed, effect, inject, input, signal } from '@angular/core';
+import { onPageScroll } from '../../../core/host/scroller';
 
 /** Rows `[start, end)` to render: those within `overscan` viewports of the visible part of the grid. */
 export function visibleRows(opts: { top: number; viewport: number; rowHeight: number; overscan: number; rowCount: number }): {
@@ -20,7 +21,7 @@ export function visibleRows(opts: { top: number; viewport: number; rowHeight: nu
  * of the same height, so the page keeps its full length. The parent renders `slice()` itself, as
  * projected content (`@for (item of grid.slice(); …)`, position `grid.first() + $index`), then its
  * tail (skeletons) when `atEnd()`. The host is the grid: the parent sets its columns and gaps with a
- * class. Cells must all have the height of the first one (card tiles). Scrolls with the window.
+ * class. Cells must all have the height of the first one (card tiles). Scrolls with the page.
  */
 @Component({
   selector: 'ac-virtual-grid',
@@ -92,11 +93,11 @@ export class AcVirtualGrid<T> {
           : null;
       // Border box: observe width / column-count changes; height-only changes from scroll swaps or new pages skip re-measuring `rowHeight`.
       resize?.observe(el, { box: 'border-box' });
-      addEventListener('scroll', schedule, { passive: true });
+      const stopScroll = onPageScroll(schedule);
       addEventListener('resize', schedule, { passive: true });
       this.destroyRef.onDestroy(() => {
         resize?.disconnect();
-        removeEventListener('scroll', schedule);
+        stopScroll();
         removeEventListener('resize', schedule);
       });
     });

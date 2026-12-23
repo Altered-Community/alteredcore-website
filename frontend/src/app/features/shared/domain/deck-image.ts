@@ -18,9 +18,11 @@ export interface DeckImageSource {
  *
  * A guest deck, kept on this device, is unknown to the decks API: its hero and cards are sent instead, and its image
  * has no QR code (the deck has no page).
+ *
+ * Null without the site.
  */
 export function deckImageSource(id: string, guest?: Deck | null): DeckImageSource | null {
-  if (!id) return null;
+  if (!id || !hostConfig().features.siteApi) return null;
   const params = new URLSearchParams(guest ? { lang: cardLocale() } : { id, lang: cardLocale() });
   const base = hostConfig().baseUrl.replace(/\/$/, '');
   const url = `${base}/api/cards/deck-image?${params}`;

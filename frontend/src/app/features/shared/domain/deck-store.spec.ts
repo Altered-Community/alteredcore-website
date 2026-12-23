@@ -4,6 +4,7 @@ import { ApplicationRef, signal } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
 import { of } from 'rxjs';
 import { AuthSession } from '../../../core/host/auth-session';
+import { hostConfig, setHostConfig } from '../../../core/host/host-config';
 import { resetRuntimeConfigForTests, setRuntimeConfigForTests } from '../../../core/bootstrap/site-bootstrap.service';
 import { CardCatalogService } from './card-catalog.service';
 import { DeckCreateFailurePrompt, type DeckCreateFailureChoice } from './deck-create-failure';
@@ -221,6 +222,21 @@ describe('DeckStore (guest mode)', () => {
     expect(line.mainCost).toBe(1);
     expect(localizedText(line.mainEffect, 'fr')).toContain('Effet expert');
     expect(store.groups().map((g) => g.id)).toEqual(['characters']);
+  });
+
+  it('tells the page of a server deck copied to this browser, not of a copy of a guest deck', async () => {
+    const guestCopy = vi.fn();
+    setHostConfig({ ...hostConfig(), guestCopy });
+    store.create({ name: 'D', hero, format: 'standard', isPublic: false });
+    store.duplicateToGuest('Copie');
+    expect(guestCopy).not.toHaveBeenCalled();
+
+    store.load('srv-1');
+    TestBed.tick();
+    http.expectOne((r) => r.url.endsWith('/api/decks/srv-1')).flush({ id: 'srv-1', name: 'Serveur', format: 'standard', isPublic: true, cards: [] });
+    await settle();
+    const id = store.duplicateToGuest('Copie');
+    expect(guestCopy).toHaveBeenCalledExactlyOnceWith({ id, sourceId: 'srv-1' });
   });
 
   it('reports unknown guest decks', () => {

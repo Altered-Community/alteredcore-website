@@ -1,0 +1,15 @@
+/* What has to be in the document: browsers ignore @font-face inside a shadow root. */
+@use '../../../design-system/fonts/fonts.css';
+
+@font-face {
+  font-family: 'Altered Icons';
+  font-display: block;
+  src: url('../../../assets/card-renderer/fonts/alteredicons.woff2') format('woff2');
+}
+
+/* Scroll lock of the CDK, set on <html> while a window is open. */
+html.cdk-global-scrollblock {
+  position: fixed;
+  width: 100%;
+  overflow-y: scroll;
+}

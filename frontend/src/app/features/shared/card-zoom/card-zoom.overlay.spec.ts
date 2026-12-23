@@ -4,6 +4,7 @@ import { Router, provideRouter } from '@angular/router';
 import { Subject, of, throwError } from 'rxjs';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { AuthSession } from '../../../core/host/auth-session';
+import { DEFAULT_HOST_CONFIG, setHostConfig } from '../../../core/host/host-config';
 import { HostService } from '../../../core/host/host.service';
 import { AcOverlayRef, AcOverlayService } from '../../../ui/overlay';
 import { ALT_ART_PICKER_OPENER } from '../domain/alt-art-picker.token';
@@ -229,6 +230,18 @@ describe('CardZoomOverlay', () => {
     expect(goSpy).not.toHaveBeenCalled();
     expect(overlay.openCount).toBe(0);
     expect(router.url).toMatch(/^\/pages\/card\?ref=ALT_CORE_B_AX_01_C&card_lang=/);
+  });
+
+  it('links to the card page of the site in a new tab where the page has no such route', () => {
+    setHostConfig({ ...DEFAULT_HOST_CONFIG, baseUrl: 'https://site.test', features: { ...DEFAULT_HOST_CONFIG.features, cardPage: 'link' } });
+    try {
+      const { fixture } = setup({ data: { card: SAMPLE_CARD } });
+      const link = (fixture.nativeElement as HTMLElement).querySelector<HTMLAnchorElement>('a.detail');
+      expect(link?.href).toBe('https://site.test/pages/card?ref=ALT_CORE_B_AX_01_C&card_lang=fr');
+      expect(link?.target).toBe('_blank');
+    } finally {
+      setHostConfig(DEFAULT_HOST_CONFIG);
+    }
   });
 
   it('computes fresh sibling controls on returning to initial card and syncs dialog title', () => {

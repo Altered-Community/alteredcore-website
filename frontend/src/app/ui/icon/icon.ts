@@ -1,7 +1,6 @@
 import { Component, computed, inject, input } from '@angular/core';
 import { DomSanitizer, type SafeHtml } from '@angular/platform-browser';
 import { HostService } from '../../core/host/host.service';
-import { sanitizeSafeBaseUrl } from '../../core/http/safe-url';
 import { AC_ICONS, BRAND_ICONS, FA_ICON_MAP, type AcIconName } from './icon-data.generated';
 
 export { AC_ICONS, type AcIconName };
@@ -26,10 +25,6 @@ const inlineMarkupCache = new Map<AcIconName, SafeHtml>();
 
 function isSafeSpriteName(name: string): boolean {
   return SAFE_ICON_NAME.test(name) && !Object.hasOwn(Object.prototype, name);
-}
-
-function sanitizeBaseUrl(raw: string): string {
-  return sanitizeSafeBaseUrl(raw);
 }
 
 /**
@@ -135,13 +130,10 @@ export class AcIcon {
         markup: this.trustInlineMarkup(resolved.name),
       };
     }
-    const base = sanitizeBaseUrl(this.host.baseUrl());
-    const version = this.host.spriteVersion();
-    const qs = version ? `?v=${encodeURIComponent(version)}` : '';
     return {
       kind: 'sprite',
       spin: forceSpin || resolved.spin,
-      href: `${base}/design-system/icons/sprite.svg${qs}#${resolved.name}`,
+      href: `${this.host.iconsUrl()}#${resolved.name}`,
     };
   });
 

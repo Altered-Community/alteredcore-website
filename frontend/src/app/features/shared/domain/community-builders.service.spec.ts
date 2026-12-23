@@ -3,6 +3,7 @@ import { HttpTestingController, provideHttpClientTesting } from '@angular/common
 import { TestBed } from '@angular/core/testing';
 import { lastValueFrom } from 'rxjs';
 import { resetRuntimeConfigForTests, setRuntimeConfigForTests } from '../../../core/bootstrap/site-bootstrap.service';
+import { DEFAULT_HOST_CONFIG, setHostConfig } from '../../../core/host/host-config';
 import { CommunityBuildersService } from './community-builders.service';
 
 describe('CommunityBuildersService', () => {
@@ -27,6 +28,11 @@ describe('CommunityBuildersService', () => {
     expect(req.request.method).toBe('GET');
     req.flush([{ title: 'Builder A', description: 'Desc', image: null, url: 'https://example.test' }]);
     await expect(promise).resolves.toEqual([{ title: 'Builder A', description: 'Desc', image: null, url: 'https://example.test' }]);
+  });
+
+  it('asks nothing without the site', async () => {
+    setHostConfig({ ...DEFAULT_HOST_CONFIG, features: { ...DEFAULT_HOST_CONFIG.features, siteApi: false } });
+    await expect(lastValueFrom(service.list())).resolves.toEqual([]);
   });
 
   it('returns an empty array on non-array responses and HTTP errors', async () => {

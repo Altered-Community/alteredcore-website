@@ -28,7 +28,7 @@ describe('resolveIcon & AcIcon', () => {
     TestBed.configureTestingModule({
       imports: [AcIcon],
     });
-    setHostConfig({ ...DEFAULT_HOST_CONFIG, baseUrl: '/sub' });
+    setHostConfig({ ...DEFAULT_HOST_CONFIG, iconsUrl: '/sub/sprite.svg?v=1' });
 
     const fixture = TestBed.createComponent(AcIcon);
     fixture.componentRef.setInput('name', 'fak fa-collection');
@@ -42,7 +42,7 @@ describe('resolveIcon & AcIcon', () => {
     fixture.componentRef.setInput('name', 'key');
     fixture.detectChanges();
     const useEl = host.querySelector('svg.ac-icon use');
-    expect(useEl?.getAttribute('href')).toBe('/sub/design-system/icons/sprite.svg#key');
+    expect(useEl?.getAttribute('href')).toBe('/sub/sprite.svg?v=1#key');
 
     fixture.componentRef.setInput('name', 'no-such-script"');
     fixture.detectChanges();
@@ -69,20 +69,5 @@ describe('resolveIcon & AcIcon', () => {
     fixture.componentRef.setInput('spin', false);
     fixture.detectChanges();
     expect(host.querySelector('svg.ac-icon.ac-icon--spin')).toBeNull();
-  });
-
-  it('rejects backslash and protocol-relative baseUrl values in sprite hrefs (NUB-002)', () => {
-    for (const badBase of ['/\\evil.com', '//evil.com', 'javascript:alert(1)']) {
-      TestBed.resetTestingModule();
-      TestBed.configureTestingModule({
-        imports: [AcIcon],
-      });
-      setHostConfig({ ...DEFAULT_HOST_CONFIG, baseUrl: badBase });
-      const fixture = TestBed.createComponent(AcIcon);
-      fixture.componentRef.setInput('name', 'key');
-      fixture.detectChanges();
-      const useEl = (fixture.nativeElement as HTMLElement).querySelector('svg.ac-icon use');
-      expect(useEl?.getAttribute('href')).toBe('/design-system/icons/sprite.svg#key');
-    }
   });
 });

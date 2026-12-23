@@ -6,7 +6,8 @@ import { hostConfig } from './host-config';
 export class HostService {
   readonly baseUrl = computed(() => hostConfig().baseUrl);
   readonly siteName = computed(() => hostConfig().siteName);
-  readonly spriteVersion = computed(() => hostConfig().spriteVersion);
+  readonly iconsUrl = computed(() => hostConfig().iconsUrl);
+  readonly cardAssetsUrl = computed(() => hostConfig().cardAssetsUrl);
 
   readonly cardsApiUrl = computed(() => hostConfig().services.cards);
   readonly cardApiUrl = computed(() => hostConfig().services.cardApi);
@@ -17,11 +18,13 @@ export class HostService {
   readonly collectionApiUrl = computed(() => hostConfig().services.collection);
   readonly ownershipApiUrl = computed(() => hostConfig().services.ownership);
 
+  readonly siteApi = computed(() => hostConfig().features.siteApi);
   readonly cardsEnabled = computed(() => hostConfig().features.cards);
   readonly ownershipEnabled = computed(() => hostConfig().features.ownership);
   readonly equinoxImportEnabled = computed(() => hostConfig().features.equinoxImport);
-  readonly cardPageAvailable = computed(() => hostConfig().features.cardPage);
+  readonly cardPage = computed(() => hostConfig().features.cardPage);
   readonly altArtsPageAvailable = computed(() => hostConfig().features.altArtsPage);
+  readonly renderedCards = computed(() => hostConfig().features.renderedCards);
 
   /** URL of a path of the site (`/api/…`, `/assets/…`). */
   siteUrl(path: string): string {
