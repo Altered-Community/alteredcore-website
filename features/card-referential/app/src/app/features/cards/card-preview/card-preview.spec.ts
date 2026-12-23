@@ -195,4 +195,24 @@ describe('CardPreview', () => {
     fixture.detectChanges();
     expect(fixture.componentInstance.reminderMode()).toBe('printed');
   });
+
+  it('hides the Printed button when hidePrinted is true and restores it when false', () => {
+    const fixture = TestBed.createComponent(CardPreview);
+    fixture.componentRef.setInput('card', SAMPLE_CARD);
+    fixture.componentRef.setInput('reminderMode', 'expert');
+    fixture.componentRef.setInput('hidePrinted', true);
+    fixture.detectChanges();
+
+    const el = fixture.nativeElement as HTMLElement;
+    let buttons = Array.from(el.querySelectorAll<HTMLButtonElement>('.cr-preview-reminders .ac-segmented button'));
+    expect(buttons).toHaveLength(2);
+    expect(buttons.map((b) => b.textContent?.trim())).toEqual(['Débutant', 'Expert']);
+    expect(buttons[1].getAttribute('aria-pressed')).toBe('true');
+
+    fixture.componentRef.setInput('hidePrinted', false);
+    fixture.detectChanges();
+    buttons = Array.from(el.querySelectorAll<HTMLButtonElement>('.cr-preview-reminders .ac-segmented button'));
+    expect(buttons).toHaveLength(3);
+    expect(buttons.map((b) => b.textContent?.trim())).toEqual(['Imprimé', 'Débutant', 'Expert']);
+  });
 });

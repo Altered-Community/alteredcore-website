@@ -7,6 +7,21 @@ import { AcIcon } from '../../../ui/icon/icon';
 import { CardForge } from '../card-forge/card-forge';
 import { CreateFamily } from '../create-family/create-family';
 
+/**
+ * Whether the newest Published search-index build is older than the newest Published CardsData release.
+ * Uses max(version) on both sides (a manual rebuild of an older release must not pin the badge forever) and
+ * stays false while any build is Queued/Building (e.g. the ~5 s auto-index right after a release).
+ */
+export function computeIndexBehind(
+  releases: readonly { status: string; version: number }[],
+  builds: readonly { status: string; releaseVersion: number }[],
+): boolean {
+  if (builds.some((b) => b.status === 'Queued' || b.status === 'Building')) return false;
+  const latestRel = Math.max(0, ...releases.filter((r) => r.status === 'Published').map((r) => r.version));
+  const latestIdx = Math.max(0, ...builds.filter((b) => b.status === 'Published').map((b) => b.releaseVersion));
+  return latestRel > 0 && latestIdx < latestRel;
+}
+
 @Component({
   selector: 'ac-cards-section',
   imports: [AcIcon, CardForge, CreateFamily],
@@ -31,14 +46,15 @@ export class CardsSection {
 
   private listSeq = 0;
 
+  protected readonly canEdit = computed(() => !!this.store.context()?.sections.cards.canEdit);
+
   protected readonly mode = computed<'search' | 'create' | 'forge'>(() => {
     const s = this.nav.state();
-    if (s.creating) return 'create';
+    // `&new=1` only mounts the creation form for editors; read-only actors fall back to the search list.
+    if (s.creating && this.canEdit()) return 'create';
     if (s.familyId || s.printRef) return 'forge';
     return 'search';
   });
-
-  protected readonly canEdit = computed(() => !!this.store.context()?.sections.cards.canEdit);
   protected readonly canAccessReleases = computed(() => !!this.store.context()?.sections.releases?.access);
   protected readonly releaseBadgeCount = computed(() => {
     const pending = this.pendingChanges();
@@ -51,16 +67,16 @@ export class CardsSection {
     const pending = this.pendingChanges();
     const stale = this.staleCount();
     if (pending > 0 && stale > 0) {
-      return $localize`:@@cards.releasesTitlePendingAndVisuals:${pending}:pending: modification(s) en attente et ${stale}:stale: visuel(s) à régénérer lors de la release.`;
+      return $localize`:@@cards.releasesTitlePendingAndVisuals:${pending}:pending: modification(s) non exportée(s) dans CardsData et ${stale}:stale: visuel(s) à régénérer lors de la release.`;
     }
     if (pending > 0) {
-      return $localize`:@@cards.releasesTitlePending:${pending}:pending: modification(s) en attente de publication.`;
+      return $localize`:@@cards.releasesTitlePending:${pending}:pending: modification(s) non encore exportée(s) dans une release CardsData.`;
     }
     if (stale > 0) {
       return $localize`:@@cards.releasesTitleVisuals:${stale}:stale: visuel(s) à régénérer lors de la release.`;
     }
     if (this.indexBehind()) {
-      return $localize`:@@cards.releasesTitleIndex:Index de recherche en retard sur la dernière release.`;
+      return $localize`:@@cards.releasesTitleIndex:Instantané de l'index de recherche en retard sur la dernière release CardsData. Les éditions publiées des cartes non-uniques sont déjà synchronisées en direct ; seule la reconstruction depuis la release (Uniques comprises) reste à lancer.`;
     }
     return $localize`:@@cards.releasesTitleUpToDate:Aucune modification en attente.`;
   });
@@ -101,9 +117,7 @@ export class CardsSection {
       this.pendingChanges.set(relRes.pendingChanges ?? 0);
     }
     if (relRes && idxRes) {
-      const latestRel = (relRes.releases ?? []).find((r) => r.status === 'Published')?.version ?? 0;
-      const latestIdx = (idxRes.builds ?? []).find((b) => b.status === 'Published')?.releaseVersion ?? 0;
-      this.indexBehind.set(latestRel > 0 && latestIdx < latestRel);
+      this.indexBehind.set(computeIndexBehind(relRes.releases ?? [], idxRes.builds ?? []));
     }
   }
 

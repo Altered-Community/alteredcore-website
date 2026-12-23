@@ -6,14 +6,14 @@
         <ng-container i18n="@@history.title">Référentiel · Historique</ng-container>
       </h1>
       <p class="ac-page-header__subtitle" i18n="@@history.subtitle">
-        Suivre les modifications en cours (brouillons) et publiées par domaine et par niveau, inspecter les écarts et annuler proprement une action.
+        Suivre les modifications en attente de release et publiées par domaine et par niveau, inspecter les écarts et annuler proprement une action.
       </p>
     </div>
     <div class="ac-row ac-row--wrap">
       @if (draftCount() > 0 && !isDetailMode()) {
         <button type="button" class="ac-button ac-button--secondary ac-button--sm" (click)="setStatus(filters().status === 'draft' ? '' : 'draft')">
           <span class="ac-badge ac-badge--orange">{{ draftCount() }}</span>
-          <ng-container i18n="@@history.draftsPending">brouillon(s) en cours</ng-container>
+          <ng-container i18n="@@history.draftsPending">modification(s) en attente de release</ng-container>
         </button>
       }
       @if (store.context()?.sections?.releases?.access) {
@@ -136,8 +136,8 @@
         <div class="ac-field">
           <label class="ac-field__label" for="cr-hist-status" i18n="@@history.filterLifecycle">Cycle de vie</label>
           <select id="cr-hist-status" class="ac-select" (change)="setStatus($any($event.target).value)">
-            <option value="" [selected]="filters().status === ''" i18n="@@history.lifecycleAll">Tous (Brouillons + Publiées)</option>
-            <option value="draft" [selected]="filters().status === 'draft'" i18n="@@history.statusDraft">En cours (Draft)</option>
+            <option value="" [selected]="filters().status === ''" i18n="@@history.lifecycleAll">Tous (En attente de release + Publiées)</option>
+            <option value="draft" [selected]="filters().status === 'draft'" i18n="@@history.statusDraft">En attente de release</option>
             <option value="published" [selected]="filters().status === 'published'" i18n="@@history.statusPublished">Publiées</option>
           </select>
         </div>
@@ -250,7 +250,7 @@
                 >
                   <div class="ac-row ac-row--wrap cr-action-card__badges">
                     @if (item.isDraft) {
-                      <span class="ac-badge ac-badge--orange" i18n="@@history.statusDraftShort">Draft</span>
+                      <span class="ac-badge ac-badge--orange" i18n="@@history.statusDraftShort">En attente de release</span>
                     } @else if (item.releaseVersion) {
                       <span class="ac-badge ac-badge--green">v{{ item.releaseVersion }}</span>
                     }
