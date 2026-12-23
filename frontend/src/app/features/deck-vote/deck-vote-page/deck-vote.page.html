@@ -118,7 +118,7 @@
               (dragleave)="onDragLeave('t-' + tier.points, $event)"
               (drop)="onDrop(tier.points, $event)"
             >
-              @for (deck of decksInTier(tier.points); track deck.id) {
+              @for (deck of decksByTier().get(tier.points) ?? []; track deck.id) {
                 <ng-container *ngTemplateOutlet="deckTile; context: { $implicit: deck }" />
               } @empty {
                 @if (!selectedDeckId() && canVote()) {

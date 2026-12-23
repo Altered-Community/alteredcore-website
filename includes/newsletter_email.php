@@ -59,7 +59,7 @@ function newsletterSiteUrl(): string
     if (defined('NEWSLETTER_SITE_URL') && NEWSLETTER_SITE_URL !== '') {
         return rtrim(NEWSLETTER_SITE_URL, '/');
     }
-    return request_scheme() . '://' . ($_SERVER['HTTP_HOST'] ?? 'localhost') . BASE_URL;
+    return acCanonicalOrigin() . BASE_URL;
 }
 
 /** Path relative to the site root of a site URL ('/x', 'x', '../x'), null for external ones. */

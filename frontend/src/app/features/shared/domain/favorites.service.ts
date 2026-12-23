@@ -27,27 +27,33 @@ export class FavoritesService {
   private readonly pending = new Set<string>();
   private readonly localOverrides = new Map<string, boolean>();
   private loading = false;
+  private readonly retryTick = signal(0);
   private sessionGen = 0;
   /** Favorites can be read and changed: a signed-in user on the site while cards feature is active. */
   readonly enabled = computed(() => this.auth.isLoggedIn() && this.features.isActive('cards'));
+  /** True when the initial favorites load failed (recoverable via `retry()`). */
+  readonly loadError = signal(false);
   /** Monotonically incremented whenever a `toggle()` fails (HTTP error or `{ ok: false }`). */
   readonly lastError = signal(0);
 
   constructor() {
     effect((onCleanup) => {
       const user = this.enabled() ? this.auth.username() : null;
+      this.retryTick();
       const gen = ++this.sessionGen;
       untracked(() => {
         this.refs.set(new Set());
         this.pending.clear();
         this.localOverrides.clear();
         this.loading = false;
+        this.loadError.set(false);
         if (!user) return;
         this.loading = true;
         const sub = this.loadAll().subscribe({
           next: (refs) => {
             if (gen !== this.sessionGen) return;
             this.loading = false;
+            this.loadError.set(false);
             const merged = new Set(refs);
             for (const [ref, favorited] of this.localOverrides) {
               if (favorited) merged.add(ref);
@@ -59,12 +65,17 @@ export class FavoritesService {
           error: () => {
             if (gen !== this.sessionGen) return;
             this.loading = false;
+            this.loadError.set(true);
             this.localOverrides.clear();
           },
         });
         onCleanup(() => sub.unsubscribe());
       });
     });
+  }
+
+  retry(): void {
+    this.retryTick.update((n) => n + 1);
   }
 
   has(reference: string): boolean {

@@ -78,6 +78,7 @@ export class AcSelect extends ValueAccessor<string> {
   protected readonly positions = POSITIONS;
   protected readonly scrollStrategy = createRepositionScrollStrategy(this.injector);
   protected readonly open = signal(false);
+  protected readonly searchFocused = signal(false);
   protected readonly query = signal('');
   /** Width of the field when the list opens: the panel is at least as wide. */
   protected readonly panelMinWidth = signal(0);
@@ -351,6 +352,7 @@ export class AcSelect extends ValueAccessor<string> {
 
   private dismiss(): void {
     this.open.set(false);
+    this.searchFocused.set(false);
     this.query.set('');
   }
 }

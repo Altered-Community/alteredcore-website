@@ -37,6 +37,9 @@ function deckPreviewValidId(string $id): bool {
  * are never echoed into cached responses.
  */
 function deckPreviewSiteUrl(): string {
+    if (function_exists('acCanonicalOrigin')) {
+        return acCanonicalOrigin();
+    }
     if (defined('SITE_URL') && SITE_URL !== '') return rtrim((string)SITE_URL, '/');
     $host = is_string($_SERVER['HTTP_HOST'] ?? null) ? strtolower($_SERVER['HTTP_HOST']) : '';
     return preg_match('#^[a-z0-9]([a-z0-9-]*[a-z0-9])?(\.[a-z0-9]([a-z0-9-]*[a-z0-9])?)*(:\d{1,5})?$#', $host)

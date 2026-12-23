@@ -14,18 +14,18 @@ import { defer, from, switchMap } from 'rxjs';
 import { appRoutes } from './app.routes';
 import { AuthService, AuthSession } from './core/auth/auth.service';
 import { SiteBootstrapService } from './core/bootstrap/site-bootstrap.service';
-import { ALT_ART_PICKER_OPENER, type AltArtPickerOpener } from './features/shared/domain/alt-art-picker.token';
-import { DeckCreateFailurePrompt } from './features/shared/domain/deck-create-failure';
-import { RICH_CARD_LOADER } from './ui/rich-content/rich-card-loader';
 import { authExpiryInterceptor } from './core/http/auth-expiry.interceptor';
 import { prefetchInterceptor } from './core/http/prefetch.interceptor';
 import { siteCsrfInterceptor } from './core/http/site-csrf.interceptor';
 import { AcTitleStrategy } from './core/router/ac-title.strategy';
 import { handleStaleChunkNavigationError } from './core/router/chunk-error.handler';
+import { DecksListReuseStrategy } from './core/router/list-reuse.strategy';
 import { SiteUrlSerializer } from './core/router/site-url.serializer';
 import { cardsSetFallbackInterceptor } from './features/cards/cards-set-fallback.interceptor';
-import { DecksListReuseStrategy } from './features/decks/decks-list-reuse';
-import { OverlayDeckCreateFailurePrompt } from './features/shared/create-deck-failed/create-deck-failed.overlay';
+import { ALT_ART_PICKER_OPENER, type AltArtPickerOpener } from './features/shared/domain/alt-art-picker.token';
+import { DeckCreateFailurePrompt, type DeckCreateFailureChoice } from './features/shared/domain/deck-create-failure';
+import { RICH_CARD_LOADER } from './ui/rich-content/rich-card-loader';
+import { AcOverlayService } from './ui/overlay';
 
 export const appConfig: ApplicationConfig = {
   providers: [
@@ -41,7 +41,24 @@ export const appConfig: ApplicationConfig = {
     { provide: RouteReuseStrategy, useClass: DecksListReuseStrategy },
     { provide: TitleStrategy, useClass: AcTitleStrategy },
     { provide: AuthSession, useExisting: AuthService },
-    { provide: DeckCreateFailurePrompt, useClass: OverlayDeckCreateFailurePrompt },
+    {
+      provide: DeckCreateFailurePrompt,
+      useFactory: () => {
+        const overlay = inject(AcOverlayService);
+        return {
+          ask: (message: string) =>
+            defer(() =>
+              from(import('./features/shared/create-deck-failed/create-deck-failed.overlay')).pipe(
+                switchMap((m) =>
+                  m.openCreateDeckFailed(overlay, message).afterClosed.pipe(
+                    switchMap((choice) => [choice ?? ('cancel' as DeckCreateFailureChoice)]),
+                  ),
+                ),
+              ),
+            ),
+        } satisfies DeckCreateFailurePrompt;
+      },
+    },
     {
       provide: RICH_CARD_LOADER,
       useFactory: () => {

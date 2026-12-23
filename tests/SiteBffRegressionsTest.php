@@ -519,6 +519,8 @@ function reSearchTournaments(array $p): array { return ['tournaments' => [], 'to
 function reGeocodeCity(string $c): ?array { return null; }
 function reFormatDate(string $d, string $l): string { return $d; }
 function rePhysStartInstantIso(string $d, string $loc): ?string { return null; }
+function rePhysBeginTzCacheBatch(): void {}
+function rePhysFlushTzCacheBatch(): void {}
 function reFormatTournamentFormat(string $f, string $l): string { return $f; }
 function reLoadBgaTournamentsJson(): array {
     return [
@@ -1119,3 +1121,30 @@ assertTrue(
     !str_contains($rebuilderSpec, "unique.getByRole('list', { name: 'Puissances' })"),
     'rebuilder.spec.ts does not query aria-hidden decorative <ac-unique-card> via getByRole'
 );
+
+// 15. Hardening wave checks (auth, session locks, SW, offline, config, DB timeout, frontier)
+assertTrue(str_contains($localLoginSrc, 'AND is_admin = 1'), 'auth/local-login.php checks is_admin = 1 on admin username login');
+assertTrue(str_contains($localLoginSrc, 'localAuthIdentifierThrottleKey('), 'auth/local-login.php throttles by IP+identifier');
+assertTrue(str_contains($localRegSrc, "GET_LOCK(") && str_contains($localRegSrc, "RELEASE_LOCK("), 'auth/local-register.php serializes registration with GET_LOCK/RELEASE_LOCK');
+$localLogoutSrc = (string)file_get_contents($rootDir . '/auth/local-logout.php');
+assertTrue(str_contains($localLogoutSrc, "hash('sha256', \$rawRemember)"), 'auth/local-logout.php revokes local_remember token hash when session userId is 0');
+assertTrue(str_contains($kcCbSrc, 'session_write_close()') && str_contains($kcCbSrc, 'acCanonicalOrigin()'), 'auth/keycloak-callback.php releases session lock before HTTP calls and uses acCanonicalOrigin()');
+$swSrc = (string)file_get_contents($rootDir . '/sw.php');
+assertTrue(str_contains($swSrc, "ac-immutable-") && str_contains($swSrc, "KEEP      = [PRECACHE, RUNTIME, IMMUTABLE, CDN]"), 'sw.php uses dedicated IMMUTABLE cache in KEEP');
+$swrPos = strpos($swSrc, 'async function staleWhileRevalidate');
+$swrBody = $swrPos !== false ? substr($swSrc, $swrPos, 600) : '';
+assertTrue(
+    $swrPos !== false && strpos($swrBody, 'precache.match(req)') !== false
+    && strpos($swrBody, 'cache.match(req)') !== false
+    && strpos($swrBody, 'precache.match(req)') < strpos($swrBody, 'cache.match(req)'),
+    'sw.php checks PRECACHE before RUNTIME in staleWhileRevalidate'
+);
+$offlineSrc = (string)file_get_contents($rootDir . '/offline.php');
+assertTrue(str_contains($offlineSrc, 'catch (Throwable') && str_contains($offlineSrc, 'getSiteName()'), 'offline.php guards getSiteName() against DB outages');
+$configSrc = (string)file_get_contents($rootDir . '/config.php');
+assertTrue(str_contains($configSrc, 'Require all denied') && str_contains($configSrc, '.htaccess'), 'config.php creates logs/.htaccess with Require all denied');
+$dbSrc = (string)file_get_contents($rootDir . '/includes/db.php');
+assertTrue(str_contains($dbSrc, 'PDO::ATTR_TIMEOUT => 5') || preg_match('/PDO::ATTR_TIMEOUT\s*=>\s*5/', $dbSrc) === 1, 'includes/db.php sets PDO::ATTR_TIMEOUT => 5');
+$frontierSrc = (string)file_get_contents($rootDir . '/includes/frontier.php');
+assertTrue(str_contains($frontierSrc, 'flock(') && str_contains($frontierSrc, 'releaseSessionLock: true'), 'includes/frontier.php uses flock() and releaseSessionLock: true');
+assertSame(hash('sha256', 'id:' . hash('sha256', '203.0.113.10') . ':alice@example.com'), localAuthIdentifierThrottleKey(hash('sha256', '203.0.113.10'), '  Alice@Example.com '), 'localAuthIdentifierThrottleKey normalizes identifier case and whitespace');

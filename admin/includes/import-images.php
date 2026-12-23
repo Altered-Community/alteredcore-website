@@ -15,6 +15,9 @@
  * cannot be copied keeps its original src and is counted in $failed.
  */
 
+require_once dirname(__DIR__, 2) . '/includes/safe-url.php';
+require_once dirname(__DIR__, 2) . '/includes/service-client.php';
+
 const IMPORT_IMAGES_MAX_REDIRECTS   = 3;
 const IMPORT_IMAGES_MAX_PER_REQUEST = 25;
 
@@ -108,115 +111,58 @@ function importImageSave(string $src): ?string
 }
 
 /**
- * GET $url into $dest, following redirects only to public addresses.
- *
- * Uses raw curl_* directly instead of AcServiceClient because it requires
- * SSRF-pinned IP resolution (CURLOPT_RESOLVE) and streaming directly to a
- * size-bounded file handle (CURLOPT_WRITEFUNCTION).
+ * GET $url into $dest via AcServiceClient, following redirects only to public
+ * addresses with DNS pinning (CURLOPT_RESOLVE) and bounded response size.
  */
 function importImageDownload(string $url, string $dest, int $maxSize): bool
 {
     for ($hop = 0; $hop <= IMPORT_IMAGES_MAX_REDIRECTS; $hop++) {
-        $parts = parse_url($url);
-        $host  = $parts['host'] ?? '';
-        if (!in_array(strtolower($parts['scheme'] ?? ''), ['http', 'https'], true) || $host === '') {
-            return false;
-        }
-        $port = (int)($parts['port'] ?? (strtolower($parts['scheme']) === 'https' ? 443 : 80));
-        if (!in_array($port, [80, 443], true)) {
-            return false;
-        }
-        $ip   = importImagePublicIp($host);
-        if ($ip === null) {
+        $resolved = acResolveSafeUrl($url, ['http', 'https'], [80, 443], false);
+        if ($resolved === null) {
             return false;
         }
 
-        $fh = fopen($dest, 'wb');
-        if (!$fh) {
-            return false;
-        }
-        $size = 0;
-        $ch   = curl_init($url);
-        $opts = [
-            CURLOPT_RESOLVE        => [$host . ':' . $port . ':' . $ip],   // the checked IP, not a second lookup
-            CURLOPT_FOLLOWLOCATION => false,
-            CURLOPT_CONNECTTIMEOUT => 5,
-            CURLOPT_TIMEOUT        => 15,
-            CURLOPT_USERAGENT      => 'AlteredCore image import',
-            CURLOPT_HEADER         => false,
-            CURLOPT_WRITEFUNCTION  => function ($ch, $chunk) use ($fh, &$size, $maxSize) {
-                $size += strlen($chunk);
-                return $size > $maxSize ? 0 : fwrite($fh, $chunk);   // 0 aborts the transfer
-            },
-        ];
-        if (defined('CURLOPT_PROTOCOLS_STR')) {
-            $opts[CURLOPT_PROTOCOLS_STR]       = 'http,https';
-            $opts[CURLOPT_REDIR_PROTOCOLS_STR] = 'http,https';
-        } elseif (defined('CURLPROTO_HTTP') && defined('CURLPROTO_HTTPS')) {
-            $opts[CURLOPT_PROTOCOLS]       = CURLPROTO_HTTP | CURLPROTO_HTTPS;
-            $opts[CURLOPT_REDIR_PROTOCOLS] = CURLPROTO_HTTP | CURLPROTO_HTTPS;
-        }
-        curl_setopt_array($ch, $opts);
-        $ok       = curl_exec($ch);
-        $code     = (int)curl_getinfo($ch, CURLINFO_HTTP_CODE);
-        $location = (string)curl_getinfo($ch, CURLINFO_REDIRECT_URL);
-        unset($ch);
-        fclose($fh);
+        $req = new AcHttpRequest(
+            'GET',
+            $resolved['url'],
+            ['User-Agent: AlteredCore image import'],
+            null,
+            15,
+            5,
+            false,
+            null,
+            null,
+            false,
+            true,
+            false,
+            max(1, $maxSize),
+            $resolved['resolvePins']
+        );
+        $res = AcServiceClient::default()->send($req);
 
-        if ($ok && $code >= 300 && $code < 400 && $location !== '') {
-            $url = $location;
+        if ($res->curlError === '' && $res->status >= 300 && $res->status < 400 && $res->redirectUrl !== '') {
+            $url = $res->redirectUrl;
             continue;
         }
-        if (!$ok || $code !== 200) {
+        if ($res->curlError !== '' || $res->status !== 200 || $res->body === null) {
             $safeUrl = preg_replace('/[\x00-\x1F\x7F]+/', ' ', $url) ?? '';
-            error_log('import-images: ' . substr($safeUrl, 0, 512) . " failed ($code)");
+            error_log('import-images: ' . substr($safeUrl, 0, 512) . " failed ({$res->status})");
             return false;
         }
-        return true;
+        return file_put_contents($dest, $res->body, LOCK_EX) !== false;
     }
     return false;
 }
 
-/** True when $ip is a globally routable public IP (rejects private, reserved, CGNAT 100.64.0.0/10, IPv4-mapped). */
+/** True when $ip is a globally routable public IP (delegates to shared SSRF validator). */
 function importImageIsPublicIp(string $ip): bool
 {
-    if (!filter_var($ip, FILTER_VALIDATE_IP, FILTER_FLAG_NO_PRIV_RANGE | FILTER_FLAG_NO_RES_RANGE)) {
-        return false;
-    }
-    $bin = @inet_pton($ip);
-    if ($bin === false) {
-        return false;
-    }
-    // Unwrap IPv4-mapped IPv6 (::ffff:a.b.c.d)
-    if (strlen($bin) === 16 && substr($bin, 0, 12) === "\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\xff\xff") {
-        $v4 = @inet_ntop(substr($bin, 12, 4));
-        return is_string($v4) && importImageIsPublicIp($v4);
-    }
-    if (strlen($bin) === 4) {
-        $long = unpack('N', $bin)[1];
-        // Block CGNAT 100.64.0.0/10 (RFC 6598) and link-local 169.254.0.0/16 explicitly.
-        if (($long & 0xFFC00000) === 0x64400000 || ($long & 0xFFFF0000) === 0xA9FE0000) {
-            return false;
-        }
-    }
-    return true;
+    return acIsPublicIp($ip);
 }
 
-/** First IPv4 of $host if every resolved address is public, else null. */
+/** First resolved public IP of $host (checking both A and AAAA records), else null. */
 function importImagePublicIp(string $host): ?string
 {
-    $host = rtrim(trim($host, '[]'), '.');
-    if ($host === '') {
-        return null;
-    }
-    $ips = filter_var($host, FILTER_VALIDATE_IP) ? [$host] : (gethostbynamel($host) ?: []);
-    if ($ips === []) {
-        return null;
-    }
-    foreach ($ips as $ip) {
-        if (!importImageIsPublicIp($ip)) {
-            return null;
-        }
-    }
-    return $ips[0] ?? null;
+    $ips = acResolvePublicHostIps($host);
+    return $ips !== null ? ($ips[0] ?? null) : null;
 }

@@ -31,24 +31,13 @@ $xmlEsc = static function (?string $value): string {
 };
 
 $hasConfiguredSiteUrl = false;
-$siteUrl = '';
 if (defined('SITE_URL')) {
     $cfgSiteUrl = rtrim(trim((string)SITE_URL), '/');
     if ($cfgSiteUrl !== '' && preg_match('#^https?://#i', $cfgSiteUrl) === 1 && filter_var($cfgSiteUrl, FILTER_VALIDATE_URL) !== false) {
-        $siteUrl = (BASE_URL !== '' && !str_ends_with($cfgSiteUrl, BASE_URL))
-            ? $cfgSiteUrl . BASE_URL
-            : $cfgSiteUrl;
         $hasConfiguredSiteUrl = true;
     }
 }
-if (!$hasConfiguredSiteUrl) {
-    $scheme  = request_scheme();
-    $rawHost = is_string($_SERVER['HTTP_HOST'] ?? null) ? trim($_SERVER['HTTP_HOST']) : '';
-    $host    = preg_match('/^(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?(?:\.[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?)*|\[[0-9a-f:]+\])(?::\d{1,5})?$/i', $rawHost) === 1
-        ? $rawHost
-        : 'localhost';
-    $siteUrl = $scheme . '://' . $host . BASE_URL;
-}
+$siteUrl = acCanonicalOrigin() . BASE_URL;
 
 $siteName  = getSiteName();
 $feedTitle = $siteName . ' – News';

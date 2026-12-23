@@ -1,6 +1,7 @@
 <?php
 require_once dirname(__DIR__) . '/config.php';
 require_once dirname(__DIR__) . '/includes/functions.php';
+require_once __DIR__ . '/includes/security-helpers.php';
 
 header('Content-Type: application/json');
 header('X-Content-Type-Options: nosniff');
@@ -11,18 +12,8 @@ if (!canViewAdminPanelEffective()) {
     exit;
 }
 
-// Allow editors with create or edit permission on at least one rich-text / appearance section (ADM-014).
-$_canUpload = false;
-foreach (['news', 'pages', 'homepage', 'banner', 'logo', 'footer', 'privacy'] as $_s) {
-    if (adminHasSection($_s)) {
-        adminSetSection($_s);
-        if (adminCanCreate() || adminCanEdit()) {
-            $_canUpload = true;
-            break;
-        }
-    }
-}
-if (!$_canUpload) {
+// Allow editors with create or edit permission on at least one media-capable section (ADM-014).
+if (!adminHasAnyMediaCapableSection(true)) {
     http_response_code(403);
     echo json_encode(['error' => 'Forbidden']);
     exit;

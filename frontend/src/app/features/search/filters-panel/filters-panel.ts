@@ -173,6 +173,12 @@ export class FiltersPanel {
   protected readonly pickedArtists = computed(() => this.artistOptions().filter((o) => this.value().artists.includes(o.text)));
   protected readonly hasAdvanced = computed(() => !this.limited() || !this.factionFilter());
 
+  protected readonly pickedSubtypes = computed<ComboOption[]>(() =>
+    this.value()
+      .subtypes.map((c) => this.allSubtypes[SUBTYPES.findIndex((t) => t.code === c)])
+      .filter((o): o is ComboOption => !!o),
+  );
+
   protected picked(codes: string[]): ComboOption[] {
     return codes.map((c) => this.allSubtypes[SUBTYPES.findIndex((t) => t.code === c)]).filter((o): o is ComboOption => !!o);
   }

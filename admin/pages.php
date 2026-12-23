@@ -14,7 +14,16 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && csrfValid(is_string($_POST['csrf_to
     if (isset($_POST['toggle_feature_page'])) {
         if (!adminCanPublish()) { flash('You do not have permission.', 'error'); redirect(BASE_URL . '/admin/pages'); }
         $__fslug = is_string($_POST['feature_slug'] ?? null) ? trim($_POST['feature_slug']) : '';
-        if ($__fslug !== '' && FeaturePolicy::toggleHiddenPageSlug($__fslug)) {
+        $__isAdminOnlyFp = false;
+        foreach (FeaturePolicy::current()->allPages() as $__fpMeta) {
+            if (($__fpMeta['slug'] ?? '') === $__fslug && !empty($__fpMeta['admin_only'])) {
+                $__isAdminOnlyFp = true;
+                break;
+            }
+        }
+        if ($__isAdminOnlyFp) {
+            flash('Admin-only feature pages cannot be toggled publicly.', 'error');
+        } elseif ($__fslug !== '' && FeaturePolicy::toggleHiddenPageSlug($__fslug)) {
             flash('Visibility updated.');
         } elseif ($__fslug !== '') {
             flash('Unknown feature page.', 'error');
@@ -289,8 +298,9 @@ $__noResults = ($search !== '' || $status !== '')
                 </thead>
                 <tbody>
                 <?php foreach ($__featurePages as $__fp):
-                    $__fpHidden = isset($__hiddenFeatureSlugSet[$__fp['slug']]);
-                    $__fpActive = (bool)($__fp['feature_active'] ?? true);
+                    $__fpHidden    = isset($__hiddenFeatureSlugSet[$__fp['slug']]);
+                    $__fpActive    = (bool)($__fp['feature_active'] ?? true);
+                    $__fpAdminOnly = !empty($__fp['admin_only']);
                 ?>
                 <tr <?= !$__fpActive ? 'style="opacity:.7"' : '' ?>>
                     <td style="white-space:nowrap">
@@ -300,12 +310,14 @@ $__noResults = ($search !== '' || $status !== '')
                             <span class="badge bg-warning text-dark ms-1">Inactive</span>
                         <?php endif; ?>
                     </td>
-                    <td><code><?= h($__fp['slug']) ?></code></td>
+                    <td><code><?= h($__fp['slug']) ?></code><?php if ($__fpAdminOnly): ?> <span class="badge bg-secondary ms-1">Admin only</span><?php endif; ?></td>
                     <td><?= h($__fp['title_en']) ?: '<span class="text-muted">—</span>' ?></td>
                     <td><?= h($__fp['title_fr']) ?: '<span class="text-muted">—</span>' ?></td>
                     <td>
                         <?php if (!$__fpActive): ?>
                             <span class="badge bg-warning text-dark">Feature inactive</span>
+                        <?php elseif ($__fpAdminOnly): ?>
+                            <span class="badge bg-secondary">Admin only</span>
                         <?php elseif ($__fpHidden): ?>
                             <span class="badge bg-secondary">Hidden</span>
                         <?php else: ?>
@@ -314,23 +326,25 @@ $__noResults = ($search !== '' || $status !== '')
                     </td>
                     <td class="text-end" style="white-space:nowrap">
                         <?php if ($__fpActive): ?>
-                            <?php if (adminCanPublish()): ?>
-                            <form method="post" class="d-inline">
-                                <input type="hidden" name="csrf_token"    value="<?= h(csrfToken()) ?>">
-                                <input type="hidden" name="feature_slug"  value="<?= h($__fp['slug']) ?>">
-                                <button type="submit" name="toggle_feature_page"
-                                        class="btn btn-sm <?= $__fpHidden ? 'btn-outline-warning' : 'btn-outline-secondary' ?>"
-                                        title="<?= $__fpHidden ? 'Show' : 'Hide' ?>"
-                                        aria-label="<?= h(($__fpHidden ? 'Show ' : 'Hide ') . $__fp['slug']) ?>">
-                                    <?= ac_icon($__fpHidden ? 'eye-off' : 'eye') ?>
-                                </button>
-                            </form>
+                            <?php if (!$__fpAdminOnly): ?>
+                                <?php if (adminCanPublish()): ?>
+                                <form method="post" class="d-inline">
+                                    <input type="hidden" name="csrf_token"    value="<?= h(csrfToken()) ?>">
+                                    <input type="hidden" name="feature_slug"  value="<?= h($__fp['slug']) ?>">
+                                    <button type="submit" name="toggle_feature_page"
+                                            class="btn btn-sm <?= $__fpHidden ? 'btn-outline-warning' : 'btn-outline-secondary' ?>"
+                                            title="<?= $__fpHidden ? 'Show' : 'Hide' ?>"
+                                            aria-label="<?= h(($__fpHidden ? 'Show ' : 'Hide ') . $__fp['slug']) ?>">
+                                        <?= ac_icon($__fpHidden ? 'eye-off' : 'eye') ?>
+                                    </button>
+                                </form>
+                                <?php endif; ?>
+                                <a href="<?= BASE_URL ?>/pages/<?= h($__fp['slug']) ?>" target="_blank"
+                                   class="btn btn-sm btn-outline-secondary" title="View page"
+                                   aria-label="View <?= h($__fp['slug']) ?>">
+                                    <?= ac_icon('external-link') ?>
+                                </a>
                             <?php endif; ?>
-                            <a href="<?= BASE_URL ?>/pages/<?= h($__fp['slug']) ?>" target="_blank"
-                               class="btn btn-sm btn-outline-secondary" title="View page"
-                               aria-label="View <?= h($__fp['slug']) ?>">
-                                <?= ac_icon('external-link') ?>
-                            </a>
                         <?php elseif (adminHasSection('features')): ?>
                             <a href="<?= BASE_URL ?>/admin/features" class="btn btn-sm btn-outline-secondary" title="Manage features"
                                aria-label="Manage features">

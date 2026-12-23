@@ -1,0 +1,4 @@
+*
+!docker/apache.conf
+!docker/entrypoint.sh
+!docker/php-runtime.ini

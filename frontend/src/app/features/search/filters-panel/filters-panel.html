@@ -105,7 +105,7 @@
 
 <!-- Subtypes: no title row, the field's placeholder names it (and is its accessible name). -->
 <ng-template #subtypeField>
-  <ac-combobox keepOpen [options]="subtypeOptions()" [values]="picked(value().subtypes)" (valuesChange)="set({ subtypes: codes($event) })" placeholder="Sous-type" i18n-placeholder="@@search.filters.subtype" />
+  <ac-combobox keepOpen [options]="subtypeOptions()" [values]="pickedSubtypes()" (valuesChange)="set({ subtypes: codes($event) })" placeholder="Sous-type" i18n-placeholder="@@search.filters.subtype" />
 </ng-template>
 
 <!-- Prints (standard, all, alt arts alone) and, with the alt arts, the promo editions of the chosen sets, ticked to

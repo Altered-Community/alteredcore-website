@@ -144,12 +144,19 @@ function cacAdaptV2Card(array $c): array {
 }
 
 /**
+ * Authenticated request returning the full AcHttpResponse (preserving authExpired).
+ */
+function collApiRequestResult(string $apiUrl, string $method, string $path, int $userId, $body = null, string $contentType = 'application/json'): AcHttpResponse {
+    return acServiceRequest(AcHttpRequest::json($method, $apiUrl . $path, $body, $userId, $contentType));
+}
+
+/**
  * Authenticated request returning [statusCode, rawBody] and retrying once on upstream 401.
  *
  * @return array{0:int,1:?string}
  */
 function collApiRequestRaw(string $apiUrl, string $method, string $path, int $userId, $body = null, string $contentType = 'application/json'): array {
-    $res = acServiceRequest(AcHttpRequest::json($method, $apiUrl . $path, $body, $userId, $contentType));
+    $res = collApiRequestResult($apiUrl, $method, $path, $userId, $body, $contentType);
     return [$res->status, $res->body];
 }
 

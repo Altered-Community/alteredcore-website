@@ -20,15 +20,13 @@ export function resolveSiteRoute(
   const rel = stripBaseUrlFromPath(trimmed, baseUrl);
   const normalized = rel.startsWith('/') ? rel : `/${rel}`;
   const pathOnly = normalized.split(/[?#]/, 1)[0];
-  if (
-    isRawPhpPagePath(normalized, codePageSlugs) ||
-    pathOnly === '/admin' ||
-    pathOnly.startsWith('/admin/') ||
-    pathOnly.startsWith('/auth/')
-  ) {
+  if (pathOnly !== '/' && pathOnly !== '/index.php' && !pathOnly.startsWith('/pages/')) {
     return null;
   }
-  return normalized;
+  if (isRawPhpPagePath(normalized, codePageSlugs)) {
+    return null;
+  }
+  return normalized.replace(/^(\/pages\/[a-z0-9_-]+)\.php(?=[?#]|$)/i, '$1');
 }
 
 export function resolveSiteRouteTarget(

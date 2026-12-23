@@ -6,6 +6,11 @@ $slug = is_string($_GET['slug'] ?? null) ? trim($_GET['slug']) : '';
 $rawId = $_GET['id'] ?? 0;
 $id = is_scalar($rawId) ? (int)$rawId : 0;
 $isPreview = !empty($_GET['preview']) && adminHasSection('news');
+$lang = getLang();
+$uiLang = getUiLang();
+if (session_status() === PHP_SESSION_ACTIVE) {
+    session_write_close();
+}
 
 $news = null;
 if ($slug !== '') {
@@ -18,8 +23,6 @@ if (!$news) {
     apiReply(404, ['error' => 'News article not found.']);
 }
 
-$lang = getLang();
-$uiLang = getUiLang();
 $title = ($news['title_' . $lang] ?? '') ?: ($news['title_en'] ?? '');
 $excerpt = ($news['excerpt_' . $lang] ?? '') ?: ($news['excerpt_en'] ?? '');
 $content = ($news['content_' . $lang] ?? '') ?: ($news['content_en'] ?? '');

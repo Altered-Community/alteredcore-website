@@ -1,6 +1,7 @@
 import { HttpClient, HttpHeaders, HttpParams } from '@angular/common/http';
-import { Service, inject } from '@angular/core';
-import { EMPTY, Observable, catchError, defer, expand, map, reduce, switchMap } from 'rxjs';
+import { Service, effect, inject, signal, untracked } from '@angular/core';
+import { EMPTY, Observable, Subject, catchError, defer, expand, map, reduce, switchMap, tap, throwError } from 'rxjs';
+import { AuthSession } from '../../../core/auth/auth.service';
 import { SiteBootstrapService } from '../../../core/bootstrap/site-bootstrap.service';
 import type { FormatRules } from './format-rules';
 import { deckApiUrl } from '../../../core/http/prefetch';
@@ -110,9 +111,37 @@ export interface DeckUpvote {
 export class DecksApiService {
   private readonly http = inject(HttpClient);
   private readonly bootstrap = inject(SiteBootstrapService);
+  private readonly auth = inject(AuthSession);
+  private readonly deckMutatedSubject = new Subject<string>();
+  /** Emits a deck ID whenever a deck is mutated externally (e.g. `addCardToDeck`, `create`, `delete`). */
+  readonly deckMutated$ = this.deckMutatedSubject.asObservable();
+  /** Deck IDs created by the current authenticated user in this tab. */
+  private readonly createdIdsState = signal<ReadonlySet<string>>(new Set());
+  readonly createdIds = this.createdIdsState.asReadonly();
+  private lastAuthUser: string | null | undefined = undefined;
+
+  constructor() {
+    effect(() => {
+      const user = this.auth.isLoggedIn() ? this.auth.username() : null;
+      untracked(() => {
+        if (this.lastAuthUser !== undefined && this.lastAuthUser !== user) {
+          this.createdIdsState.set(new Set());
+        }
+        this.lastAuthUser = user;
+      });
+    });
+  }
 
   get baseUrl(): string {
     return this.bootstrap.decksApiUrl();
+  }
+
+  notifyMutated(id: string): void {
+    this.deckMutatedSubject.next(id);
+  }
+
+  private missingBaseError<T>(): Observable<T> {
+    return throwError(() => new Error('Decks API not configured'));
   }
 
   /**
@@ -137,6 +166,7 @@ export class DecksApiService {
   }
 
   listMine(page = 1, itemsPerPage = 30): Observable<Deck[] | { member: Deck[] }> {
+    if (!this.baseUrl) return this.missingBaseError();
     return this.http.get<Deck[] | { member: Deck[] }>(`${this.baseUrl}/api/decks`, {
       headers: this.headers(),
       params: {
@@ -178,6 +208,7 @@ export class DecksApiService {
    * `GET /api/decks/public` is anonymous; when signed in through the site relay, each deck's `hasUpvoted` reflects the caller.
    */
   listPublic(query: PublicDeckQuery = {}): Observable<PublicDeckPage> {
+    if (!this.baseUrl) return this.missingBaseError();
     const params: Record<string, string | number> = {
       page: query.page ?? 1,
       itemsPerPage: query.itemsPerPage ?? 30,
@@ -196,6 +227,7 @@ export class DecksApiService {
 
   /** Heroes of the public decks, for the hero filter of the community tab (anonymous). */
   publicHeroes(locale = 'en'): Observable<PublicDeckHero[]> {
+    if (!this.baseUrl) return this.missingBaseError();
     return this.http
       .get<PublicDeckHero[]>(`${this.baseUrl}/api/decks/public/heroes`, { headers: new HttpHeaders({ Accept: 'application/json' }), params: { locale } })
       .pipe(map((heroes) => (Array.isArray(heroes) ? heroes : [])));
@@ -203,6 +235,7 @@ export class DecksApiService {
 
   /** Formats and their rules (anonymous), hidden ones included (`test`, for the BGA test team). */
   formats(): Observable<FormatRules[]> {
+    if (!this.baseUrl) return this.missingBaseError();
     return this.http
       .get<FormatRules[]>(`${this.baseUrl}/api/formats`, { headers: new HttpHeaders({ Accept: 'application/json' }), params: { hiddenFormats: 'true' } })
       .pipe(map((list) => (Array.isArray(list) ? list : [])));
@@ -213,6 +246,7 @@ export class DecksApiService {
    * legality messages (`errors`).
    */
   get(id: string, locale: string = uiLocale()): Observable<Deck> {
+    if (!this.baseUrl) return this.missingBaseError();
     const [url, query] = deckApiUrl(this.baseUrl, id, locale).split('?');
     return this.http.get<Deck>(url, {
       headers: this.headers(),
@@ -222,6 +256,7 @@ export class DecksApiService {
 
   /** Toggles the caller's like on a public deck (401 when signed out). */
   upvote(id: string): Observable<DeckUpvote> {
+    if (!this.baseUrl) return this.missingBaseError();
     return this.http.post<DeckUpvote>(`${this.baseUrl}/api/decks/${encodeURIComponent(id)}/upvote`, {}, {
       headers: this.headers(),
     });
@@ -229,10 +264,20 @@ export class DecksApiService {
 
   /** The answer's legality messages (`errors`) are in the interface language. */
   create(body: DeckWrite): Observable<Deck> {
-    return this.http.post<Deck>(`${this.baseUrl}/api/decks`, body, {
-      headers: this.headers(),
-      params: { locale: uiLocale() },
-    });
+    if (!this.baseUrl) return this.missingBaseError();
+    return this.http
+      .post<Deck>(`${this.baseUrl}/api/decks`, body, {
+        headers: this.headers(),
+        params: { locale: uiLocale() },
+      })
+      .pipe(
+        tap((created) => {
+          if (created?.id) {
+            this.createdIdsState.update((ids) => new Set([...ids, created.id]));
+            this.deckMutatedSubject.next(created.id);
+          }
+        }),
+      );
   }
 
   /**
@@ -241,6 +286,7 @@ export class DecksApiService {
    * legality messages (`errors`) are in the interface language.
    */
   patch(id: string, body: Partial<DeckWrite>, options: { keepalive?: boolean } = {}): Observable<Deck> {
+    if (!this.baseUrl) return this.missingBaseError();
     return this.http.patch<Deck>(`${this.baseUrl}/api/decks/${encodeURIComponent(id)}`, body, {
       headers: this.headers(true),
       params: { locale: uiLocale() },
@@ -249,15 +295,30 @@ export class DecksApiService {
   }
 
   delete(id: string): Observable<void> {
-    return this.http.delete<void>(`${this.baseUrl}/api/decks/${encodeURIComponent(id)}`, {
-      headers: this.headers(),
-    });
+    if (!this.baseUrl) return this.missingBaseError();
+    return this.http
+      .delete<void>(`${this.baseUrl}/api/decks/${encodeURIComponent(id)}`, {
+        headers: this.headers(),
+      })
+      .pipe(
+        tap(() => {
+          this.createdIdsState.update((ids) => {
+            if (!ids.has(id)) return ids;
+            const next = new Set(ids);
+            next.delete(id);
+            return next;
+          });
+          this.deckMutatedSubject.next(id);
+        }),
+      );
   }
 
   /** Appends one copy of `cardRef` to `deckId` directly via GET + PATCH on the decks service relay. */
   addCardToDeck(deckId: string, cardRef: string): Observable<void> {
+    if (!this.baseUrl) return this.missingBaseError();
     return this.get(deckId).pipe(
       switchMap((deck) => this.patch(deckId, buildAddCardPatch(deck, cardRef))),
+      tap(() => this.deckMutatedSubject.next(deckId)),
       map(() => undefined),
     );
   }

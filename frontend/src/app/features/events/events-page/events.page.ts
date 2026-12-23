@@ -62,6 +62,7 @@ export class EventsPage implements OnInit {
   protected readonly searching = signal(false);
   protected readonly geoBusy = signal(false);
   protected readonly payload = signal<EventsStatePayload | null>(null);
+  protected readonly searchError = signal(false);
   protected readonly activeTab = signal<EventsTab>('calendar');
   protected readonly calendarSource = signal<SourceFilter>('all');
   protected readonly selectedDate = signal<string | null>(null);
@@ -131,6 +132,34 @@ export class EventsPage implements OnInit {
   protected readonly calendarCells = computed<CalendarCell[]>(() =>
     buildCalendarCells(this.payload(), this.currentMonth(), this.calendarSource(), toIsoDate(new Date()), this.dateLocale()),
   );
+
+  protected readonly calendarCellViews = computed(() =>
+    this.calendarCells().map((cell) => ({ cell, ariaLabel: this.dayCellAriaLabel(cell) })),
+  );
+
+  protected readonly physicalEventViews = computed(() => {
+    const p = this.payload();
+    if (!p) return [];
+    const brands = p.eventBrands ?? [];
+    const locale = this.dateLocale();
+    return p.physical.map((ev) => ({
+      ev,
+      brand: brandsForEvent(ev, brands)[0] ?? null,
+      startLabel: formatEventStartLocal(ev.start_instant_iso, ev.start_has_time, locale, ev.formattedDate, ev.date),
+    }));
+  });
+
+  protected readonly bgaEventViews = computed(() => {
+    const p = this.payload();
+    if (!p) return [];
+    const brands = p.eventBrands ?? [];
+    const locale = this.dateLocale();
+    return this.filteredBga().map((b) => ({
+      b,
+      brand: brandsForEvent(b, brands)[0] ?? null,
+      startLabel: formatEventStartLocal(b.start_instant_iso, b.start_has_time, locale, b.date, b.date),
+    }));
+  });
 
   protected readonly selectedCell = computed<CalendarCell | null>(() => {
     const dk = this.selectedDate();
@@ -319,10 +348,16 @@ export class EventsPage implements OnInit {
         this.http.get<EventsStatePayload>(this.bootstrap.siteUrl('/api/events/state'), { params }),
       );
       if (this.destroyRef.destroyed || seq !== this.fetchSeq) return false;
+      this.searchError.set(false);
       this.payload.set(data);
       return true;
     } catch {
       if (this.destroyRef.destroyed || seq !== this.fetchSeq) return false;
+      if (this.payload() !== null && withFilters) {
+        this.searchError.set(true);
+        return false;
+      }
+      this.searchError.set(false);
       this.payload.set({
         error: true,
         isSearch: withFilters,
@@ -336,7 +371,7 @@ export class EventsPage implements OnInit {
         frontierLogoUrl: '',
         eventBrands: [],
       });
-      return true;
+      return false;
     } finally {
       if (!this.destroyRef.destroyed && seq === this.fetchSeq) {
         this.loading.set(false);

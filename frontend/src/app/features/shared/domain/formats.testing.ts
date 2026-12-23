@@ -1,3 +1,4 @@
+import { TestBed } from '@angular/core/testing';
 import type { HttpTestingController } from '@angular/common/http/testing';
 import type { FormatRules } from './format-rules';
 
@@ -51,6 +52,7 @@ export const TEST_FORMATS: FormatRules[] = [
 
 /** Answers the pending `GET /api/formats` requests (with `TEST_FORMATS`, or drops them with `false`). */
 export function flushFormats(http: HttpTestingController, answer: FormatRules[] | false = TEST_FORMATS): void {
+  TestBed.tick();
   for (const req of http.match((r) => r.url.endsWith('/api/formats'))) {
     if (answer) req.flush(answer);
   }

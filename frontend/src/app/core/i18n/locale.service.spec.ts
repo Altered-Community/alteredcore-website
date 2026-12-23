@@ -1,9 +1,10 @@
 import { DOCUMENT } from '@angular/common';
-import { provideHttpClient } from '@angular/common/http';
+import { provideHttpClient, withInterceptors } from '@angular/common/http';
 import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
 import { TestBed } from '@angular/core/testing';
 import { clearTranslations } from '@angular/localize';
 import { resetRuntimeConfigForTests, setRuntimeConfigForTests } from '../bootstrap/site-bootstrap.service';
+import { siteCsrfInterceptor } from '../http/site-csrf.interceptor';
 import { LocaleService, SITE_LANG_OPTIONS, cardLocale, setSiteLocale, setUiLocale, siteLocale } from './locale.service';
 
 describe('LocaleService & cardLocale', () => {
@@ -83,7 +84,7 @@ describe('LocaleService & cardLocale', () => {
     };
     setRuntimeConfigForTests({ lang: 'fr', uiLang: 'fr' });
     TestBed.configureTestingModule({
-      providers: [provideHttpClient(), provideHttpClientTesting(), { provide: DOCUMENT, useValue: fakeDoc }],
+      providers: [provideHttpClient(withInterceptors([siteCsrfInterceptor])), provideHttpClientTesting(), { provide: DOCUMENT, useValue: fakeDoc }],
     });
     const locale = TestBed.inject(LocaleService);
     const http = TestBed.inject(HttpTestingController);
@@ -141,7 +142,7 @@ describe('LocaleService & cardLocale', () => {
     };
     setRuntimeConfigForTests({ lang: 'fr', uiLang: 'fr', csrf: 'stale' });
     TestBed.configureTestingModule({
-      providers: [provideHttpClient(), provideHttpClientTesting(), { provide: DOCUMENT, useValue: fakeDoc }],
+      providers: [provideHttpClient(withInterceptors([siteCsrfInterceptor])), provideHttpClientTesting(), { provide: DOCUMENT, useValue: fakeDoc }],
     });
     const locale = TestBed.inject(LocaleService);
     const http = TestBed.inject(HttpTestingController);
@@ -198,7 +199,7 @@ describe('LocaleService & cardLocale', () => {
     };
     setRuntimeConfigForTests({ lang: 'fr', uiLang: 'fr', csrf: 'stale' });
     TestBed.configureTestingModule({
-      providers: [provideHttpClient(), provideHttpClientTesting(), { provide: DOCUMENT, useValue: fakeDoc }],
+      providers: [provideHttpClient(withInterceptors([siteCsrfInterceptor])), provideHttpClientTesting(), { provide: DOCUMENT, useValue: fakeDoc }],
     });
     const locale = TestBed.inject(LocaleService);
     const http = TestBed.inject(HttpTestingController);

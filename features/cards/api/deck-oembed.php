@@ -3,6 +3,7 @@
 // its <head> (includes/deck-preview/preview.php). Discord shows `author_name` above the embed's title and
 // `provider_name` above it.
 require_once dirname(__DIR__) . '/includes/deck-preview/preview.php';
+require_once dirname(__DIR__, 3) . '/includes/api.php';
 
 header('Content-Type: application/json; charset=UTF-8');
 
@@ -10,9 +11,7 @@ $id   = is_string($_GET['id'] ?? null) ? $_GET['id'] : '';
 $lang = deckPreviewLang(is_string($_GET['lang'] ?? null) ? $_GET['lang'] : '');
 $deck = deckPreviewFetch($id, $lang);
 if ($deck === null || empty($deck['isPublic'])) {
-    http_response_code(404);
-    echo json_encode(['error' => 'Deck not found']);
-    exit;
+    apiReply(404, ['error' => 'Deck not found']);
 }
 
 $hasConfiguredSiteUrl = defined('SITE_URL') && SITE_URL !== '';

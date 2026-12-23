@@ -1,4 +1,5 @@
 import { runtimeConfig } from '../../../core/bootstrap/site-bootstrap.service';
+import { isSameSiteUrl } from '../../../core/http/safe-url';
 import { cardLocale } from '../../../core/i18n/locale.service';
 import type { Deck } from './models';
 
@@ -43,17 +44,6 @@ export function deckImageFileName(name: string): string {
 
 const ALLOWED_IMAGE_TYPES = new Set(['image/jpeg', 'image/png', 'image/webp']);
 
-function isSameOriginForCsrf(url: string): boolean {
-  if (!url || url.includes('\\') || url.startsWith('//')) return false;
-  if (url.startsWith('/')) return true;
-  if (typeof window === 'undefined' || !window.location?.origin || window.location.origin === 'null') return false;
-  try {
-    return new URL(url, window.location.origin).origin === window.location.origin;
-  } catch {
-    return false;
-  }
-}
-
 export async function fetchImage({ url, body }: DeckImageSource): Promise<Blob> {
   let res: Response;
   try {
@@ -62,7 +52,7 @@ export async function fetchImage({ url, body }: DeckImageSource): Promise<Blob> 
       init = { credentials: 'same-origin', cache: 'no-store' };
     } else {
       const headers: Record<string, string> = { 'Content-Type': 'application/json' };
-      if (isSameOriginForCsrf(url)) {
+      if (isSameSiteUrl(url, runtimeConfig().baseUrl)) {
         headers['X-CSRF-Token'] = runtimeConfig().csrf;
       }
       init = { method: 'POST', credentials: 'same-origin', cache: 'no-store', body, headers };

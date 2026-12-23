@@ -65,7 +65,13 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 redirect(BASE_URL . '/admin/rss');
             }
             require_once dirname(__DIR__) . '/includes/rss.php';
+            if (session_status() === PHP_SESSION_ACTIVE) {
+                session_write_close();
+            }
             $ok = fetchRssFeed($id);
+            if (session_status() === PHP_SESSION_NONE && !headers_sent()) {
+                session_start();
+            }
             flash($ok ? 'Feed refreshed successfully.' : 'Failed to fetch feed — check the URL.', $ok ? 'success' : 'error');
             redirect(BASE_URL . '/admin/rss');
         }

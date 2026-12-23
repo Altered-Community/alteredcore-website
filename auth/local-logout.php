@@ -40,6 +40,7 @@ setcookie('ac_global_logout', (string)time(), [
 ]);
 
 $userId = (int)($_SESSION['user_id'] ?? 0);
+$rawRemember = is_string($_COOKIE['local_remember'] ?? null) ? $_COOKIE['local_remember'] : '';
 
 // Destroy session: clear data, remove server-side file, expire browser cookie
 session_unset();
@@ -66,11 +67,17 @@ foreach (array_unique(['/', $_rememberBasePath]) as $_p) {
     ]);
 }
 
-// Null the remember token in DB for this user so localRestoreSession() cannot re-login.
+// Null the remember token in DB so localRestoreSession() cannot re-login.
 if ($userId > 0) {
     try {
         getDB()->prepare(q("UPDATE {users} SET local_remember_token = NULL, local_remember_expiry = NULL WHERE id = :id"))
                ->execute([':id' => $userId]);
+    } catch (Throwable $e) {
+    }
+} elseif ($rawRemember !== '' && strlen($rawRemember) === 64 && ctype_xdigit($rawRemember)) {
+    try {
+        getDB()->prepare(q("UPDATE {users} SET local_remember_token = NULL, local_remember_expiry = NULL WHERE local_remember_token = :tok_hash"))
+               ->execute([':tok_hash' => hash('sha256', $rawRemember)]);
     } catch (Throwable $e) {
     }
 }

@@ -1,5 +1,4 @@
-import { Component, ElementRef, afterRenderEffect, computed, inject, input, model, viewChildren } from '@angular/core';
-import { AcDensityService } from '../../layout.services';
+import { Component, ElementRef, afterRenderEffect, computed, input, model, viewChildren } from '@angular/core';
 import { FACTIONS } from '../factions';
 import { scrollIntoViewInline } from '../scroll';
 
@@ -14,7 +13,6 @@ import { scrollIntoViewInline } from '../scroll';
     'aria-label': 'Faction',
     '[class.sm]': "size() === 'sm'",
     '[class.grid]': "layout() === 'grid'",
-    '[class.touch]': "density.density() === 'touch'",
     '[style.--ac-faction-cols]': 'columns()',
     '(keydown)': 'onKeydown($event)',
   },
@@ -22,7 +20,6 @@ import { scrollIntoViewInline } from '../scroll';
   styleUrl: './faction-tabs.scss',
 })
 export class AcFactionTabs {
-  protected readonly density = inject(AcDensityService);
   readonly active = model<string>('AX');
   readonly size = input<'sm' | 'md'>('md');
   readonly layout = input<'scroll' | 'grid'>('scroll');
