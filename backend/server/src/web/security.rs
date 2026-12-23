@@ -5,7 +5,7 @@ use axum::http::header::{self, HeaderName, HeaderValue};
 use axum::middleware::Next;
 use axum::response::Response;
 
-use crate::auth::extractors::should_trust_forwarded;
+use crate::auth::extractors::detect_is_https;
 use crate::state::HostState;
 
 const CSP_REPORT_ONLY: &str = "default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; img-src 'self' https: data: blob:; font-src 'self' https: data:; connect-src 'self' https:; frame-src 'self' https://www.youtube.com https://www.youtube-nocookie.com https:; object-src 'none'; base-uri 'self'; frame-ancestors 'self'";
@@ -23,20 +23,12 @@ pub async fn security_headers_middleware(
         .extensions()
         .get::<ConnectInfo<std::net::SocketAddr>>()
         .map(|ci| ci.0.ip().to_string());
-    let trust_fwd = should_trust_forwarded(&state.config.trusted_proxies, remote_ip.as_deref());
-    let is_https = state.config.force_https
-        || (trust_fwd
-            && (req
-                .headers()
-                .get("x-forwarded-proto")
-                .and_then(|v| v.to_str().ok())
-                .and_then(|s| s.split(',').next())
-                .is_some_and(|p| p.trim().eq_ignore_ascii_case("https"))
-                || req
-                    .headers()
-                    .get("x-forwarded-ssl")
-                    .and_then(|v| v.to_str().ok())
-                    .is_some_and(|s| s.trim().eq_ignore_ascii_case("on"))));
+    let is_https = detect_is_https(
+        state.config.force_https,
+        &state.config.trusted_proxies,
+        req.headers(),
+        remote_ip.as_deref(),
+    );
 
     let mut resp = next.run(req).await;
     let headers = resp.headers_mut();

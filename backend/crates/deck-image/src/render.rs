@@ -155,181 +155,217 @@ fn k_i32(v: f32) -> i32 {
     (v * DECK_IMAGE_SCALE as f32).round() as i32
 }
 
-/// Synchronous CPU-bound deck preview renderer returning `(Canvas, complete)` (exact port of `deckImageRender`).
-pub fn render_deck_canvas(
-    deck: &DeckInput,
-    lang: &str,
-    deck_url: &str,
-    fetched: &FetchedResources,
-    assets: &RenderAssets,
-) -> Result<(Canvas, bool), DeckImageError> {
+use crate::catalog::DeckImageLabels;
+use crate::layout::{CostBucket, DeckStats};
+
+struct Palette {
+    white: [u8; 4],
+    soft: [u8; 4],
+    gold: [u8; 4],
+    ink: [u8; 4],
+    line: [u8; 4],
+}
+
+impl Palette {
+    fn default_theme() -> Self {
+        Self {
+            white: [255, 255, 255, 255],
+            soft: [255, 255, 255, gd_alpha_to_u8(34)],
+            gold: [0xe8, 0xb4, 0x5a, 255],
+            ink: [0x3b, 0x33, 0x40, 255],
+            line: [0xe6, 0xdf, 0xe4, 255],
+        }
+    }
+}
+
+struct DrawCtx<'a> {
+    assets: &'a RenderAssets,
+    fetched: &'a FetchedResources,
+    labels: &'a DeckImageLabels,
+    palette: Palette,
+    lang: &'a str,
+    unique_lang: &'a str,
+}
+
+struct Rect {
+    x: f32,
+    y: f32,
+    w: f32,
+    h: f32,
+}
+
+struct SectionGridLayout {
+    top0: i32,
+    area_h: i32,
+    label_h: i32,
+    sep: i32,
+}
+
+struct RenderSection<'a> {
+    label: String,
+    stacks: Vec<&'a CardStack>,
+    min_w: f64,
+}
+
+struct SectionBox<'a> {
+    sections: Vec<RenderSection<'a>>,
+    grid: GridLayout,
+    x0: i32,
+    box_w: i32,
+}
+
+fn draw_text_top(
+    canvas: &mut Canvas,
+    font: &FontArc,
+    px: f32,
+    x: f32,
+    top: f32,
+    color: [u8; 4],
+    text: &str,
+) -> f32 {
     let scale_f = DECK_IMAGE_SCALE as f32;
-    let labels = assets.catalog.labels(lang);
-    let (_, panel_hex) = deck_preview_colors(deck, &assets.catalog);
-    let panel_rgb = parse_hex_rgb(&panel_hex);
-    let panel_rgba = [panel_rgb[0], panel_rgb[1], panel_rgb[2], 255];
+    let cap = measure_layout_box(font, px, scale_f, "H").ascent;
+    canvas.draw_text_baseline(font, px * scale_f, k(x), k(top + cap), color, text);
+    top + cap
+}
 
-    let stacks = build_stacks(deck);
-    let stats = compute_stats(deck);
-    let unique_lang = if lang == "fr" { "fr" } else { "en" };
+fn draw_rect_inclusive(
+    canvas: &mut Canvas,
+    x1: f32,
+    y1: f32,
+    x2: f32,
+    y2: f32,
+    color: [u8; 4],
+) {
+    let px1 = k(x1);
+    let py1 = k(y1);
+    let px2 = k(x2 + 1.0);
+    let py2 = k(y2 + 1.0);
+    canvas.fill_rect(px1, py1, (px2 - px1).max(1.0), (py2 - py1).max(1.0), color);
+}
 
-    let mut complete = !assets.unique_rendering_available() || fetched.all_uniques_resolved;
-
-    // Decode a card's full-size image lazily (Unique face or CDN card image), updating `complete`.
-    let load_card_source = |reference: &str, complete_flag: &mut bool| -> Option<RgbaImage> {
-        if let Some(unique_data) = fetched.unique_faces.get(reference) {
-            let art = fetched
-                .unique_art_urls
-                .get(reference)
-                .and_then(|urls| {
-                    urls.iter()
-                        .find_map(|u| fetched.images_by_url.get(u).and_then(|b| decode_image_bytes(b)))
-                });
-            if art.is_none() {
-                *complete_flag = false;
-            }
-            return render_unique_card(
-                unique_data,
-                art.as_ref(),
-                unique_lang,
-                &assets.fonts,
-                &assets.unique_assets,
-            )
-            .ok();
+/// Decode a card's full-size image lazily (Unique face or CDN card image), updating `complete`.
+fn load_card_source(
+    dctx: &DrawCtx<'_>,
+    reference: &str,
+    complete: &mut bool,
+) -> Option<RgbaImage> {
+    if let Some(unique_data) = dctx.fetched.unique_faces.get(reference) {
+        let art = dctx.fetched.unique_art_urls.get(reference).and_then(|urls| {
+            urls.iter()
+                .find_map(|u| dctx.fetched.images_by_url.get(u).and_then(|b| decode_image_bytes(b)))
+        });
+        if art.is_none() {
+            *complete = false;
         }
-        let img = fetched
-            .card_urls
-            .get(reference)
-            .and_then(|u| fetched.images_by_url.get(u))
-            .and_then(|b| decode_image_bytes(b));
-        if img.is_none() {
-            *complete_flag = false;
-        }
-        img
-    };
-
-    let mut canvas = Canvas::new(OUTPUT_WIDTH, OUTPUT_HEIGHT)?;
-
-    let white = [255, 255, 255, 255];
-    let soft = [255, 255, 255, gd_alpha_to_u8(34)];
-    let gold = [0xe8, 0xb4, 0x5a, 255];
-    let ink = [0x3b, 0x33, 0x40, 255];
-    let line = [0xe6, 0xdf, 0xe4, 255];
-
-    // Background & top faction banner
-    canvas.fill_rect(0.0, 0.0, OUTPUT_WIDTH as f32, OUTPUT_HEIGHT as f32, white);
-    canvas.fill_rect(
-        0.0,
-        0.0,
-        OUTPUT_WIDTH as f32,
-        k(DECK_IMAGE_BANNER as f32),
-        panel_rgba,
-    );
-
-    let f_title = &assets.fonts.title;
-    let f_body = &assets.fonts.regular;
-    let f_bold = &assets.fonts.bold;
-
-    let draw_text = |canvas: &mut Canvas,
-                     font: &FontArc,
-                     px: f32,
-                     x: f32,
-                     top: f32,
-                     color: [u8; 4],
-                     text: &str|
-     -> f32 {
-        let cap = measure_layout_box(font, px, scale_f, "H").ascent;
-        canvas.draw_text_baseline(font, px * scale_f, k(x), k(top + cap), color, text);
-        top + cap
-    };
-
-    let draw_rect_inclusive =
-        |canvas: &mut Canvas, x1: f32, y1: f32, x2: f32, y2: f32, color: [u8; 4]| {
-            let px1 = k(x1);
-            let py1 = k(y1);
-            let px2 = k(x2 + 1.0);
-            let py2 = k(y2 + 1.0);
-            canvas.fill_rect(px1, py1, (px2 - px1).max(1.0), (py2 - py1).max(1.0), color);
-        };
-
-    // ── Banner right-to-left: QR code, total biome power, cost curve, deck identity ──
-    let pad = DECK_IMAGE_PAD as f32;
-    let mut right = DECK_IMAGE_WIDTH as f32 - pad;
-    let banner_y_shift = (DECK_IMAGE_BANNER - 132) as f32 / 2.0;
-
-    if !deck_url.is_empty()
-        && draw_banner_qr(
-            &mut canvas,
-            deck_url,
-            right - 100.0,
-            ((DECK_IMAGE_BANNER - 100) / 2) as f32,
-            100.0,
+        return render_unique_card(
+            unique_data,
+            art.as_ref(),
+            dctx.unique_lang,
+            &dctx.assets.fonts,
+            &dctx.assets.unique_assets,
         )
-    {
-        right -= 100.0 + 32.0;
+        .ok();
     }
+    let img = dctx
+        .fetched
+        .card_urls
+        .get(reference)
+        .and_then(|u| dctx.fetched.images_by_url.get(u))
+        .and_then(|b| decode_image_bytes(b));
+    if img.is_none() {
+        *complete = false;
+    }
+    img
+}
 
-    let bx = right - 160.0;
-    if let Some(power) = stats.power {
-        draw_text(
-            &mut canvas,
-            f_bold,
-            11.0,
-            bx,
-            20.0 + banner_y_shift,
-            soft,
-            &labels.power.to_uppercase(),
-        );
-        let mut by = 40.0_f32 + banner_y_shift;
-        for (biome_char, biome_label) in &labels.biomes {
-            if let Some(icon) = assets.banner_biomes.get(biome_char) {
-                let icon_px = k(22.0) as u32;
-                let resized = imageops::resize(icon, icon_px, icon_px, FilterType::CatmullRom);
-                canvas.blend_rgba_image(&resized, k_i32(bx), k_i32(by));
-            }
-            draw_text(&mut canvas, f_body, 14.0, bx + 30.0, by + 6.0, white, biome_label);
-            let value = power.get(*biome_char).to_string();
-            let val_w = measure_layout_box(f_bold, 17.0, scale_f, &value).width;
-            draw_text(
-                &mut canvas,
-                f_bold,
-                17.0,
-                bx + 160.0 - val_w,
-                by + 4.0,
-                white,
-                &value,
-            );
-            by += 28.0;
+/// Draws the right-hand total biome power column and optional divider inside the top banner.
+fn draw_banner_power(
+    canvas: &mut Canvas,
+    bx: f32,
+    banner_y_shift: f32,
+    stats: &DeckStats,
+    dctx: &DrawCtx<'_>,
+) {
+    let Some(power) = stats.power else {
+        return;
+    };
+    let scale_f = DECK_IMAGE_SCALE as f32;
+    let f_body = &dctx.assets.fonts.regular;
+    let f_bold = &dctx.assets.fonts.bold;
+    let palette = &dctx.palette;
+    draw_text_top(
+        canvas,
+        f_bold,
+        11.0,
+        bx,
+        20.0 + banner_y_shift,
+        palette.soft,
+        &dctx.labels.power.to_uppercase(),
+    );
+    let mut by = 40.0_f32 + banner_y_shift;
+    for (biome_char, biome_label) in &dctx.labels.biomes {
+        if let Some(icon) = dctx.assets.banner_biomes.get(biome_char) {
+            let icon_px = k(22.0) as u32;
+            let resized = imageops::resize(icon, icon_px, icon_px, FilterType::CatmullRom);
+            canvas.blend_rgba_image(&resized, k_i32(bx), k_i32(by));
         }
-        draw_rect_inclusive(
-            &mut canvas,
-            bx - 22.0,
-            22.0,
-            bx - 22.0,
-            (DECK_IMAGE_BANNER - 22) as f32,
-            soft,
+        draw_text_top(canvas, f_body, 14.0, bx + 30.0, by + 6.0, palette.white, biome_label);
+        let value = power.get(*biome_char).to_string();
+        let val_w = measure_layout_box(f_bold, 17.0, scale_f, &value).width;
+        draw_text_top(
+            canvas,
+            f_bold,
+            17.0,
+            bx + 160.0 - val_w,
+            by + 4.0,
+            palette.white,
+            &value,
         );
+        by += 28.0;
     }
+    draw_rect_inclusive(
+        canvas,
+        bx - 22.0,
+        22.0,
+        bx - 22.0,
+        (DECK_IMAGE_BANNER - 22) as f32,
+        palette.soft,
+    );
+}
 
-    // Cost curve: hand (white) and reserve (gold) bars per cost bucket.
-    let cw = 210.0_f32;
-    let cx = bx - 36.0 - cw;
-    draw_text(
-        &mut canvas,
+/// Draws the cost curve legend and paired hand/reserve bars inside the top banner.
+fn draw_banner_curve(
+    canvas: &mut Canvas,
+    cx: f32,
+    cw: f32,
+    banner_y_shift: f32,
+    curve: &[CostBucket],
+    dctx: &DrawCtx<'_>,
+) {
+    let scale_f = DECK_IMAGE_SCALE as f32;
+    let f_body = &dctx.assets.fonts.regular;
+    let f_bold = &dctx.assets.fonts.bold;
+    let palette = &dctx.palette;
+    draw_text_top(
+        canvas,
         f_bold,
         11.0,
         cx,
         20.0 + banner_y_shift,
-        soft,
-        &labels.curve.to_uppercase(),
+        palette.soft,
+        &dctx.labels.curve.to_uppercase(),
     );
     let mut lx = cx + cw;
-    for (label, color) in [(&labels.reserve, gold), (&labels.hand, white)] {
+    for (label, color) in [
+        (&dctx.labels.reserve, palette.gold),
+        (&dctx.labels.hand, palette.white),
+    ] {
         lx -= measure_layout_box(f_body, 12.0, scale_f, label).width;
-        draw_text(&mut canvas, f_body, 12.0, lx, 20.0 + banner_y_shift, white, label);
+        draw_text_top(canvas, f_body, 12.0, lx, 20.0 + banner_y_shift, palette.white, label);
         lx -= 14.0;
         draw_rect_inclusive(
-            &mut canvas,
+            canvas,
             lx,
             19.0 + banner_y_shift,
             lx + 8.0,
@@ -339,29 +375,28 @@ pub fn render_deck_canvas(
         lx -= 12.0;
     }
 
-    let max_bucket = stats
-        .curve
+    let max_bucket = curve
         .iter()
         .map(|b| b.hand.max(b.reserve))
         .max()
         .unwrap_or(1)
         .max(1);
-    let group_w = cw / (stats.curve.len().max(1) as f32);
+    let group_w = cw / (curve.len().max(1) as f32);
     let bar_w = ((group_w - 8.0) / 2.0).floor().clamp(2.0, 12.0);
     let base = 98.0_f32 + banner_y_shift;
 
-    for (i, bucket) in stats.curve.iter().enumerate() {
+    for (i, bucket) in curve.iter().enumerate() {
         let gx = (cx + (i as f32) * group_w + (group_w - 2.0 * bar_w - 2.0) / 2.0).round();
         for (n, color, dx) in [
-            (bucket.hand, white, 0.0_f32),
-            (bucket.reserve, gold, bar_w + 2.0),
+            (bucket.hand, palette.white, 0.0_f32),
+            (bucket.reserve, palette.gold, bar_w + 2.0),
         ] {
             if n == 0 {
                 continue;
             }
             let bh = ((n as f32 / max_bucket as f32) * 46.0).round().max(2.0);
             draw_rect_inclusive(
-                &mut canvas,
+                canvas,
                 gx + dx,
                 base - bh,
                 gx + dx + bar_w - 1.0,
@@ -370,47 +405,128 @@ pub fn render_deck_canvas(
             );
             let n_str = n.to_string();
             let nw = measure_layout_box(f_bold, 10.0, scale_f, &n_str).width;
-            draw_text(
-                &mut canvas,
+            draw_text_top(
+                canvas,
                 f_bold,
                 10.0,
                 (gx + dx + (bar_w - nw) / 2.0).trunc(),
                 base - bh - 11.0,
-                white,
+                palette.white,
                 &n_str,
             );
         }
         let lw = measure_layout_box(f_bold, 12.0, scale_f, &bucket.label).width;
-        draw_text(
-            &mut canvas,
+        draw_text_top(
+            canvas,
             f_bold,
             12.0,
             (cx + (i as f32) * group_w + (group_w - lw) / 2.0).round(),
             base + 6.0,
-            soft,
+            palette.soft,
             &bucket.label,
         );
     }
+}
 
-    // Identity: hero portrait banner (or cropped hero card fallback) fading into faction color.
+fn draw_rarity_pills(canvas: &mut Canvas, rect: Rect, rarities: &[u32; 4], dctx: &DrawCtx<'_>) {
+    let scale_f = DECK_IMAGE_SCALE as f32;
+    let f_bold = &dctx.assets.fonts.bold;
+    let palette = &dctx.palette;
+    let gem_h = 11.0_f32;
+    let num_px = 13.0_f32;
+    let num_cap = measure_layout_box(f_bold, num_px, scale_f, "0").ascent;
+    let mut pill_pad_x = 7.0_f32;
+    let icon_gap = 5.0_f32;
+    let mut pill_gap = 6.0_f32;
+    let mut items: Vec<(char, u32, String, f32, f32)> = Vec::with_capacity(4);
+    let mut total_w = 0.0_f32;
+    for (idx, gem_key) in ['C', 'R', 'E', 'U'].into_iter().enumerate() {
+        let cnt = rarities[idx];
+        let gem_w = dctx
+            .assets
+            .rarity_gems
+            .get(&gem_key)
+            .filter(|im| im.height() > 0)
+            .map(|im| gem_h * (im.width() as f32) / (im.height() as f32))
+            .unwrap_or(18.0);
+        let num_str = cnt.to_string();
+        let num_w = measure_layout_box(f_bold, num_px, scale_f, &num_str).width;
+        let pw = pill_pad_x * 2.0 + gem_w + icon_gap + num_w;
+        total_w += pw;
+        items.push((gem_key, cnt, num_str, gem_w, pw));
+    }
+    total_w += pill_gap * 3.0;
+    if total_w > rect.w {
+        let shrink = ((total_w - rect.w) / 8.0).min(3.0);
+        pill_pad_x = (pill_pad_x - shrink).max(4.0);
+        pill_gap = (pill_gap - shrink).max(3.0);
+        for item in &mut items {
+            let num_w = measure_layout_box(f_bold, num_px, scale_f, &item.2).width;
+            item.4 = pill_pad_x * 2.0 + item.3 + icon_gap + num_w;
+        }
+    }
+    let mut rx = rect.x;
+    for (gem_key, cnt, num_str, gem_w, pw) in items {
+        let alpha = gd_alpha_to_u8(if cnt > 0 { 96 } else { 108 });
+        canvas.fill_rounded_rect(k(rx), k(rect.y), k(pw), k(rect.h), k(6.0), [0, 0, 0, alpha]);
+        let gx = rx + pill_pad_x;
+        let gy = rect.y + (rect.h - gem_h) / 2.0;
+        if let Some(gem_im) = dctx.assets.rarity_gems.get(&gem_key) {
+            let tw_px = (k(gem_w) as u32).max(1);
+            let th_px = (k(gem_h) as u32).max(1);
+            let resized = imageops::resize(gem_im, tw_px, th_px, FilterType::CatmullRom);
+            canvas.blend_rgba_image(&resized, k_i32(gx), k_i32(gy));
+        }
+        let nx = gx + gem_w + icon_gap;
+        let ny = rect.y + (rect.h - num_cap) / 2.0;
+        draw_text_top(
+            canvas,
+            f_bold,
+            num_px,
+            nx,
+            ny,
+            if cnt > 0 { palette.white } else { palette.soft },
+            &num_str,
+        );
+        rx += pw + pill_gap;
+    }
+}
+
+/// Draws the hero portrait fade and deck title, subtitle, type counts, and rarity pills.
+fn draw_banner_identity(
+    canvas: &mut Canvas,
+    deck: &DeckInput,
+    max_right_x: f32,
+    panel_rgb: [u8; 3],
+    stats: &DeckStats,
+    dctx: &DrawCtx<'_>,
+    complete: &mut bool,
+) {
+    let scale_f = DECK_IMAGE_SCALE as f32;
+    let f_title = &dctx.assets.fonts.title;
+    let f_body = &dctx.assets.fonts.regular;
+    let f_bold = &dctx.assets.fonts.bold;
+    let palette = &dctx.palette;
+
     let hero_ref = deck
         .stats
         .as_ref()
         .and_then(|s| s.hero.as_ref())
         .map(|h| h.reference.trim())
         .unwrap_or("");
-    let mut hero_img = fetched
+    let mut hero_img = dctx
+        .fetched
         .hero_banner_url
         .as_deref()
-        .and_then(|u| fetched.images_by_url.get(u))
+        .and_then(|u| dctx.fetched.images_by_url.get(u))
         .and_then(|b| decode_image_bytes(b));
     let mut region = [0.0_f32, 0.0, 1.0, 1.0];
     if hero_img.is_none() && !hero_ref.is_empty() {
-        hero_img = load_card_source(hero_ref, &mut complete);
+        hero_img = load_card_source(dctx, hero_ref, complete);
         region = [0.05, 0.12, 0.9, 0.4];
     }
 
-    let mut tx = pad;
+    let mut tx = DECK_IMAGE_PAD as f32;
     if let Some(hero) = hero_img {
         let art_w = ((DECK_IMAGE_BANNER as f32) * 640.0 / 227.0).round().min(372.0);
         let art = make_cover_thumb(
@@ -432,7 +548,7 @@ pub fn render_deck_canvas(
         tx = art_w - 24.0;
     }
 
-    let tw = (cx - 32.0 - tx).max(40.0);
+    let tw = (max_right_x - tx).max(40.0);
     let title_upper = deck.name.trim().to_uppercase();
     let (mut title_size, title_lines) = fit_title(&title_upper, f64::from(tw), |sz, s| {
         f64::from(measure_layout_box(f_title, sz as f32, scale_f, s).width)
@@ -445,8 +561,8 @@ pub fn render_deck_canvas(
         title_size = 20;
     }
 
-    let desc = deck_preview_description(deck, lang, &assets.catalog);
-    let by_line = deck_preview_by_line(deck, lang).unwrap_or_default();
+    let desc = deck_preview_description(deck, dctx.lang, &dctx.assets.catalog);
+    let by_line = deck_preview_by_line(deck, dctx.lang).unwrap_or_default();
     let sub = [desc, by_line]
         .into_iter()
         .filter(|s| !s.is_empty())
@@ -456,7 +572,7 @@ pub fn render_deck_canvas(
     let mut type_parts = Vec::new();
     for (group, &n) in stats.types.iter().enumerate() {
         if n > 0 {
-            let label = &labels.types[group][usize::from(n > 1)];
+            let label = &dctx.labels.types[group][usize::from(n > 1)];
             type_parts.push(format!("{n} {label}"));
         }
     }
@@ -505,13 +621,13 @@ pub fn render_deck_canvas(
 
     let mut y = (DECK_IMAGE_BANNER as f32 - block_h) / 2.0 - line_gap;
     for line_text in &title_lines {
-        y = draw_text(
-            &mut canvas,
+        y = draw_text_top(
+            canvas,
             f_title,
             title_size as f32,
             tx,
             y + line_gap,
-            white,
+            palette.white,
             line_text,
         );
     }
@@ -519,106 +635,51 @@ pub fn render_deck_canvas(
         let sub_fit = ellipsis_text(f64::from(sub_px), &sub, f64::from(tw), |sz, s| {
             f64::from(measure_layout_box(f_body, sz as f32, scale_f, s).width)
         });
-        y = draw_text(&mut canvas, f_body, sub_px, tx, y + row_gap, soft, &sub_fit);
+        y = draw_text_top(canvas, f_body, sub_px, tx, y + row_gap, palette.soft, &sub_fit);
     }
     if !types_str.is_empty() {
         let types_fit = ellipsis_text(f64::from(types_px), &types_str, f64::from(tw), |sz, s| {
             f64::from(measure_layout_box(f_bold, sz as f32, scale_f, s).width)
         });
-        y = draw_text(&mut canvas, f_bold, types_px, tx, y + row_gap, white, &types_fit);
+        y = draw_text_top(canvas, f_bold, types_px, tx, y + row_gap, palette.white, &types_fit);
     }
     if show_rarities {
-        let ry = y + row_gap;
-        let gem_h = 11.0_f32;
-        let num_px = 13.0_f32;
-        let num_cap = measure_layout_box(f_bold, num_px, scale_f, "0").ascent;
-        let mut pill_pad_x = 7.0_f32;
-        let icon_gap = 5.0_f32;
-        let mut pill_gap = 6.0_f32;
-        let mut items: Vec<(char, u32, String, f32, f32)> = Vec::with_capacity(4);
-        let mut total_w = 0.0_f32;
-        for (idx, gem_key) in ['C', 'R', 'E', 'U'].into_iter().enumerate() {
-            let cnt = stats.rarities[idx];
-            let gem_w = assets
-                .rarity_gems
-                .get(&gem_key)
-                .filter(|im| im.height() > 0)
-                .map(|im| gem_h * (im.width() as f32) / (im.height() as f32))
-                .unwrap_or(18.0);
-            let num_str = cnt.to_string();
-            let num_w = measure_layout_box(f_bold, num_px, scale_f, &num_str).width;
-            let pw = pill_pad_x * 2.0 + gem_w + icon_gap + num_w;
-            total_w += pw;
-            items.push((gem_key, cnt, num_str, gem_w, pw));
-        }
-        total_w += pill_gap * 3.0;
-        if total_w > tw {
-            let shrink = ((total_w - tw) / 8.0).min(3.0);
-            pill_pad_x = (pill_pad_x - shrink).max(4.0);
-            pill_gap = (pill_gap - shrink).max(3.0);
-            for item in &mut items {
-                let num_w = measure_layout_box(f_bold, num_px, scale_f, &item.2).width;
-                item.4 = pill_pad_x * 2.0 + item.3 + icon_gap + num_w;
-            }
-        }
-        let mut rx = tx;
-        for (gem_key, cnt, num_str, gem_w, pw) in items {
-            let alpha = gd_alpha_to_u8(if cnt > 0 { 96 } else { 108 });
-            canvas.fill_rounded_rect(
-                k(rx),
-                k(ry),
-                k(pw),
-                k(rarity_row_h),
-                k(6.0),
-                [0, 0, 0, alpha],
-            );
-            let gx = rx + pill_pad_x;
-            let gy = ry + (rarity_row_h - gem_h) / 2.0;
-            if let Some(gem_im) = assets.rarity_gems.get(&gem_key) {
-                let tw_px = (k(gem_w) as u32).max(1);
-                let th_px = (k(gem_h) as u32).max(1);
-                let resized = imageops::resize(gem_im, tw_px, th_px, FilterType::CatmullRom);
-                canvas.blend_rgba_image(&resized, k_i32(gx), k_i32(gy));
-            }
-            let nx = gx + gem_w + icon_gap;
-            let ny = ry + (rarity_row_h - num_cap) / 2.0;
-            draw_text(
-                &mut canvas,
-                f_bold,
-                num_px,
-                nx,
-                ny,
-                if cnt > 0 { white } else { soft },
-                &num_str,
-            );
-            rx += pw + pill_gap;
-        }
+        draw_rarity_pills(
+            canvas,
+            Rect {
+                x: tx,
+                y: y + row_gap,
+                w: tw,
+                h: rarity_row_h,
+            },
+            &stats.rarities,
+            dctx,
+        );
     }
+}
 
-    // ── Card sections below banner ──
-    struct RenderSection<'a> {
-        label: String,
-        stacks: Vec<&'a CardStack>,
-        min_w: f64,
+fn make_section<'a>(f_bold: &FontArc, list: Vec<&'a CardStack>, label: String) -> RenderSection<'a> {
+    let min_w = f64::from(measure_layout_box(f_bold, 13.0, DECK_IMAGE_SCALE as f32, &label).width);
+    RenderSection {
+        label,
+        stacks: list,
+        min_w,
     }
+}
 
-    fn make_section<'a>(
-        f_bold: &FontArc,
-        scale_f: f32,
-        list: Vec<&'a CardStack>,
-        label: String,
-    ) -> RenderSection<'a> {
-        let min_w = f64::from(measure_layout_box(f_bold, 13.0, scale_f, &label).width);
-        RenderSection {
-            label,
-            stacks: list,
-            min_w,
-        }
-    }
-
+/// Groups card stacks into standard type sections + an optional Unique section and computes grid boxes.
+fn build_section_boxes<'a>(
+    stacks: &'a [CardStack],
+    stats: &DeckStats,
+    labels: &DeckImageLabels,
+    f_bold: &FontArc,
+    area_w: i32,
+    area_h: i32,
+    sep: i32,
+) -> Vec<SectionBox<'a>> {
     let mut groups: BTreeMap<usize, Vec<&CardStack>> = BTreeMap::new();
     let mut uniques: Vec<&CardStack> = Vec::new();
-    for stack in &stacks {
+    for stack in stacks {
         if stack.unique {
             uniques.push(stack);
         } else {
@@ -630,42 +691,18 @@ pub fn render_deck_canvas(
     for (group, list) in groups {
         let n = stats.types[group];
         let type_name = labels.types[group][usize::from(n > 1)].to_uppercase();
-        sections.push(make_section(f_bold, scale_f, list, format!("{type_name} · {n}")));
+        sections.push(make_section(f_bold, list, format!("{type_name} · {n}")));
     }
 
-    let u_section = if !uniques.is_empty() {
+    let u_section = (!uniques.is_empty()).then(|| {
         let count = uniques.len();
         let u_name = labels.uniques[usize::from(count > 1)].to_uppercase();
-        Some(make_section(
-            f_bold,
-            scale_f,
-            uniques,
-            format!("{u_name} · {count}"),
-        ))
-    } else {
-        None
-    };
+        make_section(f_bold, uniques, format!("{u_name} · {count}"))
+    });
 
-    if sections.is_empty() && u_section.is_none() {
-        return Ok((canvas, complete));
-    }
-
-    let max_copies = stacks.iter().map(|s| s.refs.len()).max().unwrap_or(1);
-    let area_w = DECK_IMAGE_WIDTH - 2 * DECK_IMAGE_PAD;
-    let label_h = 26;
-    let top0 = DECK_IMAGE_BANNER + 18;
-    let area_h = DECK_IMAGE_HEIGHT - top0 - 16 - label_h;
-    let sep = 36;
-
-    struct SectionBox<'a> {
-        sections: Vec<RenderSection<'a>>,
-        grid: GridLayout,
-        x0: i32,
-        box_w: i32,
-    }
-
-    let boxes: Vec<SectionBox<'_>> = match (sections.is_empty(), u_section) {
+    match (sections.is_empty(), u_section) {
         (false, Some(u_sec)) => {
+            let max_copies = stacks.iter().map(|s| s.refs.len()).max().unwrap_or(1);
             let norm_specs: Vec<SectionSpec> = sections
                 .iter()
                 .map(|s| SectionSpec {
@@ -695,6 +732,7 @@ pub fn render_deck_canvas(
             ]
         }
         (false, None) => {
+            let max_copies = stacks.iter().map(|s| s.refs.len()).max().unwrap_or(1);
             let specs: Vec<SectionSpec> = sections
                 .iter()
                 .map(|s| SectionSpec {
@@ -711,6 +749,7 @@ pub fn render_deck_canvas(
             }]
         }
         (true, Some(u_sec)) => {
+            let max_copies = stacks.iter().map(|s| s.refs.len()).max().unwrap_or(1);
             let spec = SectionSpec {
                 count: u_sec.stacks.len(),
                 min_w: u_sec.min_w,
@@ -723,16 +762,28 @@ pub fn render_deck_canvas(
                 box_w: area_w,
             }]
         }
-        (true, None) => unreachable!(),
-    };
+        (true, None) => Vec::new(),
+    }
+}
 
+/// Renders all card section headers, dividers, stacked card thumbnails, and fallback Unique pills.
+fn draw_card_sections(
+    canvas: &mut Canvas,
+    boxes: &[SectionBox<'_>],
+    layout: &SectionGridLayout,
+    dctx: &DrawCtx<'_>,
+    complete: &mut bool,
+) {
+    let scale_f = DECK_IMAGE_SCALE as f32;
+    let f_bold = &dctx.assets.fonts.bold;
+    let palette = &dctx.palette;
     let max_grid_h = boxes
         .iter()
         .map(|b| b.grid.total_height())
         .max()
         .unwrap_or(0);
-    let top = top0 + (area_h - max_grid_h).max(0) / 2;
-    let grid_top = top + label_h;
+    let top = layout.top0 + (layout.area_h - max_grid_h).max(0) / 2;
+    let grid_top = top + layout.label_h;
     let pill_color = [0xc3, 0x74, 0x24, 255];
     let empty_color = [0xec, 0xe6, 0xea, 255];
     let shadow_color = [0, 0, 0, gd_alpha_to_u8(92)];
@@ -749,27 +800,27 @@ pub fn render_deck_canvas(
         for (i, sec) in sbox.sections.iter().enumerate() {
             if i > 0 || b_idx > 0 {
                 let line_x = if b_idx > 0 && i == 0 {
-                    f64::from(sbox.x0 - sep / 2)
+                    f64::from(sbox.x0 - layout.sep / 2)
                 } else {
                     sx0 - f64::from(grid.sep / 2)
                 };
                 draw_rect_inclusive(
-                    &mut canvas,
+                    canvas,
                     line_x as f32,
-                    top0 as f32,
+                    layout.top0 as f32,
                     line_x as f32,
                     (DECK_IMAGE_HEIGHT - 16) as f32,
-                    line,
+                    palette.line,
                 );
             }
 
-            draw_text(
-                &mut canvas,
+            draw_text_top(
+                canvas,
                 f_bold,
                 13.0,
                 sx0 as f32,
                 (top + 2) as f32,
-                ink,
+                palette.ink,
                 &sec.label,
             );
 
@@ -792,7 +843,7 @@ pub fn render_deck_canvas(
 
                     let cache_key = (reference.clone(), grid.w, grid.h);
                     let thumb_opt = thumbs.entry(cache_key).or_insert_with(|| {
-                        let source = load_card_source(reference, &mut complete)?;
+                        let source = load_card_source(dctx, reference, complete)?;
                         Some(make_cover_thumb(
                             &source,
                             k(grid.w as f32) as u32,
@@ -823,7 +874,8 @@ pub fn render_deck_canvas(
                             |sz, s| f64::from(measure_layout_box(f_bold, sz as f32, scale_f, s).width),
                         );
                         for l in wrapped {
-                            ty = draw_text(&mut canvas, f_bold, 11.0, sx + 6.0, ty, ink, &l) + 5.0;
+                            ty = draw_text_top(canvas, f_bold, 11.0, sx + 6.0, ty, palette.ink, &l)
+                                + 5.0;
                         }
                     }
                 }
@@ -833,9 +885,9 @@ pub fn render_deck_canvas(
                     && stack
                         .refs
                         .first()
-                        .is_none_or(|r| !fetched.unique_faces.contains_key(r))
+                        .is_none_or(|r| !dctx.fetched.unique_faces.contains_key(r))
                 {
-                    let pill_label = labels.unique.to_uppercase();
+                    let pill_label = dctx.labels.unique.to_uppercase();
                     let pw = measure_layout_box(f_bold, 11.0, scale_f, &pill_label).width + 16.0;
                     let px = sx + (grid.w as f32 - pw) / 2.0;
                     let py = sy + grid.h as f32 - 9.0;
@@ -847,12 +899,118 @@ pub fn render_deck_canvas(
                         k(9.0),
                         pill_color,
                     );
-                    draw_text(&mut canvas, f_bold, 11.0, px + 8.0, py + 5.0, white, &pill_label);
+                    draw_text_top(
+                        canvas,
+                        f_bold,
+                        11.0,
+                        px + 8.0,
+                        py + 5.0,
+                        palette.white,
+                        &pill_label,
+                    );
                 }
             }
 
             sx0 += grid.widths[i] + f64::from(grid.sep);
         }
+    }
+}
+
+/// Synchronous CPU-bound deck preview renderer returning `(Canvas, complete)` (exact port of `deckImageRender`).
+pub fn render_deck_canvas(
+    deck: &DeckInput,
+    lang: &str,
+    deck_url: &str,
+    fetched: &FetchedResources,
+    assets: &RenderAssets,
+) -> Result<(Canvas, bool), DeckImageError> {
+    let labels = assets.catalog.labels(lang);
+    let (_, panel_hex) = deck_preview_colors(deck, &assets.catalog);
+    let panel_rgb = parse_hex_rgb(&panel_hex);
+    let panel_rgba = [panel_rgb[0], panel_rgb[1], panel_rgb[2], 255];
+
+    let stacks = build_stacks(deck);
+    let stats = compute_stats(deck);
+    let unique_lang = if lang == "fr" { "fr" } else { "en" };
+    let mut complete = !assets.unique_rendering_available() || fetched.all_uniques_resolved;
+    let dctx = DrawCtx {
+        assets,
+        fetched,
+        labels: &labels,
+        palette: Palette::default_theme(),
+        lang,
+        unique_lang,
+    };
+
+    let mut canvas = Canvas::new(OUTPUT_WIDTH, OUTPUT_HEIGHT)?;
+
+    // Background & top faction banner
+    canvas.fill_rect(
+        0.0,
+        0.0,
+        OUTPUT_WIDTH as f32,
+        OUTPUT_HEIGHT as f32,
+        dctx.palette.white,
+    );
+    canvas.fill_rect(
+        0.0,
+        0.0,
+        OUTPUT_WIDTH as f32,
+        k(DECK_IMAGE_BANNER as f32),
+        panel_rgba,
+    );
+
+    // ── Banner right-to-left: QR code, total biome power, cost curve, deck identity ──
+    let mut right = DECK_IMAGE_WIDTH as f32 - DECK_IMAGE_PAD as f32;
+    let banner_y_shift = (DECK_IMAGE_BANNER - 132) as f32 / 2.0;
+    if !deck_url.is_empty()
+        && draw_banner_qr(
+            &mut canvas,
+            deck_url,
+            right - 100.0,
+            ((DECK_IMAGE_BANNER - 100) / 2) as f32,
+            100.0,
+        )
+    {
+        right -= 100.0 + 32.0;
+    }
+
+    let bx = right - 160.0;
+    draw_banner_power(&mut canvas, bx, banner_y_shift, &stats, &dctx);
+
+    let cw = 210.0_f32;
+    let cx = bx - 36.0 - cw;
+    draw_banner_curve(&mut canvas, cx, cw, banner_y_shift, &stats.curve, &dctx);
+
+    draw_banner_identity(
+        &mut canvas,
+        deck,
+        cx - 32.0,
+        panel_rgb,
+        &stats,
+        &dctx,
+        &mut complete,
+    );
+
+    // ── Card sections below banner ──
+    let area_w = DECK_IMAGE_WIDTH - 2 * DECK_IMAGE_PAD;
+    let layout = SectionGridLayout {
+        top0: DECK_IMAGE_BANNER + 18,
+        label_h: 26,
+        area_h: DECK_IMAGE_HEIGHT - (DECK_IMAGE_BANNER + 18) - 16 - 26,
+        sep: 36,
+    };
+    let boxes = build_section_boxes(
+        &stacks,
+        &stats,
+        dctx.labels,
+        &dctx.assets.fonts.bold,
+        area_w,
+        layout.area_h,
+        layout.sep,
+    );
+    if !boxes.is_empty() {
+        draw_card_sections(&mut canvas, &boxes, &layout, &dctx, &mut complete);
     }
 
     Ok((canvas, complete))

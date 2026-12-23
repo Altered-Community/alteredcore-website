@@ -10,6 +10,7 @@ use integrations::github::{
 use integrations::listmonk::{
     SubscribeOutcome, SubscribeRequest, is_valid_email, normalize_public_subscribe_outcome,
 };
+use serde::Serialize;
 use serde_json::{Value, json};
 use sqlx::Row;
 use tracing::warn;
@@ -767,6 +768,39 @@ async fn rollback_feedback_rate_limit(state: &HostState, kc_sub: &str, prev_last
     }
 }
 
+fn is_missing_table_error(err: &sqlx::Error) -> bool {
+    err.as_database_error()
+        .and_then(|d| d.code())
+        .is_some_and(|c| c == "42S02" || c == "1146")
+}
+
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+struct AccountNewsletterPayload {
+    enabled: bool,
+    unavailable: bool,
+    blocklisted: bool,
+    subscribed: bool,
+    pending: bool,
+    email_masked: String,
+    email_full: String,
+}
+
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+struct AccountResponsePayload {
+    username: String,
+    email_masked: String,
+    email_full: String,
+    account_type: &'static str,
+    has_kc_sub: bool,
+    kc_sub: Option<String>,
+    kc_account_url: Option<String>,
+    member_since: String,
+    lang_pref: String,
+    newsletter: AccountNewsletterPayload,
+}
+
 /// `GET` & `POST /api/v1/site/account` — exact port of `api/v1/site/account.php`.
 pub async fn handle_account(
     state: &Arc<HostState>,
@@ -776,315 +810,326 @@ pub async fn handle_account(
     query: &HashMap<String, String>,
     body: &[u8],
 ) -> Response {
-    let ui_lang = ctx.ui_lang();
-    let user_id = ctx.user_id();
-
     if *method == Method::POST {
         let input = match read_input_object(headers, body) {
             Ok(m) => m,
             Err(err) => return err.into_response(),
         };
         let action = site_str(input.get("action"), "save_preferences");
+        return match action.as_str() {
+            "delete_account" => handle_account_delete(state, ctx).await,
+            "newsletter_subscribe" | "newsletter_unsubscribe" => {
+                handle_account_newsletter(state, ctx, &action).await
+            }
+            "save_preferences" => handle_account_save_preferences(state, ctx, &input).await,
+            _ => json_private(
+                StatusCode::BAD_REQUEST,
+                json!({ "ok": false, "error": "Unknown action." }),
+            ),
+        };
+    }
 
-        if action == "delete_account" {
-            if user_id <= 0 {
+    handle_account_get(state, ctx, query).await
+}
+
+async fn handle_account_delete(state: &Arc<HostState>, ctx: &mut SessionContext) -> Response {
+    let user_id = ctx.user_id();
+    if user_id <= 0 {
+        return json_private(
+            StatusCode::FORBIDDEN,
+            json!({ "ok": false, "deleted": false, "error": "Account cannot be deleted." }),
+        );
+    }
+    let kc_sub = ctx
+        .resolved_user
+        .as_ref()
+        .and_then(|u| u.sub.clone())
+        .unwrap_or_default();
+
+    if let Some(ref db) = state.db {
+        let mut tx = match db.pool().begin().await {
+            Ok(t) => t,
+            Err(err) => {
+                warn!(error = %err, user_id, "account-delete begin tx failed");
+                return json_private(
+                    StatusCode::INTERNAL_SERVER_ERROR,
+                    json!({ "ok": false, "deleted": false, "error": "Account deletion failed." }),
+                );
+            }
+        };
+
+        let del_user = db.q(
+            "DELETE FROM {users} WHERE id = ? AND (kc_sub IS NOT NULL OR local_password_hash IS NOT NULL)",
+        );
+        match sqlx::query(&del_user).bind(user_id).execute(&mut *tx).await {
+            Ok(res) if res.rows_affected() == 0 => {
+                let _ = tx.rollback().await;
                 return json_private(
                     StatusCode::FORBIDDEN,
-                    json!({ "ok": false, "deleted": false, "error": "Account cannot be deleted." }),
-                );
-            }
-            let kc_sub = ctx
-                .resolved_user
-                .as_ref()
-                .and_then(|u| u.sub.clone())
-                .unwrap_or_default();
-
-            if let Some(ref db) = state.db {
-                let mut tx = match db.pool().begin().await {
-                    Ok(t) => t,
-                    Err(err) => {
-                        warn!(error = %err, user_id, "account-delete begin tx failed");
-                        return json_private(
-                            StatusCode::INTERNAL_SERVER_ERROR,
-                            json!({ "ok": false, "deleted": false, "error": "Account deletion failed." }),
-                        );
-                    }
-                };
-
-                let del_user = db.q(
-                    "DELETE FROM {users} WHERE id = ? AND (kc_sub IS NOT NULL OR local_password_hash IS NOT NULL)",
-                );
-                match sqlx::query(&del_user).bind(user_id).execute(&mut *tx).await {
-                    Ok(res) if res.rows_affected() == 0 => {
-                        let _ = tx.rollback().await;
-                        return json_private(
-                            StatusCode::FORBIDDEN,
-                            json!({
-                                "ok": false,
-                                "deleted": false,
-                                "error": "Admin-only accounts cannot be self-deleted.",
-                            }),
-                        );
-                    }
-                    Err(err) => {
-                        warn!(error = %err, user_id, "account-delete user delete failed");
-                        let _ = tx.rollback().await;
-                        return json_private(
-                            StatusCode::INTERNAL_SERVER_ERROR,
-                            json!({ "ok": false, "deleted": false, "error": "Account deletion failed." }),
-                        );
-                    }
-                    Ok(_) => {}
-                }
-
-                for tbl in [
-                    "plugin_cac_favorites",
-                    "plugin_dcv_votes",
-                    "rebuilder_deck_alt_arts",
-                    "sessions",
-                ] {
-                    let sql = db.q(&format!("DELETE FROM {{{tbl}}} WHERE user_id = ?"));
-                    if let Err(err) = sqlx::query(&sql).bind(user_id).execute(&mut *tx).await {
-                        // Tolerate missing optional table (SQLSTATE 42S02).
-                        let is_missing_table = err
-                            .as_database_error()
-                            .and_then(|d| d.code())
-                            .is_some_and(|c| c == "42S02" || c == "1146");
-                        if !is_missing_table {
-                            warn!(error = %err, table = tbl, user_id, "account-delete cleanup failed");
-                            let _ = tx.rollback().await;
-                            return json_private(
-                                StatusCode::INTERNAL_SERVER_ERROR,
-                                json!({ "ok": false, "deleted": false, "error": "Account deletion failed." }),
-                            );
-                        }
-                    }
-                }
-
-                let uid_key = format!("user:{user_id}");
-                let rl_res = if !kc_sub.is_empty() {
-                    let sql = db.q(
-                        "DELETE FROM {feedback_rate_limit} WHERE kc_sub = ? OR kc_sub = ?",
-                    );
-                    sqlx::query(&sql)
-                        .bind(&kc_sub)
-                        .bind(&uid_key)
-                        .execute(&mut *tx)
-                        .await
-                } else {
-                    let sql = db.q("DELETE FROM {feedback_rate_limit} WHERE kc_sub = ?");
-                    sqlx::query(&sql).bind(&uid_key).execute(&mut *tx).await
-                };
-                if let Err(err) = rl_res {
-                    let is_missing_table = err
-                        .as_database_error()
-                        .and_then(|d| d.code())
-                        .is_some_and(|c| c == "42S02" || c == "1146");
-                    if !is_missing_table {
-                        warn!(error = %err, user_id, "account-delete feedback_rate_limit failed");
-                        let _ = tx.rollback().await;
-                        return json_private(
-                            StatusCode::INTERNAL_SERVER_ERROR,
-                            json!({ "ok": false, "deleted": false, "error": "Account deletion failed." }),
-                        );
-                    }
-                }
-
-                if let Err(err) = tx.commit().await {
-                    warn!(error = %err, user_id, "account-delete commit failed");
-                    return json_private(
-                        StatusCode::INTERNAL_SERVER_ERROR,
-                        json!({ "ok": false, "deleted": false, "error": "Account deletion failed." }),
-                    );
-                }
-            }
-
-            ctx.destroy(state).await;
-            return json_private(StatusCode::OK, json!({ "ok": true, "deleted": true }));
-        }
-
-        if action == "newsletter_subscribe" || action == "newsletter_unsubscribe" {
-            let mut account_email = ctx
-                .resolved_user
-                .as_ref()
-                .and_then(|u| u.email.clone())
-                .unwrap_or_default();
-            let mut user_lang_pref: Option<String> = None;
-
-            if user_id > 0
-                && (account_email.is_empty() || action == "newsletter_subscribe")
-                && let Some(ref db) = state.db
-            {
-                let sql = db.q("SELECT email, lang_pref FROM {users} WHERE id = ? LIMIT 1");
-                if let Ok(Some(row)) = sqlx::query(&sql)
-                    .bind(user_id)
-                    .fetch_optional(db.pool())
-                    .await
-                {
-                    if account_email.is_empty() {
-                        account_email = row
-                            .try_get::<Option<String>, _>("email")
-                            .ok()
-                            .flatten()
-                            .unwrap_or_default();
-                    }
-                    user_lang_pref = row
-                        .try_get::<Option<String>, _>("lang_pref")
-                        .ok()
-                        .flatten()
-                        .filter(|s| !s.is_empty());
-                }
-            }
-
-            let Some(ref lm) = state.listmonk else {
-                return json_private(
-                    StatusCode::BAD_REQUEST,
-                    json!({ "ok": false, "error": "Newsletter unavailable" }),
-                );
-            };
-            if !is_valid_email(&account_email) {
-                return json_private(
-                    StatusCode::BAD_REQUEST,
-                    json!({ "ok": false, "error": "Newsletter unavailable" }),
-                );
-            }
-
-            if action == "newsletter_subscribe" {
-                let nl_lang = if user_lang_pref.as_deref().unwrap_or(ui_lang) == "fr" {
-                    "fr"
-                } else {
-                    "en"
-                };
-                let mut attribs = BTreeMap::new();
-                attribs.insert("lang".to_string(), Value::String(nl_lang.to_string()));
-                attribs.insert("lang_source".to_string(), Value::String("website".into()));
-                attribs.insert("source".to_string(), Value::String("website_account".into()));
-                if let Some(sub) = ctx.resolved_user.as_ref().and_then(|u| u.sub.clone())
-                    && !sub.is_empty()
-                {
-                    attribs.insert("keycloak_id".to_string(), Value::String(sub));
-                }
-                attribs.insert(
-                    "subscribed_at".to_string(),
-                    Value::String(Utc::now().format("%Y-%m-%d").to_string()),
-                );
-                let req = SubscribeRequest {
-                    email: account_email,
-                    name: ctx
-                        .resolved_user
-                        .as_ref()
-                        .map(|u| u.username.clone())
-                        .unwrap_or_default(),
-                    lang: nl_lang.to_string(),
-                    attribs,
-                    double_opt_in: None,
-                };
-                return match lm.subscribe(&req).await {
-                    Ok(outcome) => {
-                        let status_str = match outcome {
-                            SubscribeOutcome::Subscribed => "subscribed",
-                            SubscribeOutcome::Pending => "pending",
-                            SubscribeOutcome::Already => "already",
-                            SubscribeOutcome::Blocklisted => "blocklisted",
-                        };
-                        let ok = !matches!(outcome, SubscribeOutcome::Blocklisted);
-                        let http_status = if ok {
-                            StatusCode::OK
-                        } else {
-                            StatusCode::FORBIDDEN
-                        };
-                        json_private(
-                            http_status,
-                            json!({
-                                "ok": ok,
-                                "subscribed": matches!(outcome, SubscribeOutcome::Subscribed | SubscribeOutcome::Already),
-                                "pending": matches!(outcome, SubscribeOutcome::Pending),
-                                "status": status_str,
-                                "error": if ok { Value::Null } else { Value::String("Newsletter address is blocklisted".into()) },
-                            }),
-                        )
-                    }
-                    Err(err) => {
-                        warn!(error = %err, "account Listmonk subscribe failed");
-                        json_private(
-                            StatusCode::BAD_GATEWAY,
-                            json!({
-                                "ok": false,
-                                "subscribed": false,
-                                "pending": false,
-                                "status": "error",
-                                "error": "Newsletter service error",
-                            }),
-                        )
-                    }
-                };
-            } else {
-                let ok = lm.unsubscribe(&account_email).await.unwrap_or(false);
-                return json_private(
-                    if ok {
-                        StatusCode::OK
-                    } else {
-                        StatusCode::BAD_GATEWAY
-                    },
                     json!({
-                        "ok": ok,
-                        "subscribed": !ok,
-                        "pending": false,
-                        "error": if ok { Value::Null } else { Value::String("Newsletter service error".into()) },
+                        "ok": false,
+                        "deleted": false,
+                        "error": "Admin-only accounts cannot be self-deleted.",
                     }),
                 );
             }
+            Err(err) => {
+                warn!(error = %err, user_id, "account-delete user delete failed");
+                let _ = tx.rollback().await;
+                return json_private(
+                    StatusCode::INTERNAL_SERVER_ERROR,
+                    json!({ "ok": false, "deleted": false, "error": "Account deletion failed." }),
+                );
+            }
+            Ok(_) => {}
         }
 
-        if action != "save_preferences" {
+        for tbl in [
+            "plugin_cac_favorites",
+            "plugin_dcv_votes",
+            "rebuilder_deck_alt_arts",
+            "sessions",
+        ] {
+            let sql = db.q(&format!("DELETE FROM {{{tbl}}} WHERE user_id = ?"));
+            if let Err(err) = sqlx::query(&sql).bind(user_id).execute(&mut *tx).await
+                && !is_missing_table_error(&err)
+            {
+                warn!(error = %err, table = tbl, user_id, "account-delete cleanup failed");
+                let _ = tx.rollback().await;
+                return json_private(
+                    StatusCode::INTERNAL_SERVER_ERROR,
+                    json!({ "ok": false, "deleted": false, "error": "Account deletion failed." }),
+                );
+            }
+        }
+
+        let uid_key = format!("user:{user_id}");
+        let rl_res = if !kc_sub.is_empty() {
+            let sql = db.q("DELETE FROM {feedback_rate_limit} WHERE kc_sub = ? OR kc_sub = ?");
+            sqlx::query(&sql)
+                .bind(&kc_sub)
+                .bind(&uid_key)
+                .execute(&mut *tx)
+                .await
+        } else {
+            let sql = db.q("DELETE FROM {feedback_rate_limit} WHERE kc_sub = ?");
+            sqlx::query(&sql).bind(&uid_key).execute(&mut *tx).await
+        };
+        if let Err(err) = rl_res
+            && !is_missing_table_error(&err)
+        {
+            warn!(error = %err, user_id, "account-delete feedback_rate_limit failed");
+            let _ = tx.rollback().await;
             return json_private(
-                StatusCode::BAD_REQUEST,
-                json!({ "ok": false, "error": "Unknown action." }),
+                StatusCode::INTERNAL_SERVER_ERROR,
+                json!({ "ok": false, "deleted": false, "error": "Account deletion failed." }),
             );
         }
 
-        // Save language preference
-        let raw_pref = site_str(
-            input.get("lang_pref").or_else(|| input.get("langPref")),
-            "",
-        );
-        let lang_pref: Option<String> = match raw_pref.trim() {
-            "en" | "fr" | "es" | "it" | "de" => Some(raw_pref.trim().to_string()),
-            _ => None,
-        };
-        if user_id > 0
-            && let Some(ref db) = state.db
-        {
-            let sql = db.q("UPDATE {users} SET lang_pref = ? WHERE id = ?");
-            if let Err(err) = sqlx::query(&sql)
-                .bind(&lang_pref)
-                .bind(user_id)
-                .execute(db.pool())
-                .await
-            {
-                tracing::warn!(user_id, error = %err, "update account lang_pref failed");
-            }
+        if let Err(err) = tx.commit().await {
+            warn!(error = %err, user_id, "account-delete commit failed");
+            return json_private(
+                StatusCode::INTERNAL_SERVER_ERROR,
+                json!({ "ok": false, "deleted": false, "error": "Account deletion failed." }),
+            );
         }
-        let browser_lang =
-            negotiate_accept_language(&ctx.meta.accept_language, &state.config.default_lang);
-        let new_lang = lang_pref.clone().unwrap_or(browser_lang);
-        ctx.data.lang = Some(new_lang.clone());
-        ctx.lang = new_lang.clone();
-        ctx.dirty = true;
-        let new_ui_lang = ctx.ui_lang();
+    }
 
+    ctx.destroy(state).await;
+    json_private(StatusCode::OK, json!({ "ok": true, "deleted": true }))
+}
+
+async fn handle_account_newsletter(
+    state: &Arc<HostState>,
+    ctx: &SessionContext,
+    action: &str,
+) -> Response {
+    let ui_lang = ctx.ui_lang();
+    let user_id = ctx.user_id();
+    let mut account_email = ctx
+        .resolved_user
+        .as_ref()
+        .and_then(|u| u.email.clone())
+        .unwrap_or_default();
+    let mut user_lang_pref: Option<String> = None;
+
+    if user_id > 0
+        && (account_email.is_empty() || action == "newsletter_subscribe")
+        && let Some(ref db) = state.db
+    {
+        let sql = db.q("SELECT email, lang_pref FROM {users} WHERE id = ? LIMIT 1");
+        if let Ok(Some(row)) = sqlx::query(&sql)
+            .bind(user_id)
+            .fetch_optional(db.pool())
+            .await
+        {
+            if account_email.is_empty() {
+                account_email = row
+                    .try_get::<Option<String>, _>("email")
+                    .ok()
+                    .flatten()
+                    .unwrap_or_default();
+            }
+            user_lang_pref = row
+                .try_get::<Option<String>, _>("lang_pref")
+                .ok()
+                .flatten()
+                .filter(|s| !s.is_empty());
+        }
+    }
+
+    let Some(ref lm) = state.listmonk else {
         return json_private(
-            StatusCode::OK,
-            json!({
-                "ok": true,
-                "langPref": lang_pref.unwrap_or_default(),
-                "lang": new_lang,
-                "uiLang": new_ui_lang,
-            }),
+            StatusCode::BAD_REQUEST,
+            json!({ "ok": false, "error": "Newsletter unavailable" }),
+        );
+    };
+    if !is_valid_email(&account_email) {
+        return json_private(
+            StatusCode::BAD_REQUEST,
+            json!({ "ok": false, "error": "Newsletter unavailable" }),
         );
     }
 
-    // GET /api/v1/site/account
+    if action == "newsletter_subscribe" {
+        let nl_lang = if user_lang_pref.as_deref().unwrap_or(ui_lang) == "fr" {
+            "fr"
+        } else {
+            "en"
+        };
+        let mut attribs = BTreeMap::new();
+        attribs.insert("lang".to_string(), Value::String(nl_lang.to_string()));
+        attribs.insert("lang_source".to_string(), Value::String("website".into()));
+        attribs.insert("source".to_string(), Value::String("website_account".into()));
+        if let Some(sub) = ctx.resolved_user.as_ref().and_then(|u| u.sub.clone())
+            && !sub.is_empty()
+        {
+            attribs.insert("keycloak_id".to_string(), Value::String(sub));
+        }
+        attribs.insert(
+            "subscribed_at".to_string(),
+            Value::String(Utc::now().format("%Y-%m-%d").to_string()),
+        );
+        let req = SubscribeRequest {
+            email: account_email,
+            name: ctx
+                .resolved_user
+                .as_ref()
+                .map(|u| u.username.clone())
+                .unwrap_or_default(),
+            lang: nl_lang.to_string(),
+            attribs,
+            double_opt_in: None,
+        };
+        match lm.subscribe(&req).await {
+            Ok(outcome) => {
+                let status_str = match outcome {
+                    SubscribeOutcome::Subscribed => "subscribed",
+                    SubscribeOutcome::Pending => "pending",
+                    SubscribeOutcome::Already => "already",
+                    SubscribeOutcome::Blocklisted => "blocklisted",
+                };
+                let ok = !matches!(outcome, SubscribeOutcome::Blocklisted);
+                let http_status = if ok {
+                    StatusCode::OK
+                } else {
+                    StatusCode::FORBIDDEN
+                };
+                json_private(
+                    http_status,
+                    json!({
+                        "ok": ok,
+                        "subscribed": matches!(outcome, SubscribeOutcome::Subscribed | SubscribeOutcome::Already),
+                        "pending": matches!(outcome, SubscribeOutcome::Pending),
+                        "status": status_str,
+                        "error": if ok { Value::Null } else { Value::String("Newsletter address is blocklisted".into()) },
+                    }),
+                )
+            }
+            Err(err) => {
+                warn!(error = %err, "account Listmonk subscribe failed");
+                json_private(
+                    StatusCode::BAD_GATEWAY,
+                    json!({
+                        "ok": false,
+                        "subscribed": false,
+                        "pending": false,
+                        "status": "error",
+                        "error": "Newsletter service error",
+                    }),
+                )
+            }
+        }
+    } else {
+        let ok = lm.unsubscribe(&account_email).await.unwrap_or(false);
+        json_private(
+            if ok {
+                StatusCode::OK
+            } else {
+                StatusCode::BAD_GATEWAY
+            },
+            json!({
+                "ok": ok,
+                "subscribed": !ok,
+                "pending": false,
+                "error": if ok { Value::Null } else { Value::String("Newsletter service error".into()) },
+            }),
+        )
+    }
+}
+
+async fn handle_account_save_preferences(
+    state: &Arc<HostState>,
+    ctx: &mut SessionContext,
+    input: &serde_json::Map<String, Value>,
+) -> Response {
+    let user_id = ctx.user_id();
+    let raw_pref = site_str(
+        input.get("lang_pref").or_else(|| input.get("langPref")),
+        "",
+    );
+    let lang_pref: Option<String> = match raw_pref.trim() {
+        "en" | "fr" | "es" | "it" | "de" => Some(raw_pref.trim().to_string()),
+        _ => None,
+    };
+    if user_id > 0
+        && let Some(ref db) = state.db
+    {
+        let sql = db.q("UPDATE {users} SET lang_pref = ? WHERE id = ?");
+        if let Err(err) = sqlx::query(&sql)
+            .bind(&lang_pref)
+            .bind(user_id)
+            .execute(db.pool())
+            .await
+        {
+            tracing::warn!(user_id, error = %err, "update account lang_pref failed");
+        }
+    }
+    let browser_lang =
+        negotiate_accept_language(&ctx.meta.accept_language, &state.config.default_lang);
+    let new_lang = lang_pref.clone().unwrap_or(browser_lang);
+    ctx.data.lang = Some(new_lang.clone());
+    ctx.lang = new_lang.clone();
+    ctx.dirty = true;
+    let new_ui_lang = ctx.ui_lang();
+
+    json_private(
+        StatusCode::OK,
+        json!({
+            "ok": true,
+            "langPref": lang_pref.unwrap_or_default(),
+            "lang": new_lang,
+            "uiLang": new_ui_lang,
+        }),
+    )
+}
+
+async fn handle_account_get(
+    state: &Arc<HostState>,
+    ctx: &SessionContext,
+    query: &HashMap<String, String>,
+) -> Response {
+    let user_id = ctx.user_id();
     let mut db_username = String::new();
     let mut db_email = String::new();
     let mut lang_pref = String::new();
@@ -1207,27 +1252,39 @@ pub async fn handle_account(
     let has_kc_sub = !kc_sub_effective.is_empty();
     let show_plus = query.contains_key("plus");
 
+    let payload = AccountResponsePayload {
+        username,
+        email_masked: if raw_email.is_empty() {
+            String::new()
+        } else {
+            mask_email(&raw_email)
+        },
+        email_full: raw_email,
+        account_type,
+        has_kc_sub,
+        kc_sub: (show_plus && has_kc_sub).then_some(kc_sub_effective),
+        kc_account_url,
+        member_since,
+        lang_pref,
+        newsletter: AccountNewsletterPayload {
+            enabled: newsletter_on,
+            unavailable: newsletter_on && newsletter_sub.is_none(),
+            blocklisted: newsletter_on
+                && newsletter_sub
+                    .as_ref()
+                    .is_some_and(|s| s.status.is_blocklisted()),
+            subscribed: newsletter_on && newsletter_sub.as_ref().is_some_and(|s| s.subscribed),
+            pending: newsletter_on && newsletter_sub.as_ref().is_some_and(|s| s.pending),
+            email_masked: if account_email.is_empty() {
+                String::new()
+            } else {
+                mask_email(&account_email)
+            },
+            email_full: account_email,
+        },
+    };
     json_private(
         StatusCode::OK,
-        json!({
-            "username": username,
-            "emailMasked": if raw_email.is_empty() { String::new() } else { mask_email(&raw_email) },
-            "emailFull": raw_email,
-            "accountType": account_type,
-            "hasKcSub": has_kc_sub,
-            "kcSub": if show_plus && has_kc_sub { Value::String(kc_sub_effective) } else { Value::Null },
-            "kcAccountUrl": kc_account_url,
-            "memberSince": member_since,
-            "langPref": lang_pref,
-            "newsletter": {
-                "enabled": newsletter_on,
-                "unavailable": newsletter_on && newsletter_sub.is_none(),
-                "blocklisted": newsletter_on && newsletter_sub.as_ref().is_some_and(|s| s.status.is_blocklisted()),
-                "subscribed": newsletter_on && newsletter_sub.as_ref().is_some_and(|s| s.subscribed),
-                "pending": newsletter_on && newsletter_sub.as_ref().is_some_and(|s| s.pending),
-                "emailMasked": if account_email.is_empty() { String::new() } else { mask_email(&account_email) },
-                "emailFull": account_email,
-            },
-        }),
+        serde_json::to_value(payload).unwrap_or(Value::Null),
     )
 }

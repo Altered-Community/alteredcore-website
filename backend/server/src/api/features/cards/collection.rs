@@ -14,6 +14,7 @@ use crate::error::ApiError;
 use crate::state::HostState;
 
 use super::search::hydrate_cards;
+use super::{PaginatedItems, parse_pagination, require_service_base};
 
 const MAX_FAV_REF_LEN: usize = 100;
 const MAX_FAV_FACTION_LEN: usize = 8;
@@ -48,16 +49,7 @@ pub async fn handle_favorites_search(
     query: &MultiQuery,
 ) -> Response {
     let user_id = ctx.user_id();
-    let per_page = query
-        .scalar("itemsPerPage")
-        .and_then(|s| s.parse::<usize>().ok())
-        .unwrap_or(30)
-        .clamp(1, 200);
-    let page = query
-        .scalar("page")
-        .and_then(|s| s.parse::<usize>().ok())
-        .unwrap_or(1)
-        .max(1);
+    let (page, per_page) = parse_pagination(query, 30, 200);
     let raw_loc = query.scalar("locale").unwrap_or("en");
     let locale = if raw_loc.len() == 2 && raw_loc.bytes().all(|b| b.is_ascii_lowercase()) {
         raw_loc
@@ -95,7 +87,12 @@ pub async fn handle_favorites_search(
     let Some(ref db) = state.db else {
         return (
             StatusCode::OK,
-            axum::Json(json!({ "member": [], "totalItems": 0, "lastPage": 1 })),
+            axum::Json(PaginatedItems {
+                member: Vec::new(),
+                total_items: 0,
+                last_page: 1,
+                degraded: None,
+            }),
         )
             .into_response();
     };
@@ -238,16 +235,12 @@ pub async fn handle_favorites_search(
         }
     }
 
-    let mut payload = json!({
-        "member": member,
-        "totalItems": total,
-        "lastPage": last_page,
-    });
-    if degraded
-        && let Some(obj) = payload.as_object_mut()
-    {
-        obj.insert("degraded".to_string(), Value::Bool(true));
-    }
+    let payload = PaginatedItems {
+        member,
+        total_items: total,
+        last_page,
+        degraded: degraded.then_some(true),
+    };
     (StatusCode::OK, axum::Json(payload)).into_response()
 }
 
@@ -342,11 +335,9 @@ pub async fn handle_playset(
     ctx: &mut SessionContext,
     query: &MultiQuery,
 ) -> Response {
-    if !state.config.keycloak.is_enabled() {
-        return ApiError::unauthenticated(false).into_response();
-    }
-    let Some(base) = state.config.services.proxy_target("collection") else {
-        return ApiError::service_unavailable("Collection API not configured").into_response();
+    let base = match require_service_base(state, "collection", "Collection API") {
+        Ok(b) => b,
+        Err(err) => return err.into_response(),
     };
     let loc = query.scalar("locale").unwrap_or("en");
     let mut parts = vec![format!("locale={}", raw_url_encode(loc))];
@@ -366,23 +357,12 @@ pub async fn handle_playset_cards(
     ctx: &mut SessionContext,
     query: &MultiQuery,
 ) -> Response {
-    if !state.config.keycloak.is_enabled() {
-        return ApiError::unauthenticated(false).into_response();
-    }
-    let Some(base) = state.config.services.proxy_target("collection") else {
-        return ApiError::service_unavailable("Collection API not configured").into_response();
+    let base = match require_service_base(state, "collection", "Collection API") {
+        Ok(b) => b,
+        Err(err) => return err.into_response(),
     };
     let loc = query.scalar("locale").unwrap_or("en");
-    let page = query
-        .scalar("page")
-        .and_then(|s| s.parse::<u32>().ok())
-        .unwrap_or(1)
-        .max(1);
-    let per_page = query
-        .scalar("itemsPerPage")
-        .and_then(|s| s.parse::<u32>().ok())
-        .unwrap_or(30)
-        .clamp(1, 100);
+    let (page, per_page) = parse_pagination(query, 30, 100);
 
     let mut parts = vec![
         format!("locale={}", raw_url_encode(loc)),
