@@ -633,7 +633,30 @@ async fn card_referential_proxy_allowlist_frontier_sync_source_art_and_uploads()
         )
         .route(
             "/api/admin/prints/{reference}/images",
-            post(|Path(r): Path<String>| async move {
+            post(|headers: HeaderMap, Path(r): Path<String>| async move {
+                assert_eq!(headers.get("x-api-key").unwrap(), "secret-cardapi-key");
+                assert_eq!(headers.get("x-actor").unwrap(), "local-admin");
+                assert!(
+                    headers
+                        .get("x-actor-readable-domains")
+                        .and_then(|v| v.to_str().ok())
+                        .is_some_and(|v| v.contains("cards")),
+                    "upload-images must forward X-Actor-Readable-Domains"
+                );
+                assert!(
+                    headers
+                        .get("x-actor-editable-domains")
+                        .and_then(|v| v.to_str().ok())
+                        .is_some_and(|v| v.contains("cards")),
+                    "upload-images must forward X-Actor-Editable-Domains"
+                );
+                assert_eq!(
+                    headers
+                        .get("x-actor-can-publish-cards")
+                        .and_then(|v| v.to_str().ok()),
+                    Some("true"),
+                    "upload-images must forward X-Actor-Can-Publish-Cards"
+                );
                 axum::Json(json!({ "uploaded": r }))
             }),
         )

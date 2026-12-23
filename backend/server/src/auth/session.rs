@@ -8,6 +8,7 @@ use http::HeaderMap;
 use serde::{Deserialize, Serialize};
 use sqlx::Row;
 use tokio::sync::RwLock;
+use tracing::warn;
 
 use crate::auth::cipher::{AuthTokenCipher, constant_time_eq, random_hex, sha256_hex};
 use crate::config::AppConfig;
@@ -122,6 +123,24 @@ impl SessionData {
             return false;
         }
         constant_time_eq(expected, provided)
+    }
+
+    pub fn set_kc_access_token(&mut self, cipher: &AuthTokenCipher, token: Option<&str>) {
+        self.kc_access_token = encrypt_session_token(cipher, token, "kc_access_token");
+    }
+
+    pub fn kc_access_token_plain(&self, cipher: &AuthTokenCipher) -> Option<String> {
+        let stored = self.kc_access_token.as_deref()?;
+        cipher.decrypt_authenticated(stored)
+    }
+
+    pub fn set_kc_id_token(&mut self, cipher: &AuthTokenCipher, token: Option<&str>) {
+        self.kc_id_token = encrypt_session_token(cipher, token, "kc_id_token");
+    }
+
+    pub fn kc_id_token_plain(&self, cipher: &AuthTokenCipher) -> Option<String> {
+        let stored = self.kc_id_token.as_deref()?;
+        cipher.decrypt_authenticated(stored)
     }
 
     pub fn clear_kc(&mut self) {
@@ -255,14 +274,33 @@ impl SessionStore {
                 let sql = db.q(
                     "SELECT data FROM {sessions} WHERE id = ? AND expires_at > ? LIMIT 1",
                 );
-                let row = sqlx::query(&sql)
+                let row = match sqlx::query(&sql)
                     .bind(&key)
                     .bind(now.max(0) as u64)
                     .fetch_optional(db.pool())
                     .await
-                    .ok()??;
-                let json: String = row.try_get(0).ok()?;
-                serde_json::from_str(&json).ok()
+                {
+                    Ok(Some(row)) => row,
+                    Ok(None) => return None,
+                    Err(err) => {
+                        warn!(error = %err, "failed to load session row from MySQL");
+                        return None;
+                    }
+                };
+                let json: String = match row.try_get(0) {
+                    Ok(val) => val,
+                    Err(err) => {
+                        warn!(error = %err, "failed to decode session data column from MySQL");
+                        return None;
+                    }
+                };
+                match serde_json::from_str(&json) {
+                    Ok(data) => Some(data),
+                    Err(err) => {
+                        warn!(error = %err, "failed to deserialize session JSON payload");
+                        None
+                    }
+                }
             }
             Self::Memory(map) => {
                 let guard = map.read().await;
@@ -483,6 +521,21 @@ pub fn parse_timestamp_setting(raw: &str) -> i64 {
     0
 }
 
+fn encrypt_session_token(
+    cipher: &AuthTokenCipher,
+    token: Option<&str>,
+    field: &'static str,
+) -> Option<String> {
+    let raw = token.filter(|t| !t.is_empty())?;
+    match cipher.encrypt(raw) {
+        Ok(encrypted) => Some(encrypted),
+        Err(err) => {
+            warn!(error = %err, field, "failed to encrypt Keycloak session token; refusing to store plaintext");
+            None
+        }
+    }
+}
+
 pub fn unix_now() -> i64 {
     Utc::now().timestamp()
 }
@@ -588,5 +641,46 @@ mod tests {
         .unwrap();
         assert_eq!(calls, 3);
         assert_eq!(capped, 3000);
+    }
+
+    #[test]
+    fn kc_session_tokens_are_encrypted_with_v2_gcm_and_reject_plaintext() {
+        let cipher =
+            AuthTokenCipher::new("4f3c2a1b0d9e8f70615243342536271809a1b2c3d4e5f60718293a4b5c6d7e8f");
+        let mut s = SessionData::default();
+        s.set_kc_access_token(&cipher, Some("raw-access-jwt"));
+        s.set_kc_id_token(&cipher, Some("raw-id-jwt"));
+
+        assert!(
+            s.kc_access_token
+                .as_deref()
+                .is_some_and(|v| v.starts_with(AuthTokenCipher::GCM_PREFIX))
+        );
+        assert!(
+            s.kc_id_token
+                .as_deref()
+                .is_some_and(|v| v.starts_with(AuthTokenCipher::GCM_PREFIX))
+        );
+        assert_eq!(
+            s.kc_access_token_plain(&cipher).as_deref(),
+            Some("raw-access-jwt")
+        );
+        assert_eq!(s.kc_id_token_plain(&cipher).as_deref(), Some("raw-id-jwt"));
+
+        let json = serde_json::to_string(&s).unwrap();
+        assert!(!json.contains("raw-access-jwt"));
+        assert!(!json.contains("raw-id-jwt"));
+
+        // Plaintext values left over from pre-upgrade rows must be rejected on read.
+        s.kc_access_token = Some("plaintext-legacy-at".into());
+        s.kc_id_token = Some("plaintext-legacy-id".into());
+        assert!(s.kc_access_token_plain(&cipher).is_none());
+        assert!(s.kc_id_token_plain(&cipher).is_none());
+
+        // Empty/None clears the stored field.
+        s.set_kc_access_token(&cipher, Some(""));
+        s.set_kc_id_token(&cipher, None);
+        assert!(s.kc_access_token.is_none());
+        assert!(s.kc_id_token.is_none());
     }
 }

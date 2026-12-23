@@ -10,7 +10,10 @@ import { AcSiteShell } from './site-shell';
 class DummyRoute {}
 
 describe('AcSiteShell maintenance mode', () => {
-  afterEach(() => resetRuntimeConfigForTests());
+  afterEach(() => {
+    resetRuntimeConfigForTests();
+    window.history.replaceState({}, '', '/');
+  });
 
   async function mountAt(
     url: string,
@@ -143,7 +146,10 @@ describe('AcSiteShell maintenance mode', () => {
 });
 
 describe('AcSiteShell footer', () => {
-  afterEach(() => resetRuntimeConfigForTests());
+  afterEach(() => {
+    resetRuntimeConfigForTests();
+    window.history.replaceState({}, '', '/');
+  });
 
   function setUp(maintenanceEnabled = false) {
     setRuntimeConfigForTests({ user: null, flags: { maintenanceEnabled } });

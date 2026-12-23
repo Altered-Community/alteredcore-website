@@ -145,6 +145,19 @@ jobs:
     name: Rust 1.100 tests and clippy
     needs: plan
     runs-on: ubuntu-latest
+    services:
+      mysql:
+        image: mysql:8.0
+        env:
+          MYSQL_ROOT_PASSWORD: test
+          MYSQL_DATABASE: alteredcore_test
+        ports:
+          - 3306:3306
+        options: >-
+          --health-cmd="mysqladmin ping -h 127.0.0.1 -uroot -ptest --silent"
+          --health-interval=5s
+          --health-timeout=5s
+          --health-retries=20
     steps:
       - name: Checkout alteredcore-website
         uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
@@ -156,10 +169,17 @@ jobs:
           workspaces: backend
       - name: Cargo test & clippy
         working-directory: backend
+        env:
+          TEST_DATABASE_URL: mysql://root:test@127.0.0.1:3306/alteredcore_test
         run: |
           set -euo pipefail
-          cargo test --workspace --locked
-          cargo clippy --workspace --all-targets -- -D warnings
+          cargo test --workspace --locked --exclude stack-tools --exclude alteredcore-server
+          cargo test --locked -p stack-tools --lib --bins
+          cargo test --locked -p stack-tools --tests -- --test-threads=1
+          cargo test --locked -p alteredcore-server --lib --bins
+          cargo test --locked -p alteredcore-server --tests -- --skip mysql_
+          cargo test --locked -p alteredcore-server --test mysql_integration -- --test-threads=1
+          cargo clippy --workspace --all-targets --locked -- -D warnings
 
   node:
     name: Feature Node tests
@@ -207,7 +227,12 @@ jobs:
         with:
           node-version: '22'
           cache: npm
-          cache-dependency-path: frontend/package-lock.json
+          cache-dependency-path: |
+            shared/card-renderer/package-lock.json
+            frontend/package-lock.json
+      - name: Install shared card renderer
+        working-directory: shared/card-renderer
+        run: npm ci
       - name: Install
         working-directory: frontend
         run: npm ci

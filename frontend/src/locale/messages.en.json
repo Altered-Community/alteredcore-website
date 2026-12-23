@@ -1982,6 +1982,7 @@
     "cardref.forge.ownArt": "Own artwork (not a reprint)",
     "cardref.forge.productAltArt": "A (Alternate art)",
     "cardref.forge.productPromo": "P (Promo)",
+    "cardref.forge.publishPermissionRequired": "Published card: publish permission is required to modify an already public card or family. You can still create a new draft variant.",
     "cardref.forge.reminders": "Printed reminders:",
     "cardref.forge.removeLine": "Remove",
     "cardref.forge.removeReminder": "Remove this reminder",

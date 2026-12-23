@@ -11,7 +11,7 @@ use crate::error::{Result, StackToolsError};
 
 pub const DEFAULT_SEED_DECKS_USERNAME: &str = "bob";
 pub const DEFAULT_SEED_DECKS_PASSWORD: &str = "TestPassword1234";
-pub const DEFAULT_SEED_DECKS_SCOPE: &str = "openid read-decks write-deck";
+pub const DEFAULT_SEED_DECKS_SCOPE: &str = "openid";
 pub const DEFAULT_SEED_DECKS_TIMEOUT_SECS: u64 = 20;
 
 const RAWURLENCODE_SET: &AsciiSet = &NON_ALPHANUMERIC
@@ -149,34 +149,26 @@ pub async fn run_seed_decks_with_decks(
 
     let client = builder.build().map_err(StackToolsError::HttpClient)?;
 
-    // 1. Acquire password-grant access token from Keycloak.
+    // 1. Acquire password-grant access token from Keycloak (retrying with `openid` on invalid_scope).
     let token_url = cfg.token_endpoint();
-    let form_params = [
-        ("grant_type", "password"),
-        ("client_id", cfg.kc_client_id.as_str()),
-        ("client_secret", cfg.kc_client_secret.as_str()),
-        ("username", cfg.username.as_str()),
-        ("password", cfg.password.as_str()),
-        ("scope", cfg.scope.as_str()),
-    ];
-    let token_resp = client
-        .post(&token_url)
-        .form(&form_params)
-        .send()
-        .await
-        .map_err(|source| StackToolsError::Http {
-            url: token_url.clone(),
-            source,
-        })?;
-
-    let token_status = token_resp.status().as_u16();
-    let token_body = token_resp
-        .text()
-        .await
-        .map_err(|source| StackToolsError::Http {
-            url: token_url.clone(),
-            source,
-        })?;
+    let requested_scope = if cfg.scope.trim().is_empty() {
+        DEFAULT_SEED_DECKS_SCOPE
+    } else {
+        cfg.scope.trim()
+    };
+    let (mut token_status, mut token_body) =
+        request_password_token(&client, &token_url, cfg, requested_scope).await?;
+    if token_status == 400
+        && requested_scope != DEFAULT_SEED_DECKS_SCOPE
+        && token_body.contains("invalid_scope")
+    {
+        warn!(
+            scope = requested_scope,
+            "Keycloak rejected seed-decks scope (invalid_scope); retrying with 'openid'"
+        );
+        (token_status, token_body) =
+            request_password_token(&client, &token_url, cfg, DEFAULT_SEED_DECKS_SCOPE).await?;
+    }
 
     let access_token = if token_status == 200 {
         serde_json::from_str::<TokenResponse>(&token_body)
@@ -293,6 +285,37 @@ pub async fn run_seed_decks_with_decks(
         created,
         failed,
     })
+}
+
+async fn request_password_token(
+    client: &reqwest::Client,
+    token_url: &str,
+    cfg: &SeedDecksConfig,
+    scope: &str,
+) -> Result<(u16, String)> {
+    let form_params = [
+        ("grant_type", "password"),
+        ("client_id", cfg.kc_client_id.as_str()),
+        ("client_secret", cfg.kc_client_secret.as_str()),
+        ("username", cfg.username.as_str()),
+        ("password", cfg.password.as_str()),
+        ("scope", scope),
+    ];
+    let resp = client
+        .post(token_url)
+        .form(&form_params)
+        .send()
+        .await
+        .map_err(|source| StackToolsError::Http {
+            url: token_url.to_string(),
+            source,
+        })?;
+    let status = resp.status().as_u16();
+    let body = resp.text().await.map_err(|source| StackToolsError::Http {
+        url: token_url.to_string(),
+        source,
+    })?;
+    Ok((status, body))
 }
 
 fn count_existing_decks(payload: &Value) -> usize {

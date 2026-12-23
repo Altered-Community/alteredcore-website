@@ -323,6 +323,15 @@ async fn run_seed_decks_cmd(config: &AppConfig) -> anyhow::Result<()> {
     {
         cfg.password = p;
     }
+    cfg.scope = std::env::var("AC_SEED_DECKS_SCOPE")
+        .ok()
+        .map(|s| s.trim().to_string())
+        .filter(|s| !s.is_empty())
+        .or_else(|| {
+            let configured = config.keycloak.scopes.trim();
+            (!configured.is_empty()).then(|| configured.to_string())
+        })
+        .unwrap_or_else(|| stack_tools::seed_decks::DEFAULT_SEED_DECKS_SCOPE.to_string());
     cfg.extra_ca_cert_pem = load_extra_ca_pem();
     let report = stack_tools::run_seed_decks(&cfg)
         .await

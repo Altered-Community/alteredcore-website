@@ -89,6 +89,11 @@
             <ac-icon name="lock" />
             <div><p i18n="@@cardref.common.readOnly">Lecture seule : votre groupe ne peut pas modifier cette section.</p></div>
           </div>
+        } @else if (isLockedByPublishPermission()) {
+          <div class="ac-notice ac-notice--warning" role="status">
+            <ac-icon name="lock" />
+            <div><p i18n="@@cardref.forge.publishPermissionRequired">Carte publiée : le droit de publication est requis pour modifier une carte ou une famille déjà publique. Vous pouvez toujours créer une nouvelle variante brouillon.</p></div>
+          </div>
         }
 
         @if (activePrint(); as pr) {
@@ -98,7 +103,7 @@
             [reprintCandidates]="reprintCandidates()"
             [artConfig]="l3ArtConfig()"
             [selectedFile]="l3SelectedFile()"
-            [canEdit]="canEdit()"
+            [canEdit]="canEditLevel3()"
             [canPublish]="canPublish()"
             [canViewHistory]="canViewHistory()"
             [historyHref]="historyUrl(3)"
@@ -128,7 +133,8 @@
             [siblingChecked]="l2SiblingChecked()"
             [isHero]="isHero()"
             [isSpell]="isSpell()"
-            [canEdit]="canEdit()"
+            [canEdit]="canEditLevel2()"
+            [canPublish]="canPublish()"
             [canViewHistory]="canViewHistory()"
             [historyHref]="historyUrl(2)"
             [saving]="savingLevel() === 2"
@@ -159,7 +165,7 @@
         <ac-card-forge-level1
           [impactedPrints]="level1ImpactedPrints()"
           [activePrintRef]="activePrint()?.reference ?? null"
-          [canEdit]="canEdit()"
+          [canEdit]="canEditLevel1()"
           [canViewHistory]="canViewHistory()"
           [historyHref]="historyUrl(1)"
           [saving]="savingLevel() === 1"
@@ -189,7 +195,7 @@
           [hidePrinted]="hidePrintedReminder()"
           [artUrl]="l3PreviewArtUrl()"
           [allowCdnFallback]="!isActivePrintUnrenderedFan()"
-          [editableArt]="canEdit() && !l3ReprintOf()"
+          [editableArt]="canEditLevel3() && !l3ReprintOf()"
           [statusLabel]="previewStatusLabel()"
           [statusTone]="previewStatusTone()"
           (artConfigChange)="l3ArtConfig.set($event)"

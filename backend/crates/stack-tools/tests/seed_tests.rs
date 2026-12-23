@@ -118,6 +118,8 @@ struct MockDecksState {
     token_status: u16,
     token_body: String,
     last_token_form: Option<String>,
+    token_forms: Vec<String>,
+    reject_non_openid_scope: bool,
     existing_decks: Vec<Value>,
     posted_decks: Vec<Value>,
     fail_deck_name: Option<String>,
@@ -129,7 +131,17 @@ async fn spawn_mock_keycloak_and_decks(state: Arc<Mutex<MockDecksState>>) -> Str
             "/realms/players/protocol/openid-connect/token",
             post(|State(st): State<Arc<Mutex<MockDecksState>>>, body: String| async move {
                 let mut guard = st.lock().unwrap();
-                guard.last_token_form = Some(body);
+                guard.token_forms.push(body.clone());
+                guard.last_token_form = Some(body.clone());
+                if guard.reject_non_openid_scope
+                    && !body.contains("scope=openid&")
+                    && !body.ends_with("scope=openid")
+                {
+                    return (
+                        StatusCode::BAD_REQUEST,
+                        r#"{"error":"invalid_scope"}"#.to_string(),
+                    );
+                }
                 let status = StatusCode::from_u16(guard.token_status).unwrap_or(StatusCode::OK);
                 (status, guard.token_body.clone())
             }),
@@ -255,4 +267,31 @@ async fn seed_decks_records_partial_failures_and_handles_token_errors() {
         err,
         StackToolsError::KeycloakTokenFailed { status: 401, .. }
     ));
+}
+
+#[tokio::test]
+async fn seed_decks_retries_with_openid_on_invalid_scope() {
+    let state = Arc::new(Mutex::new(MockDecksState {
+        token_status: 200,
+        token_body: r#"{"access_token":"mock-bob-token"}"#.to_string(),
+        reject_non_openid_scope: true,
+        existing_decks: vec![json!({"id": "existing"})],
+        ..Default::default()
+    }));
+    let base = spawn_mock_keycloak_and_decks(Arc::clone(&state)).await;
+    let mut cfg = SeedDecksConfig::new(&base, "players", "main-site", "s", &base, "unused.json");
+    cfg.scope = "openid profile email read-decks".to_string();
+
+    let report = run_seed_decks_with_decks(&cfg, &[]).await.unwrap();
+    assert!(report.skipped);
+    assert_eq!(report.existing_count, 1);
+
+    let guard = state.lock().unwrap();
+    assert_eq!(guard.token_forms.len(), 2);
+    assert!(guard.token_forms[0].contains("read-decks"));
+    assert!(
+        guard.token_forms[1].contains("scope=openid&")
+            || guard.token_forms[1].ends_with("scope=openid")
+    );
+    assert!(!guard.token_forms[1].contains("read-decks"));
 }

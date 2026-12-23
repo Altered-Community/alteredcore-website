@@ -25,6 +25,19 @@ jobs:
   verify:
     name: Rust + Angular pre-publish checks
     runs-on: ubuntu-latest
+    services:
+      mysql:
+        image: mysql:8.0
+        env:
+          MYSQL_ROOT_PASSWORD: test
+          MYSQL_DATABASE: alteredcore_test
+        ports:
+          - 3306:3306
+        options: >-
+          --health-cmd="mysqladmin ping -h 127.0.0.1 -uroot -ptest --silent"
+          --health-interval=5s
+          --health-timeout=5s
+          --health-retries=20
     steps:
       - name: Verify release branch
         run: |
@@ -48,10 +61,17 @@ jobs:
 
       - name: Rust tests & clippy (workspace)
         working-directory: backend
+        env:
+          TEST_DATABASE_URL: mysql://root:test@127.0.0.1:3306/alteredcore_test
         run: |
           set -euo pipefail
-          cargo test --workspace --locked
-          cargo clippy --workspace --all-targets -- -D warnings
+          cargo test --workspace --locked --exclude stack-tools --exclude alteredcore-server
+          cargo test --locked -p stack-tools --lib --bins
+          cargo test --locked -p stack-tools --tests -- --test-threads=1
+          cargo test --locked -p alteredcore-server --lib --bins
+          cargo test --locked -p alteredcore-server --tests -- --skip mysql_
+          cargo test --locked -p alteredcore-server --test mysql_integration -- --test-threads=1
+          cargo clippy --workspace --all-targets --locked -- -D warnings
 
       - name: Setup Node 22
         uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
