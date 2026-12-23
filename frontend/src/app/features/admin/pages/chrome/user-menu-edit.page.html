@@ -1,0 +1,111 @@
+<div class="admin-page admin-page--narrow">
+  <app-admin-page-header [title]="pageTitle()" icon="circle-user" backLink="/admin/user-menu" />
+
+  @if (edit.error(); as err) {
+    <div class="ac-notice ac-notice--danger" role="alert">
+      <ac-icon name="circle-alert" [size]="18" />
+      <span>{{ err }}</span>
+    </div>
+  }
+
+  @if (edit.loading()) {
+    <div class="admin-loading">
+      <span class="ac-spinner" aria-hidden="true"></span>
+      <span i18n="@@admin.userMenu.loadingOne">Chargement du lien…</span>
+    </div>
+  } @else {
+    <form class="ac-card user-menu-edit-form" (submit)="save($event)" novalidate>
+      <div class="admin-bilingual">
+        <div class="ac-field">
+          <label class="ac-field__label" for="um-label-en">
+            <span i18n="@@admin.userMenu.labelEn">Libellé (EN)</span>
+            <span class="ac-field__required" aria-hidden="true"> *</span>
+          </label>
+          <input
+            id="um-label-en"
+            type="text"
+            class="ac-input"
+            required
+            [acTextValue]="labelEn()"
+            [disabled]="!edit.canSave() || edit.saving()"
+            (input)="edit.onTextInput(labelEn, $event)"
+          />
+        </div>
+
+        <div class="ac-field">
+          <label class="ac-field__label" for="um-label-fr" i18n="@@admin.userMenu.labelFr">Libellé (FR)</label>
+          <input
+            id="um-label-fr"
+            type="text"
+            class="ac-input"
+            [acTextValue]="labelFr()"
+            [disabled]="!edit.canSave() || edit.saving()"
+            (input)="edit.onTextInput(labelFr, $event)"
+          />
+          <p class="ac-field__hint" i18n="@@admin.userMenu.labelFrHint">
+            Laisser vide pour réutiliser le libellé anglais.
+          </p>
+        </div>
+      </div>
+
+      <div class="admin-form-grid admin-form-grid--2">
+        <div class="ac-field">
+          <label class="ac-field__label" for="um-url" i18n="@@admin.userMenu.urlLabel">URL</label>
+          <input
+            id="um-url"
+            type="text"
+            class="ac-input"
+            [acTextValue]="url()"
+            [placeholder]="urlPlaceholder"
+            [disabled]="!edit.canSave() || edit.saving()"
+            (input)="edit.onTextInput(url, $event)"
+          />
+        </div>
+
+        <div class="ac-field">
+          <label class="ac-field__label" for="um-order" i18n="@@admin.userMenu.orderLabel">Ordre</label>
+          <input
+            id="um-order"
+            type="number"
+            class="ac-input"
+            [value]="sortOrder()"
+            [disabled]="!edit.canSave() || edit.saving()"
+            (input)="edit.onOrderInput(sortOrder, $event)"
+          />
+        </div>
+      </div>
+
+      <div class="ac-field">
+        <label class="ac-field__label" for="um-icon" i18n="@@admin.userMenu.iconLabel">Icône</label>
+        <app-admin-icon-picker
+          [(value)]="icon"
+          inputId="um-icon"
+          [disabled]="!edit.canSave() || edit.saving()"
+        />
+      </div>
+
+      <div class="ac-field">
+        <label class="ac-check" for="um-admin-only">
+          <input
+            id="um-admin-only"
+            type="checkbox"
+            [checked]="adminOnly()"
+            [disabled]="!edit.canSave() || edit.saving()"
+            (change)="edit.onCheckbox(adminOnly, $event)"
+          />
+          <span i18n="@@admin.userMenu.adminOnlyLabel">Administrateurs uniquement</span>
+        </label>
+        <p class="ac-field__hint" i18n="@@admin.userMenu.adminOnlyHint">
+          Affiché uniquement aux utilisateurs autorisés à accéder au panneau d’administration.
+        </p>
+      </div>
+
+      <div class="admin-form-footer">
+        <a acButton variant="secondary" routerLink="/admin/user-menu" i18n="@@admin.common.cancel">Annuler</a>
+        @if (edit.canSave()) {
+          <button type="submit" acButton icon="save" [disabled]="edit.saving()" i18n="@@admin.common.save">Enregistrer</button>
+        }
+      </div>
+    </form>
+  }
+</div>

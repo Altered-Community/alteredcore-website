@@ -1,0 +1,173 @@
+<div class="admin-page">
+  <app-admin-page-header [title]="pageTitle" icon="circle-user" [count]="list.items().length">
+    @if (list.canCreate()) {
+      <button
+        type="button"
+        acButton
+        variant="secondary"
+        size="sm"
+        icon="minus"
+        [disabled]="list.isBusy()"
+        (click)="addSeparator()"
+        i18n="@@admin.userMenu.addSeparator"
+      >
+        Ajouter un séparateur
+      </button>
+      <a acButton size="sm" icon="plus" routerLink="/admin/user-menu/new" i18n="@@admin.userMenu.addLink">
+        Ajouter un lien
+      </a>
+    }
+  </app-admin-page-header>
+
+  <div class="ac-notice ac-notice--neutral" role="note">
+    <ac-icon name="lock" [size]="18" />
+    <span i18n="@@admin.userMenu.systemHint">
+      Les éléments système peuvent être réordonnés et masqués, mais ne peuvent être ni modifiés ni supprimés. Les séparateurs en début, en fin ou consécutifs sont automatiquement regroupés.
+    </span>
+  </div>
+
+  @if (list.error(); as err) {
+    <div class="ac-notice ac-notice--danger" role="alert">
+      <ac-icon name="circle-alert" [size]="18" />
+      <span>{{ err }}</span>
+    </div>
+  }
+
+  @if (list.loading()) {
+    <div class="admin-loading">
+      <span class="ac-spinner" aria-hidden="true"></span>
+      <span i18n="@@admin.userMenu.loading">Chargement du menu utilisateur…</span>
+    </div>
+  } @else if (list.items().length === 0) {
+    <div class="ac-card ac-empty">
+      <ac-icon name="circle-user" [size]="32" />
+      <p class="ac-empty__title" i18n="@@admin.userMenu.empty">Aucun élément dans le menu utilisateur.</p>
+    </div>
+  } @else {
+    <div class="ac-table-wrap">
+      <table class="ac-table">
+        <thead>
+          <tr>
+            <th scope="col" i18n="@@admin.userMenu.colOrder">Ordre</th>
+            <th scope="col" i18n="@@admin.userMenu.colType">Type</th>
+            <th scope="col" i18n="@@admin.userMenu.colAudience">Public</th>
+            <th scope="col" i18n="@@admin.userMenu.colPreview">Aperçu</th>
+            <th scope="col" class="admin-table-actions" i18n="@@admin.userMenu.colActions">Actions</th>
+          </tr>
+        </thead>
+        <tbody>
+          @for (item of list.items(); track item.id) {
+            <tr [class.user-menu-row--hidden]="!item.isVisible">
+              <td class="admin-muted">{{ item.sortOrder }}</td>
+              <td>
+                <div class="user-menu-type">
+                  @switch (item.type) {
+                    @case ('system') {
+                      <span class="ac-badge" i18n="@@admin.userMenu.typeSystem">système</span>
+                      @if (item.systemKey) {
+                        <code class="admin-mono">{{ item.systemKey }}</code>
+                      }
+                    }
+                    @case ('separator') {
+                      <span class="ac-tag" i18n="@@admin.userMenu.typeSeparator">séparateur</span>
+                    }
+                    @default {
+                      <span class="ac-badge ac-badge--blue" i18n="@@admin.userMenu.typeLink">lien</span>
+                    }
+                  }
+                </div>
+              </td>
+              <td>
+                @if (item.type === 'separator') {
+                  <span class="admin-muted">—</span>
+                } @else if (isAdminAudience(item)) {
+                  <span class="ac-badge ac-badge--orange" i18n="@@admin.userMenu.audienceAdmin">Admin</span>
+                } @else if (isAllUsersAudience(item)) {
+                  <span class="ac-badge ac-badge--blue" i18n="@@admin.userMenu.audienceAll">Tous</span>
+                } @else {
+                  <span class="ac-badge" i18n="@@admin.userMenu.audienceSignedIn">Connectés</span>
+                }
+              </td>
+              <td>
+                @if (item.type === 'separator') {
+                  <hr class="user-menu-sep" />
+                } @else if (item.type === 'system') {
+                  <div class="user-menu-preview">
+                    @switch (item.systemKey) {
+                      @case ('email_display') {
+                        <span class="admin-muted" i18n="@@admin.userMenu.sysEmail">
+                          user&#64;email.com (en-tête si premier, sinon en ligne)
+                        </span>
+                      }
+                      @case ('theme') {
+                        <ac-icon name="contrast" [size]="15" />
+                        <span>{{ item.labelFr || item.labelEn || 'Thème' }}</span>
+                      }
+                      @case ('language') {
+                        <ac-icon name="globe" [size]="15" />
+                        <span>{{ item.labelFr || item.labelEn || 'Langue' }}</span>
+                      }
+                      @case ('admin') {
+                        <ac-icon name="gauge" [size]="15" />
+                        <span>{{ item.labelFr || item.labelEn || 'Admin' }}</span>
+                        <span class="admin-muted admin-mono">(/admin/)</span>
+                      }
+                      @case ('account') {
+                        <ac-icon name="circle-user" [size]="15" />
+                        <span>{{ item.labelFr || item.labelEn || 'Mon compte' }}</span>
+                        <span class="admin-muted admin-mono">(/pages/account)</span>
+                      }
+                      @case ('logout') {
+                        <ac-icon name="log-out" [size]="15" />
+                        <span>{{ item.labelFr || item.labelEn || 'Déconnexion' }}</span>
+                      }
+                      @default {
+                        <span>{{ item.labelFr || item.labelEn || item.systemKey }}</span>
+                      }
+                    }
+                  </div>
+                } @else {
+                  <div class="user-menu-preview">
+                    @if (item.icon) {
+                      <ac-icon [name]="item.icon" [size]="15" />
+                    }
+                    <span>{{ item.labelEn || '—' }}</span>
+                    @if (item.labelFr && item.labelFr !== item.labelEn) {
+                      <span class="admin-muted">/ {{ item.labelFr }}</span>
+                    }
+                    @if (item.url) {
+                      <span class="admin-muted admin-mono">({{ item.url }})</span>
+                    }
+                  </div>
+                }
+              </td>
+              <td class="admin-table-actions">
+                <app-admin-menu-row-actions
+                  [isVisible]="item.isVisible"
+                  [showToggle]="list.canPublish()"
+                  [canEdit]="list.canEdit()"
+                  [canMoveUp]="!$first"
+                  [canMoveDown]="!$last"
+                  [showEditLink]="list.canEdit() && item.type === 'link'"
+                  [editLink]="['/admin/user-menu', item.id, 'edit']"
+                  [showDelete]="list.canDelete() && item.type !== 'system'"
+                  [busy]="list.isBusy()"
+                  [labels]="actionLabels"
+                  (toggleVisible)="list.toggleVisible(item)"
+                  (move)="list.move(item, $event)"
+                  (remove)="list.confirmDelete(item)"
+                />
+              </td>
+            </tr>
+          } @empty {
+            <tr>
+              <td colspan="5" class="admin-table-center admin-muted" i18n="@@admin.userMenu.emptyRow">
+                Aucun élément.
+              </td>
+            </tr>
+          }
+        </tbody>
+      </table>
+    </div>
+  }
+</div>

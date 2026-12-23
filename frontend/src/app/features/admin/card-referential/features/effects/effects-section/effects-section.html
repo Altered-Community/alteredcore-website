@@ -1,0 +1,238 @@
+<div class="ac-stack">
+  <header class="ac-page-header">
+    <div>
+      <h1 class="ac-page-header__title">
+        <ac-icon name="sparkles" [size]="24" />
+        <ng-container i18n="@@cardref.effects.title">Référentiel · Effets</ng-container>
+      </h1>
+      <p class="ac-page-header__subtitle" i18n="@@cardref.effects.subtitle">
+        Parcourir et corriger les fragments d’effets existants (aucune création libre). Toute modification marque les cartes impactées à régénérer.
+      </p>
+    </div>
+    <ac-referential-header-actions [historyParams]="{ domain: 'effects' }" />
+  </header>
+
+  <div class="cr-effects-layout">
+    <div class="ac-stack">
+      <form class="ac-card ac-stack ac-stack--sm" (submit)="onSearchSubmit($event)">
+        <div class="cr-effects-filters">
+          <div class="ac-field">
+            <label class="ac-field__label" for="cr-eff-q" i18n="@@cardref.common.search">Recherche</label>
+            <div class="ac-input-icon">
+              <ac-icon name="search" />
+              <input
+                id="cr-eff-q"
+                type="search"
+                class="ac-input"
+                [value]="q()"
+                (input)="q.set(inputValue($event))"
+                i18n-placeholder="@@cardref.effects.searchPlaceholder"
+                placeholder="Texte ou #id…"
+              />
+            </div>
+          </div>
+          <div class="ac-field">
+            <label class="ac-field__label" for="cr-eff-type" i18n="@@cardref.effects.type">Type</label>
+            <select id="cr-eff-type" class="ac-select" (change)="onTypeFilterChange(selectValue($event))">
+              <option value="" [selected]="typeFilter() === ''" i18n="@@cardref.common.all">Tous</option>
+              <option value="Trigger" [selected]="typeFilter() === 'Trigger'" i18n="@@cardref.effects.trigger">Déclencheur</option>
+              <option value="Condition" [selected]="typeFilter() === 'Condition'" i18n="@@cardref.effects.condition">Condition</option>
+              <option value="Output" [selected]="typeFilter() === 'Output'" i18n="@@cardref.effects.output">Effet</option>
+            </select>
+          </div>
+          <div class="ac-field">
+            <label class="ac-field__label" for="cr-eff-slot" i18n="@@cardref.effects.slot">Emplacement</label>
+            <select id="cr-eff-slot" class="ac-select" (change)="onSlotFilterChange(selectValue($event))">
+              <option value="" [selected]="slotFilter() === ''" i18n="@@cardref.common.all">Tous</option>
+              <option value="MAIN_EFFECT" [selected]="slotFilter() === 'MAIN_EFFECT'" i18n="@@cardref.effects.slotMain">Principal</option>
+              <option value="ECHO_EFFECT" [selected]="slotFilter() === 'ECHO_EFFECT'" i18n="@@cardref.effects.slotEcho">Écho</option>
+            </select>
+          </div>
+          <button type="submit" class="ac-button" i18n="@@cardref.common.searchAction">Rechercher</button>
+        </div>
+      </form>
+
+      @if (reloadWarning(); as warn) {
+        <div class="ac-notice ac-notice--warning" role="status">
+          <ac-icon name="circle-alert" />
+          <div><p class="cr-no-margin">{{ warn }}</p></div>
+        </div>
+      }
+
+      @if (error(); as err) {
+        <div class="ac-notice ac-notice--danger" role="alert">
+          <ac-icon name="circle-alert" />
+          <div><p class="cr-no-margin">{{ err }}</p></div>
+        </div>
+      } @else if (loading()) {
+        <div class="ac-stack" aria-busy="true">
+          <span class="ac-skeleton ac-skeleton--panel" style="height: 36vh"></span>
+        </div>
+      } @else {
+        <p class="ac-text-small ac-text-muted cr-no-margin" i18n="@@cardref.effects.count">{{ total() }} fragment(s)</p>
+        <div class="ac-card ac-card--flush">
+          <ul class="ac-list">
+            @for (item of items(); track item.idGd) {
+              <li>
+                <button
+                  type="button"
+                  class="cr-frag-row"
+                  [class.cr-frag-row--active]="selected()?.idGd === item.idGd"
+                  [disabled]="saving() || confirming()"
+                  (click)="selectFragment(item)"
+                >
+                  <div class="ac-row ac-row--between">
+                    <span class="ac-badge">{{ fragmentTypeLabel(item.type) }} #{{ item.idGd }}</span>
+                    @if (item.slot) {
+                      <span class="ac-tag" [class.ac-tag--violet]="item.slot === 'ECHO_EFFECT'">
+                        @if (item.slot === 'ECHO_EFFECT') {
+                          <ng-container i18n="@@cardref.effects.slotEcho">Écho</ng-container>
+                        } @else {
+                          <ng-container i18n="@@cardref.effects.slotMain">Principal</ng-container>
+                        }
+                      </span>
+                    }
+                  </div>
+                  <span class="cr-frag-row__text">{{ previewText(item) }}</span>
+                </button>
+              </li>
+            } @empty {
+              <li class="ac-list__item ac-text-muted" i18n="@@cardref.effects.empty">Aucun fragment trouvé.</li>
+            }
+          </ul>
+        </div>
+
+        <app-admin-pagination [page]="page()" [totalPages]="totalPages()" (pageChange)="goToPage($event)" />
+      }
+    </div>
+
+    <aside class="ac-stack">
+      @if (selected(); as sel) {
+        <section class="ac-card ac-stack">
+          <div class="ac-row ac-row--between ac-row--wrap">
+            <h2 #panelHeading tabindex="-1" class="ac-section-title cr-no-margin cr-panel-title">
+              {{ fragmentTypeLabel(sel.type) }} #{{ sel.idGd }}
+            </h2>
+            <div class="ac-row ac-row--wrap">
+              @if (sel.keywordReference) {
+                <span class="ac-badge ac-badge--blue">{{ sel.keywordReference }}</span>
+              }
+              @if (store.context()?.sections?.history?.access) {
+                <a
+                  class="ac-button ac-button--ghost ac-button--sm"
+                  [href]="nav.sectionUrl('cardref-history', { domain: 'effects', entityType: 'effectFragment', entityKey: sel.idGd })"
+                  (click)="nav.openHistoryFromLink($event, { domain: 'effects', entityType: 'effectFragment', entityKey: '' + sel.idGd })"
+                >
+                  <ac-icon name="history" [size]="13" />
+                  <ng-container i18n="@@cardref.links.history">Historique</ng-container>
+                </a>
+              }
+            </div>
+          </div>
+
+          @if (loadingUsage()) {
+            <div class="ac-row">
+              <span class="ac-spinner" aria-hidden="true"></span>
+              <span class="ac-text-small" i18n="@@cardref.effects.loadingUsage">Analyse de l’impact…</span>
+            </div>
+          } @else if (usageError(); as uerr) {
+            <div class="ac-notice ac-notice--warning" role="status">
+              <ac-icon name="circle-alert" />
+              <div><p class="cr-no-margin">{{ uerr }}</p></div>
+            </div>
+          } @else if (usage(); as u) {
+            <div class="ac-notice ac-notice--warning" role="status">
+              <ac-icon name="circle-alert" />
+              <div class="ac-stack ac-stack--sm">
+                <p class="ac-notice__title" i18n="@@cardref.effects.impactTitle">
+                  Impact : {{ u.prints.length }} carte(s) et {{ u.uniquePrints }} unique(s)
+                </p>
+                @if (u.prints.length > 0) {
+                  <details>
+                    <summary class="ac-text-small" i18n="@@cardref.effects.showImpacted">Voir les cartes impactées</summary>
+                    <div class="cr-impact-list">
+                      @for (ref of u.prints; track ref) {
+                        <code>{{ ref }}</code>
+                      }
+                    </div>
+                  </details>
+                }
+              </div>
+            </div>
+          }
+
+          @if (saveError(); as serr) {
+            <div class="ac-notice ac-notice--danger" role="alert">
+              <ac-icon name="circle-alert" />
+              <div><p class="cr-no-margin">{{ serr }}</p></div>
+            </div>
+          }
+
+          <div class="ac-stack ac-stack--sm">
+            <span class="ac-field__label" i18n="@@cardref.effects.insertSymbol">Insérer un symbole Altered ({{ focusedLocale() }})</span>
+            <div class="ac-row ac-row--wrap">
+              @for (tok of tokens; track tok.code) {
+                <button
+                  type="button"
+                  class="ac-chip ac-chip--square"
+                  [disabled]="!canEdit() || saving() || confirming()"
+                  [title]="tok.label"
+                  [attr.aria-label]="tokenAriaLabel(tok)"
+                  (click)="insertToken(tok.code)"
+                >
+                  {{ tok.code }}
+                </button>
+              }
+            </div>
+          </div>
+
+          @for (loc of locales; track loc) {
+            <div class="ac-field">
+              <label class="ac-field__label" [for]="'cr-frag-' + loc">{{ loc }}</label>
+              <textarea
+                #localeTextarea
+                [attr.data-locale]="loc"
+                [id]="'cr-frag-' + loc"
+                class="ac-textarea"
+                rows="2"
+                [disabled]="!canEdit() || saving() || confirming()"
+                [value]="draftText()[loc] ?? ''"
+                (focus)="focusedLocale.set(loc)"
+                (input)="setLocaleText(loc, inputValue($event))"
+              ></textarea>
+            </div>
+          }
+
+          <ac-errata-controls
+            idPrefix="cr-frag"
+            [(category)]="category"
+            [(errataMode)]="errataMode"
+            [disabled]="!canEdit() || saving() || confirming()"
+          />
+
+          <div class="ac-field">
+            <label class="ac-field__label" for="cr-frag-reason" i18n="@@cardref.common.reason">Motif</label>
+            <input id="cr-frag-reason" class="ac-input" maxlength="500" [disabled]="!canEdit() || saving() || confirming()" [value]="reason()" (input)="reason.set(inputValue($event))" />
+          </div>
+
+          @if (canEdit()) {
+            <button type="button" class="ac-button" [disabled]="saving() || confirming() || loadingUsage()" (click)="saveFragment()">
+              <ac-icon [name]="saving() ? 'loader-circle' : 'save'" [spin]="saving()" />
+              <ng-container i18n="@@cardref.common.save">Enregistrer</ng-container>
+            </button>
+          } @else {
+            <div class="ac-notice ac-notice--neutral">
+              <ac-icon name="lock" />
+              <div><p class="cr-no-margin" i18n="@@cardref.common.readOnly">Lecture seule : votre groupe ne peut pas modifier cette section.</p></div>
+            </div>
+          }
+        </section>
+      } @else {
+        <div class="ac-card ac-empty">
+          <ac-icon name="sparkles" [size]="32" />
+          <p class="ac-empty__title" i18n="@@cardref.effects.selectHint">Sélectionnez un fragment pour l’éditer.</p>
+        </div>
+      }
+    </aside>
+  </div>
+</div>

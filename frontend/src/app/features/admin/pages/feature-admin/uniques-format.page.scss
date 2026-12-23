@@ -1,0 +1,19 @@
+.uniques-format-text {
+  margin: 0;
+}
+
+.uniques-format-current {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--ac-space-2);
+}
+
+.uniques-format-current__label {
+  font: var(--ac-font-body-strong);
+  color: var(--ac-color-text);
+}
+
+.uniques-format-url {
+  word-break: break-all;
+}

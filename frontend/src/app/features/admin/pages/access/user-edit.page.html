@@ -1,0 +1,271 @@
+<div class="admin-page admin-page--narrow">
+  <app-admin-page-header [title]="pageTitle()" icon="user-cog" backLink="/admin/users" />
+
+  @if (loading()) {
+    <div class="admin-loading">
+      <span class="ac-spinner" aria-hidden="true"></span>
+      <span i18n="@@admin.users.loadingDetail">Chargement de l’utilisateur…</span>
+    </div>
+  } @else if (loadError(); as err) {
+    <div class="ac-notice ac-notice--danger" role="alert">
+      <ac-icon name="circle-alert" [size]="18" />
+      <div class="user-edit-error-body">
+        <p>{{ err }}</p>
+        <button
+          type="button"
+          acButton
+          variant="secondary"
+          size="sm"
+          icon="rotate-ccw"
+          (click)="init()"
+          i18n="@@admin.users.retry"
+        >Réessayer</button>
+      </div>
+    </div>
+  } @else if (!isEdit() && !canCreateLocalAdmin()) {
+    <div class="ac-notice ac-notice--danger" role="alert">
+      <ac-icon name="lock" [size]="18" />
+      <p i18n="@@admin.users.createForbidden">
+        Seul un Super Admin peut créer un compte administrateur local.
+      </p>
+    </div>
+  } @else {
+    @if (!canSave()) {
+      <div class="ac-notice ac-notice--warning" role="status">
+        <ac-icon name="triangle-alert" [size]="18" />
+        <p i18n="@@admin.users.readonlyNotice">
+          Vous disposez uniquement d’un accès en lecture seule sur cette section.
+        </p>
+      </div>
+    }
+
+    @if (errors().length > 0) {
+      <div class="ac-notice ac-notice--danger" role="alert">
+        <ac-icon name="circle-alert" [size]="18" />
+        <ul class="user-edit-errors-list">
+          @for (err of errors(); track err) {
+            <li>{{ err }}</li>
+          }
+        </ul>
+      </div>
+    }
+
+    <form class="ac-stack" (submit)="onSubmit($event)" novalidate>
+      <div class="admin-form-grid" [class.admin-form-grid--2]="showAdminCreds() || !isEdit()">
+        <section class="ac-card ac-stack">
+          <h2 class="admin-card-title" i18n="@@admin.users.profileSection">Profil</h2>
+
+          <div class="ac-field">
+            <label class="ac-field__label" for="user-username">
+              <span i18n="@@admin.users.usernameLabel">Nom d’utilisateur</span>
+              @if (!kcDataLocked()) {
+                <span class="ac-field__required" aria-hidden="true"> *</span>
+              }
+            </label>
+            <input
+              id="user-username"
+              type="text"
+              class="ac-input"
+              autocomplete="off"
+              [acTextValue]="username()"
+              [disabled]="kcDataLocked() || !canSave()"
+              (input)="onUsernameInput($event)"
+            />
+          </div>
+
+          <div class="ac-field">
+            <label class="ac-field__label" for="user-email">
+              <span i18n="@@admin.users.emailLabel">Adresse e-mail</span>
+              @if (!kcDataLocked()) {
+                <span class="ac-field__required" aria-hidden="true"> *</span>
+              }
+            </label>
+            <input
+              id="user-email"
+              type="email"
+              class="ac-input"
+              autocomplete="off"
+              [acTextValue]="email()"
+              [disabled]="kcDataLocked() || !canSave()"
+              (input)="onEmailInput($event)"
+            />
+          </div>
+
+          @if (kcDataLocked()) {
+            <div class="ac-notice ac-notice--neutral" role="status">
+              <ac-icon name="lock" [size]="16" />
+              <p i18n="@@admin.users.kcLockedHint">
+                Le nom d’utilisateur et l’adresse e-mail sont gérés par Keycloak et ne sont pas modifiables localement.
+              </p>
+            </div>
+          }
+
+          <div class="ac-field">
+            <label class="ac-field__label" for="user-lang-pref" i18n="@@admin.users.langLabel">
+              Langue préférée
+            </label>
+            <select
+              id="user-lang-pref"
+              class="ac-select"
+              [disabled]="!canSave()"
+              (change)="onLangChange($event)"
+            >
+              <option value="" [selected]="langPref() === ''" i18n="@@admin.users.langAutoOption">
+                Auto (navigateur)
+              </option>
+              <option value="en" [selected]="langPref() === 'en'">English</option>
+              <option value="fr" [selected]="langPref() === 'fr'">Français</option>
+              <option value="es" [selected]="langPref() === 'es'">Español</option>
+              <option value="it" [selected]="langPref() === 'it'">Italiano</option>
+              <option value="de" [selected]="langPref() === 'de'">Deutsch</option>
+            </select>
+          </div>
+
+          @if (isTrueSuperAdmin()) {
+            <div class="ac-field">
+              <div class="ac-check">
+                <input
+                  id="user-is-admin"
+                  type="checkbox"
+                  [checked]="isAdmin()"
+                  [disabled]="isAdminDisabled()"
+                  (change)="onIsAdminChange($event)"
+                />
+                <label for="user-is-admin" i18n="@@admin.users.isAdminLabel">Administrateur (Super Admin)</label>
+              </div>
+              @if (isSelf() && originalIsAdmin()) {
+                <p class="ac-field__hint" i18n="@@admin.users.selfAdminWarning">
+                  Vous ne pouvez pas retirer votre propre statut d’administrateur.
+                </p>
+              }
+            </div>
+          }
+
+          <div class="ac-field">
+            <label class="ac-field__label" for="user-group-id" i18n="@@admin.users.groupLabel">Groupe</label>
+            <select
+              id="user-group-id"
+              class="ac-select"
+              [disabled]="isGroupDisabled()"
+              (change)="onGroupChange($event)"
+            >
+              <option value="" [selected]="groupId() === null" i18n="@@admin.users.noGroupOption">— Aucun —</option>
+              @for (grp of assignableGroups(); track grp.id) {
+                <option [value]="grp.id" [selected]="groupId() === grp.id">{{ grp.name }}</option>
+              }
+            </select>
+            @if (!isTrueSuperAdmin() && isSelf()) {
+              <p class="ac-field__hint" i18n="@@admin.users.selfGroupWarning">
+                Vous ne pouvez pas modifier votre propre groupe.
+              </p>
+            }
+          </div>
+
+          @if (kcSub(); as sub) {
+            <div class="user-edit-kc-sub">
+              <span class="admin-muted" i18n="@@admin.users.kcSubLabel">Identifiant Keycloak (sub)</span>
+              <code class="admin-mono user-edit-kc-sub__code">{{ sub }}</code>
+            </div>
+          }
+        </section>
+
+        @if (showAdminCreds() || !isEdit()) {
+          <section class="ac-card ac-stack">
+            <h2 class="admin-card-title" i18n="@@admin.users.credsSection">
+              Identifiants d’administration locale
+            </h2>
+
+            @if (isEdit()) {
+              <p class="admin-muted user-edit-creds-hint" i18n="@@admin.users.credsEditHint">
+                Laissez vide pour conserver les identifiants actuels. Videz le champ d’identifiant pour retirer l’accès
+                local.
+              </p>
+            } @else {
+              <p class="admin-muted user-edit-creds-hint" i18n="@@admin.users.credsCreateHint">
+                Définissez l’identifiant et le mot de passe de connexion locale pour cet administrateur.
+              </p>
+            }
+
+            <div class="ac-field">
+              <label class="ac-field__label" for="user-admin-username">
+                <span i18n="@@admin.users.adminUsernameLabel">Identifiant admin</span>
+                @if (!isEdit()) {
+                  <span class="ac-field__required" aria-hidden="true"> *</span>
+                }
+              </label>
+              <input
+                id="user-admin-username"
+                type="text"
+                class="ac-input"
+                maxlength="50"
+                autocomplete="off"
+                [attr.placeholder]="isEdit() ? adminUsernamePlaceholder : null"
+                [acTextValue]="adminUsername()"
+                [disabled]="!canSave()"
+                (input)="onAdminUsernameInput($event)"
+              />
+              <p class="ac-field__hint" i18n="@@admin.users.adminUsernameHint">Entre 3 et 50 caractères.</p>
+            </div>
+
+            <div class="ac-field">
+              <label class="ac-field__label" for="user-password">
+                <span i18n="@@admin.users.passwordLabel">Mot de passe</span>
+                @if (!isEdit()) {
+                  <span class="ac-field__required" aria-hidden="true"> *</span>
+                } @else {
+                  <span class="admin-muted"> (<span i18n="@@admin.users.passwordOptional">laisser vide pour conserver l’actuel</span>)</span>
+                }
+              </label>
+              <input
+                id="user-password"
+                type="password"
+                class="ac-input"
+                autocomplete="new-password"
+                [acTextValue]="password()"
+                [disabled]="!canSave()"
+                (input)="onPasswordInput($event)"
+              />
+              <p class="ac-field__hint">
+                <span i18n="@@admin.users.passwordPolicyHint">Entre 8 et 72 octets UTF-8.</span>
+                @if (password().length > 0) {
+                  <span
+                    class="user-edit-bytes"
+                    [class.user-edit-bytes--invalid]="passwordBytes() < 8 || passwordBytes() > 72"
+                  >
+                    · {{ passwordBytesLabel() }}
+                  </span>
+                }
+              </p>
+            </div>
+
+            <div class="ac-field">
+              <label class="ac-field__label" for="user-confirm-password" i18n="@@admin.users.confirmPasswordLabel">
+                Confirmer le mot de passe
+              </label>
+              <input
+                id="user-confirm-password"
+                type="password"
+                class="ac-input"
+                autocomplete="new-password"
+                [acTextValue]="confirmPassword()"
+                [disabled]="!canSave()"
+                (input)="onConfirmPasswordInput($event)"
+              />
+            </div>
+          </section>
+        }
+      </div>
+
+      <div class="admin-form-footer">
+        <a acButton variant="secondary" routerLink="/admin/users" i18n="@@admin.common.cancel">Annuler</a>
+        <button type="submit" acButton variant="primary" icon="save" [disabled]="saving() || !canSave()">
+          @if (isEdit()) {
+            <span i18n="@@admin.common.save">Enregistrer</span>
+          } @else {
+            <span i18n="@@admin.users.saveCreate">Créer le compte</span>
+          }
+        </button>
+      </div>
+    </form>
+  }
+</div>

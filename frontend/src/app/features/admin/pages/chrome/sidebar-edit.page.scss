@@ -1,0 +1,24 @@
+.sidebar-edit-form {
+  display: flex;
+  flex-direction: column;
+  gap: var(--ac-space-4);
+}
+
+.sidebar-type-fieldset {
+  border: 0;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: var(--ac-space-1-5);
+}
+
+.sidebar-type-radios {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--ac-space-4);
+}
+
+.sidebar-order-field {
+  max-width: 200px;
+}

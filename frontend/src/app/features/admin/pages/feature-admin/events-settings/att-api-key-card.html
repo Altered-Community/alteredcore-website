@@ -1,0 +1,66 @@
+<section class="ac-card ac-stack">
+  <h2 class="admin-card-title">
+    <ac-icon name="plug-zap" [size]="18" />
+    <span i18n="@@admin.eventsSettings.apiSectionTitle">Clé API ATT</span>
+  </h2>
+
+  <form class="ac-stack" (submit)="saveApiKey($event)" novalidate>
+    <div class="ac-field">
+      <label class="ac-field__label" for="events-att-api-key" i18n="@@admin.eventsSettings.apiKeyLabel">
+        Clé API Altered Tournament Tools
+      </label>
+      <input
+        id="events-att-api-key"
+        type="password"
+        class="ac-input admin-mono"
+        autocomplete="new-password"
+        [attr.placeholder]="apiKeyPlaceholder()"
+        [disabled]="!canEdit() || apiKeyBusy()"
+        [acTextValue]="apiKeyInput()"
+        (input)="onApiKeyInput($event)"
+      />
+      <p class="ac-field__hint" i18n="@@admin.eventsSettings.apiKeyHelp">
+        Entrez votre clé API Altered Tournament Tools. Vous pouvez l’obtenir depuis votre profil sur altered-tournament-tools.com.
+      </p>
+    </div>
+
+    @if (apiKeyConfigured()) {
+      <label class="ac-check" for="events-clear-api-key">
+        <input
+          id="events-clear-api-key"
+          type="checkbox"
+          [checked]="clearApiKey()"
+          [disabled]="!canEdit() || apiKeyBusy()"
+          (change)="onClearApiKeyChange($event)"
+        />
+        <span i18n="@@admin.eventsSettings.apiKeyClear">Supprimer la clé API enregistrée</span>
+      </label>
+    }
+
+    @if (canEdit()) {
+      <div class="admin-actions">
+        <button
+          type="submit"
+          acButton
+          variant="primary"
+          size="sm"
+          icon="save"
+          [disabled]="apiKeyBusy()"
+          i18n="@@admin.common.save"
+        >Enregistrer</button>
+        <button
+          type="button"
+          acButton
+          variant="secondary"
+          size="sm"
+          icon="plug-zap"
+          [disabled]="apiKeyBusy()"
+          (click)="testApiKey()"
+          i18n="@@admin.eventsSettings.btnTestConnection"
+        >
+          Tester la connexion
+        </button>
+      </div>
+    }
+  </form>
+</section>

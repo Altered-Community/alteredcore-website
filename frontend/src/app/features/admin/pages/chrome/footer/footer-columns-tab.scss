@@ -1,0 +1,37 @@
+.footer-stack {
+  display: flex;
+  flex-direction: column;
+  gap: var(--ac-space-4);
+}
+
+.footer-card-form {
+  display: flex;
+  flex-direction: column;
+  gap: var(--ac-space-4);
+}
+
+.footer-lead {
+  margin: 0;
+}
+
+.footer-group {
+  display: flex;
+  flex-direction: column;
+  gap: var(--ac-space-2);
+}
+
+.footer-group__label {
+  font: var(--ac-font-body-strong);
+  color: var(--ac-color-text);
+}
+
+.footer-col-editor-group {
+  display: flex;
+  flex-direction: column;
+  gap: var(--ac-space-2-5);
+}
+
+.footer-col-editor-group--bordered {
+  padding-bottom: var(--ac-space-4);
+  border-bottom: 1px solid var(--ac-color-divider);
+}

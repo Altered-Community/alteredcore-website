@@ -378,7 +378,7 @@
               <ac-icon name="chevron-right" class="az-am-chevron" [size]="14" />
             </a>
           } @else if (mi.type === 'system' && mi.systemKey === 'admin') {
-            <a class="az-am-link" [href]="adminUrl()" target="_blank" rel="noopener noreferrer" (click)="closePanels()">
+            <a class="az-am-link" routerLink="/admin" (click)="closePanels()">
               <ac-icon name="gauge" [size]="18" />
               <span>{{ mi.label || labels.admin }}</span>
               <ac-icon name="chevron-right" class="az-am-chevron" [size]="14" />

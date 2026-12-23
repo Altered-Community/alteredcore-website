@@ -1,0 +1,81 @@
+<div class="admin-icon-picker">
+  <div class="admin-icon-picker__row">
+    <span class="admin-icon-picker__preview" aria-hidden="true">
+      @if (value().trim(); as iconName) {
+        <ac-icon [name]="iconName" [size]="18" />
+      } @else {
+        <ac-icon name="sparkles" [size]="16" class="admin-icon-picker__placeholder-icon" />
+      }
+    </span>
+
+    <input
+      type="text"
+      class="ac-input admin-icon-picker__input"
+      [attr.id]="inputId() || null"
+      [acTextValue]="value()"
+      [placeholder]="placeholder()"
+      [disabled]="disabled()"
+      (input)="onInput($event)"
+    />
+
+    @if (value().trim() && !disabled()) {
+      <button
+        type="button"
+        acIconButton="x"
+        variant="ghost"
+        size="sm"
+        [ariaLabel]="clearLabel"
+        (click)="clear()"
+      ></button>
+    }
+
+    <button
+      type="button"
+      acButton
+      variant="secondary"
+      size="sm"
+      icon="layout-grid"
+      [disabled]="disabled()"
+      [attr.aria-expanded]="open()"
+      (click)="toggle()"
+    >
+      {{ toggleLabel }}
+    </button>
+  </div>
+
+  @if (open()) {
+    <div class="admin-icon-picker__panel ac-card ac-card--sm">
+      <div class="ac-input-icon">
+        <ac-icon name="search" [size]="16" />
+        <input
+          type="search"
+          class="ac-input"
+          [attr.aria-label]="searchPlaceholder"
+          [acTextValue]="search()"
+          [placeholder]="searchPlaceholder"
+          (input)="onSearch($event)"
+        />
+      </div>
+
+      @if (filteredIcons().length > 0) {
+        <div class="admin-icon-picker__grid" role="listbox">
+          @for (name of filteredIcons(); track name) {
+            <button
+              type="button"
+              class="admin-icon-picker__tile"
+              [class.is-selected]="value().trim() === name"
+              [attr.title]="name"
+              [attr.aria-label]="name"
+              (click)="pick(name)"
+            >
+              <ac-icon [name]="name" [size]="18" />
+              <span class="admin-icon-picker__tile-name">{{ name }}</span>
+            </button>
+          }
+        </div>
+      } @else {
+        <p class="admin-muted admin-icon-picker__empty" i18n="@@admin.iconPicker.empty">Aucune icône trouvée.</p>
+      }
+    </div>
+  }
+</div>

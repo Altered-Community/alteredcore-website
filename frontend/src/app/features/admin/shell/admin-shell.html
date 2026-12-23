@@ -1,0 +1,192 @@
+<div class="admin-shell">
+  <header class="admin-topbar">
+    <button
+      type="button"
+      acIconButton="menu"
+      variant="ghost"
+      [ariaLabel]="openMenuLabel"
+      [attr.aria-expanded]="drawerOpen()"
+      (click)="toggleDrawer()"
+    ></button>
+    <a routerLink="/admin" class="admin-topbar__brand">
+      <ac-icon name="shield-user" [size]="20" />
+      <span>{{ siteName() }}</span>
+      <span class="ac-badge ac-badge--blue" i18n="@@admin.shell.badge">Admin</span>
+    </a>
+    <button
+      type="button"
+      [acIconButton]="isDark() ? 'sun' : 'moon'"
+      variant="ghost"
+      [ariaLabel]="themeToggleLabel()"
+      (click)="theme.toggle()"
+    ></button>
+  </header>
+
+  @if (drawerOpen()) {
+    <div class="ac-scrim admin-scrim" (click)="closeDrawer()" aria-hidden="true"></div>
+  }
+
+  <aside class="admin-sidebar" [class.is-open]="drawerOpen()" [attr.aria-label]="navAriaLabel">
+    <div class="admin-sidebar__head">
+      <a routerLink="/admin" class="admin-sidebar__brand">
+        <ac-icon name="shield-user" [size]="20" />
+        <span class="admin-sidebar__brand-name">{{ siteName() }}</span>
+      </a>
+      <button
+        type="button"
+        acIconButton="x"
+        variant="ghost"
+        size="sm"
+        class="admin-sidebar__close"
+        [ariaLabel]="closeMenuLabel"
+        (click)="closeDrawer()"
+      ></button>
+    </div>
+
+    @if (session.session(); as sess) {
+      <div class="admin-sidebar__user">
+        <div class="admin-sidebar__user-row">
+          <ac-icon name="circle-user" [size]="18" />
+          <span class="admin-sidebar__username">{{ sess.user.username }}</span>
+        </div>
+        <div class="admin-sidebar__badges">
+          @if (sess.isTrueSuperAdmin) {
+            <span class="ac-badge ac-badge--violet" i18n="@@admin.shell.superAdmin">Super Admin</span>
+          } @else if (sess.realGroup?.name) {
+            <span class="ac-badge ac-badge--blue">{{ sess.realGroup?.name }}</span>
+          }
+          @if (sess.effective.canReadonlyAll && !sess.isTrueSuperAdmin) {
+            <span class="ac-badge" i18n="@@admin.shell.readonlyBadge">Lecture seule</span>
+          }
+        </div>
+      </div>
+
+      @if (sess.preview.enabled) {
+        <div class="admin-sidebar__preview">
+          <label class="ac-field__label" for="admin-preview-select" i18n="@@admin.shell.previewLabel">
+            Aperçu en tant que groupe
+          </label>
+          <select
+            id="admin-preview-select"
+            class="ac-select"
+            [value]="sess.preview.activeGroupId ?? ''"
+            [disabled]="previewBusy()"
+            (change)="onPreviewChange($event)"
+          >
+            <option value="" [selected]="sess.preview.activeGroupId === null" i18n="@@admin.shell.previewReal">Ma vue réelle</option>
+            @for (g of sess.preview.groups; track g.id) {
+              <option [value]="g.id" [selected]="sess.preview.activeGroupId === g.id">{{ g.name }}</option>
+            }
+          </select>
+        </div>
+      }
+    }
+
+    <nav class="admin-sidebar__nav">
+      @for (group of visibleGroups(); track group.id) {
+        <div class="admin-nav-group">
+          <div class="admin-nav-group__title">{{ group.title }}</div>
+          <ul class="admin-nav-list">
+            @for (item of group.items; track item.route) {
+              <li>
+                <a
+                  [routerLink]="item.route"
+                  routerLinkActive="is-active"
+                  [routerLinkActiveOptions]="{ exact: !!item.exact }"
+                  class="admin-nav-link"
+                >
+                  <ac-icon [name]="item.icon" [size]="17" />
+                  <span class="admin-nav-link__label">{{ item.label }}</span>
+                  @if (item.maintenanceDot && maintenanceEnabled()) {
+                    <span class="ac-badge ac-badge--orange" i18n="@@admin.shell.maintenanceOn">Actif</span>
+                  }
+                </a>
+              </li>
+            }
+          </ul>
+        </div>
+      }
+    </nav>
+
+    <div class="admin-sidebar__foot">
+      <button
+        type="button"
+        acButton
+        variant="ghost"
+        size="sm"
+        [icon]="isDark() ? 'sun' : 'moon'"
+        (click)="theme.toggle()"
+      >
+        {{ themeToggleLabel() }}
+      </button>
+      <a acButton variant="secondary" size="sm" icon="external-link" routerLink="/" i18n="@@admin.shell.viewSite">
+        Voir le site
+      </a>
+      <button
+        type="button"
+        acButton
+        variant="danger"
+        size="sm"
+        icon="log-out"
+        [disabled]="loggingOut()"
+        (click)="logout()"
+        i18n="@@admin.shell.logout"
+      >
+        Déconnexion
+      </button>
+    </div>
+  </aside>
+
+  <div class="admin-workspace">
+    @if (session.preview()?.activeGroupId !== null && session.preview()?.activeGroupId !== undefined) {
+      <div class="ac-notice ac-notice--warning admin-preview-banner" role="status">
+        <ac-icon name="eye" [size]="18" />
+        <div class="admin-preview-banner__text" i18n="@@admin.shell.previewActive">
+          Mode aperçu actif : vous consultez l’administration avec les droits du groupe
+          <strong>{{ session.preview()?.activeGroupName }}</strong>.
+        </div>
+        <button
+          type="button"
+          acButton
+          variant="secondary"
+          size="sm"
+          [disabled]="previewBusy()"
+          (click)="exitPreview()"
+          i18n="@@admin.shell.exitPreview"
+        >
+          Quitter l’aperçu
+        </button>
+      </div>
+    }
+
+    <main id="main-content" class="admin-main" tabindex="-1">
+      <router-outlet />
+    </main>
+  </div>
+
+  @if (session.toast(); as toast) {
+    <ac-toast
+      [toastId]="toast.id"
+      [duration]="toast.durationMs === undefined ? (toast.tone === 'danger' ? null : 4500) : (toast.durationMs && toast.durationMs > 0 ? toast.durationMs : null)"
+      [dismissLabel]="toast.tone === 'danger' || toast.durationMs === 0 || toast.durationMs === null ? closeToastLabel : ''"
+      [tone]="toast.tone === 'danger' ? 'danger' : 'default'"
+      (dismissed)="session.dismissToast(toast.id)"
+    >
+      @switch (toast.tone) {
+        @case ('danger') {
+          <ac-icon name="circle-alert" [size]="16" />
+        }
+        @case ('warning') {
+          <ac-icon name="triangle-alert" [size]="16" />
+        }
+        @case ('info') {
+          <ac-icon name="info" [size]="16" />
+        }
+        @default {
+          <ac-icon name="circle-check" [size]="16" />
+        }
+      }
+      <span>{{ toast.text }}</span>
+    </ac-toast>
+  }
+</div>

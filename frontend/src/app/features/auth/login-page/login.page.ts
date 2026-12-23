@@ -95,7 +95,7 @@ export class LoginPage implements OnInit {
 
   private navigateAfterLogin(target: string): void {
     const safe = safeInternalReturnPath(target, this.bootstrap.baseUrl()) ?? '/';
-    if (/(?:^|\/)admin(?:\/|[?#]|$)/.test(safe) || /\.php(?:[?#]|$)/i.test(safe)) {
+    if (/\.php(?:[?#]|$)/i.test(safe)) {
       this.doc.defaultView?.location.assign(this.bootstrap.siteUrl(safe));
       return;
     }

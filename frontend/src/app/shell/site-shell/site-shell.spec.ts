@@ -3,7 +3,7 @@ import { provideHttpClientTesting } from '@angular/common/http/testing';
 import { Component } from '@angular/core';
 import { DeferBlockBehavior, TestBed } from '@angular/core/testing';
 import { provideRouter, Router } from '@angular/router';
-import { resetRuntimeConfigForTests, setRuntimeConfigForTests } from '../../core/bootstrap/site-bootstrap.service';
+import { resetRuntimeConfigForTests, setRuntimeConfigForTests, SiteBootstrapService } from '../../core/bootstrap/site-bootstrap.service';
 import { AcSiteShell } from './site-shell';
 
 @Component({ selector: 'app-dummy-route', template: '<p class="dummy-route">ok</p>' })
@@ -30,6 +30,8 @@ describe('AcSiteShell maintenance mode', () => {
         provideRouter([
           { path: '', component: DummyRoute },
           { path: 'pages/login', component: DummyRoute },
+          { path: 'admin', component: DummyRoute },
+          { path: 'admin/news', component: DummyRoute },
         ]),
       ],
     });
@@ -115,6 +117,28 @@ describe('AcSiteShell maintenance mode', () => {
     const notice = el.querySelector('.ac-notice');
     expect(notice?.classList.contains('ac-notice--warning')).toBe(true);
     expect(notice?.getAttribute('role')).toBe('alert');
+  });
+
+  it('hides public header, footer, FAB, and maintenance overlay on /admin routes', async () => {
+    const fixture = await mountAt('/admin/news', true, true);
+    const el = fixture.nativeElement as HTMLElement;
+    expect(el.querySelector('ac-site-header')).toBeNull();
+    expect(el.querySelector('ac-site-footer')).toBeNull();
+    expect(el.querySelector('app-maintenance-page')).toBeNull();
+    expect(el.querySelector('app-card-scan-fab')).toBeNull();
+    expect(el.querySelector('.dummy-route')).not.toBeNull();
+  });
+
+  it('redirects to login on auth expiry while on an /admin route', async () => {
+    const fixture = await mountAt('/admin/news', false, true);
+    const router = TestBed.inject(Router);
+    const bootstrap = TestBed.inject(SiteBootstrapService);
+
+    bootstrap.setAuthState(null);
+    fixture.detectChanges();
+    await fixture.whenStable();
+
+    expect(router.url).toBe('/pages/login?redirect=%2Fadmin%2Fnews');
   });
 });
 

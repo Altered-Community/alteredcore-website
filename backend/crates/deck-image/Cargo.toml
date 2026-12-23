@@ -1,0 +1,28 @@
+[package]
+name = "deck-image"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+description = "2400x1260 Altered TCG deck preview JPEG renderer, Unique card face renderer, QR generator, and disk cache"
+
+[dependencies]
+ab_glyph = { workspace = true }
+async-trait = { workspace = true }
+futures-util = { workspace = true }
+image = { workspace = true, features = ["jpeg", "png", "webp"] }
+md-5 = { workspace = true }
+qrcode = { workspace = true }
+regex = { workspace = true }
+reqwest = { workspace = true }
+safe-http = { workspace = true }
+serde = { workspace = true }
+serde_json = { workspace = true }
+thiserror = { workspace = true }
+tiny-skia = { workspace = true }
+tokio = { workspace = true, features = ["fs", "macros", "net", "rt", "sync", "time"] }
+url = { workspace = true }
+wuff = { workspace = true }
+
+[dev-dependencies]
+tempfile = { workspace = true }
+tokio = { workspace = true, features = ["full"] }

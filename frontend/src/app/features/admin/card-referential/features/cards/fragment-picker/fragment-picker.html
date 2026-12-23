@@ -1,0 +1,101 @@
+<div class="cr-fp">
+  @if (label()) {
+    @if (selected()) {
+      <span class="ac-field__label">{{ label() }}@if (required()) {<span aria-hidden="true"> *</span>}</span>
+    } @else {
+      <label class="ac-field__label" [for]="inputId">{{ label() }}@if (required()) {<span aria-hidden="true"> *</span>}</label>
+    }
+  }
+  @if (selected(); as sel) {
+    <div class="cr-fp__chosen">
+      <span class="cr-fp__id">#{{ sel.id }}</span>
+      <span class="cr-fp__text">{{ selectedLabel() }}</span>
+      @if (!disabled()) {
+        <button
+          type="button"
+          class="ac-icon-button ac-icon-button--ghost ac-icon-button--sm"
+          i18n-aria-label="@@cardref.effects.picker.clear"
+          aria-label="Retirer ce fragment"
+          (click)="clear()"
+        >
+          <ac-icon name="x" [size]="14" />
+        </button>
+      }
+    </div>
+  } @else {
+    <div class="cr-fp__search-wrap">
+      <div class="ac-input-icon">
+        <ac-icon name="search" [size]="15" />
+        <input
+          [id]="inputId"
+          type="search"
+          class="ac-input"
+          role="combobox"
+          autocomplete="off"
+          aria-autocomplete="list"
+          [attr.aria-expanded]="open()"
+          [attr.aria-controls]="open() ? inputId + '-list' : null"
+          [attr.aria-activedescendant]="activeDescendant()"
+          [attr.aria-invalid]="error() ? 'true' : null"
+          [attr.aria-describedby]="error() ? inputId + '-error' : null"
+          [attr.aria-required]="required() ? 'true' : null"
+          [disabled]="disabled()"
+          [value]="query()"
+          i18n-placeholder="@@cardref.effects.picker.placeholder"
+          placeholder="Rechercher un fragment existant…"
+          (focus)="onFocus()"
+          (blur)="onBlur()"
+          (keydown)="onKeydown($event)"
+          (input)="onInput(inputValue($event))"
+        />
+      </div>
+      <span class="ac-sr-only" aria-live="polite">{{ liveAnnouncement() }}</span>
+      @if (open() && !disabled()) {
+        <div class="ac-listbox__panel ac-listbox__panel--suggestions cr-fp__panel">
+          <div
+            #listboxEl
+            class="ac-listbox__list"
+            [id]="inputId + '-list'"
+            role="listbox"
+            [attr.aria-label]="label() || defaultListboxLabel"
+          >
+            @if (loading()) {
+              <div class="ac-listbox__empty" i18n="@@cardref.common.loading">Chargement…</div>
+            } @else if (error(); as err) {
+              <div class="ac-listbox__empty cr-fp__error" role="alert">{{ err }}</div>
+            } @else {
+              @for (item of results(); track item.idGd) {
+                <div
+                  class="ac-listbox__option cr-fp__option"
+                  [class.is-active]="$index === activeIndex()"
+                  role="option"
+                  [id]="inputId + '-opt-' + $index"
+                  [attr.aria-selected]="$index === activeIndex()"
+                  (mousedown)="onOptionMouseDown($event, item)"
+                >
+                  <span class="ac-listbox__label">{{ itemText(item) }}</span>
+                  <span class="ac-listbox__meta">
+                    #{{ item.idGd }}
+                    @if (item.slot) {
+                      ·
+                      @if (item.slot === 'ECHO_EFFECT') {
+                        <ng-container i18n="@@cardref.effects.slotEcho">Écho</ng-container>
+                      } @else {
+                        <ng-container i18n="@@cardref.effects.slotMain">Principal</ng-container>
+                      }
+                    }
+                  </span>
+                </div>
+              } @empty {
+                <div class="ac-listbox__empty" i18n="@@cardref.effects.picker.empty">Aucun fragment correspondant.</div>
+              }
+            }
+          </div>
+        </div>
+      }
+      @if (!open() && error(); as err) {
+        <p class="ac-field__hint cr-fp__error" [id]="inputId + '-error'" role="alert">{{ err }}</p>
+      }
+    </div>
+  }
+</div>

@@ -1,0 +1,72 @@
+[package]
+name = "alteredcore-server"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+description = "Unified AlteredCore website server (Axum 0.8 + Tokio + SQLx MySQL 8.0 + embedded SearchApi)"
+
+[dependencies]
+# Web & async runtime
+axum = { workspace = true, features = ["macros", "multipart"] }
+tokio = { workspace = true, features = ["full"] }
+tower = { workspace = true }
+tower-http = { workspace = true }
+http = { workspace = true }
+http-body-util = { workspace = true }
+bytes = { workspace = true }
+cookie = { workspace = true }
+mime_guess = { workspace = true }
+
+# Database (MySQL 8.0 / MariaDB 10.11+)
+sqlx = { workspace = true }
+
+# HTTP client (Keycloak, service proxy, upstream metadata)
+reqwest = { workspace = true, features = ["json", "gzip", "multipart", "stream"] }
+
+# Serialization & config
+serde = { workspace = true }
+serde_json = { workspace = true }
+serde_urlencoded = { workspace = true }
+dotenvy = { workspace = true }
+url = { workspace = true }
+percent-encoding = { workspace = true }
+regex = { workspace = true }
+chrono = { workspace = true, features = ["serde", "clock"] }
+
+# Cryptography & authentication (100% PHP AuthTokenCipher + bcrypt parity)
+aes-gcm = { workspace = true }
+aes = { workspace = true }
+cbc = { workspace = true }
+sha2 = { workspace = true }
+hmac = { workspace = true }
+md-5 = { workspace = true }
+base64 = { workspace = true }
+hex = { workspace = true }
+rand = { workspace = true }
+subtle = { workspace = true }
+bcrypt = { workspace = true }
+
+# Error handling & observability
+anyhow = { workspace = true }
+thiserror = { workspace = true }
+tracing = { workspace = true }
+tracing-subscriber = { workspace = true }
+
+# Image decoding / WebP conversion for admin media & uploads
+image = { workspace = true, features = ["jpeg", "png", "webp", "gif"] }
+
+# Embedded SearchApi (without GCS object_store dependency)
+uniques-http-api = { path = "../../../SearchApi/uniques-http-api", default-features = false }
+
+# Domain library crates
+content-html = { workspace = true }
+deck-image = { workspace = true }
+deckfmt = { workspace = true }
+events-sync = { workspace = true }
+integrations = { workspace = true }
+safe-http = { workspace = true }
+stack-tools = { workspace = true }
+
+[dev-dependencies]
+rsa = { workspace = true }
+tempfile = { workspace = true }

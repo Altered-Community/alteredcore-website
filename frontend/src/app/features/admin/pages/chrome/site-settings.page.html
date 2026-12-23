@@ -1,0 +1,182 @@
+<div class="admin-page admin-page--narrow">
+  <app-admin-page-header [title]="pageTitle" icon="settings" />
+
+  @if (error(); as err) {
+    <div class="ac-notice ac-notice--danger" role="alert">
+      <ac-icon name="circle-alert" [size]="18" />
+      <span>{{ err }}</span>
+    </div>
+  }
+
+  @if (loading()) {
+    <div class="admin-loading">
+      <span class="ac-spinner" aria-hidden="true"></span>
+      <span i18n="@@admin.siteSettings.loading">Chargement des paramètres…</span>
+    </div>
+  } @else {
+    <ac-tabs [tabs]="tabs" [(active)]="activeTab" [ariaLabel]="tabsAriaLabel" />
+
+    <form class="site-settings-form" (submit)="save($event)" novalidate>
+      @switch (activeTab()) {
+        @case ('general') {
+          <section class="ac-card">
+            <div class="admin-card-head">
+              <h2 class="admin-card-title" i18n="@@admin.siteSettings.siteSection">Site</h2>
+            </div>
+
+            <div class="ac-field site-settings-narrow">
+              <label class="ac-field__label" for="settings-site-name" i18n="@@admin.siteSettings.siteName">
+                Nom du site
+              </label>
+              <input
+                id="settings-site-name"
+                type="text"
+                class="ac-input"
+                [acTextValue]="siteName()"
+                [placeholder]="defaultSiteName()"
+                [disabled]="!canEdit() || saving()"
+                (input)="onTextInput(siteName, $event)"
+              />
+              <p class="ac-field__hint">{{ siteNameHint() }}</p>
+            </div>
+          </section>
+        }
+
+        @case ('cookie') {
+          <section class="ac-card">
+            <div class="admin-card-head">
+              <h2 class="admin-card-title" i18n="@@admin.siteSettings.cookieSection">
+                Bandeau de consentement aux cookies
+              </h2>
+            </div>
+            <p class="admin-muted site-settings-lead" i18n="@@admin.siteSettings.cookieHelp">
+              Message affiché aux visiteurs qui n’ont pas encore accepté les cookies. Laisser vide pour utiliser le texte par défaut.
+            </p>
+
+            <div class="admin-bilingual">
+              <div class="ac-field">
+                <label class="ac-field__label" for="settings-cookie-en" i18n="@@admin.siteSettings.cookieEn">
+                  Message (EN)
+                </label>
+                <textarea
+                  id="settings-cookie-en"
+                  class="ac-textarea"
+                  rows="4"
+                  [acTextValue]="cookieConsentEn()"
+                  [placeholder]="cookiePlaceholder"
+                  [disabled]="!canEdit() || saving()"
+                  (input)="onTextInput(cookieConsentEn, $event)"
+                ></textarea>
+              </div>
+
+              <div class="ac-field">
+                <label class="ac-field__label" for="settings-cookie-fr" i18n="@@admin.siteSettings.cookieFr">
+                  Message (FR)
+                </label>
+                <textarea
+                  id="settings-cookie-fr"
+                  class="ac-textarea"
+                  rows="4"
+                  [acTextValue]="cookieConsentFr()"
+                  [placeholder]="cookiePlaceholder"
+                  [disabled]="!canEdit() || saving()"
+                  (input)="onTextInput(cookieConsentFr, $event)"
+                ></textarea>
+              </div>
+            </div>
+          </section>
+        }
+
+        @default {
+          <section class="ac-card">
+            <div class="admin-card-head">
+              <h2 class="admin-card-title" i18n="@@admin.siteSettings.seoSection">SEO / Open Graph</h2>
+            </div>
+            <p class="admin-muted site-settings-lead" i18n="@@admin.siteSettings.seoHelp">
+              Utilisé dans les balises meta description, Open Graph et Twitter Card sur chaque page. Laisser vide pour les valeurs par défaut.
+            </p>
+
+            <div class="admin-form-grid admin-form-grid--2">
+              <div class="ac-field">
+                <label class="ac-field__label" for="settings-meta-en" i18n="@@admin.siteSettings.metaDescEn">
+                  Description du site (EN)
+                </label>
+                <textarea
+                  id="settings-meta-en"
+                  class="ac-textarea"
+                  rows="3"
+                  [acTextValue]="metaDescriptionEn()"
+                  [placeholder]="defaultMetaDescriptionEn()"
+                  [disabled]="!canEdit() || saving()"
+                  (input)="onTextInput(metaDescriptionEn, $event)"
+                ></textarea>
+              </div>
+
+              <div class="ac-field">
+                <label class="ac-field__label" for="settings-meta-fr" i18n="@@admin.siteSettings.metaDescFr">
+                  Description du site (FR)
+                </label>
+                <textarea
+                  id="settings-meta-fr"
+                  class="ac-textarea"
+                  rows="3"
+                  [acTextValue]="metaDescriptionFr()"
+                  [placeholder]="defaultMetaDescriptionFr()"
+                  [disabled]="!canEdit() || saving()"
+                  (input)="onTextInput(metaDescriptionFr, $event)"
+                ></textarea>
+              </div>
+
+              <div class="ac-field">
+                <label class="ac-field__label" for="settings-og-image" i18n="@@admin.siteSettings.ogImage">
+                  Image OG par défaut
+                </label>
+                <input
+                  id="settings-og-image"
+                  type="text"
+                  class="ac-input"
+                  [acTextValue]="ogImage()"
+                  [placeholder]="ogImagePlaceholder"
+                  [disabled]="!canEdit() || saving()"
+                  (input)="onTextInput(ogImage, $event)"
+                />
+                <p class="ac-field__hint" i18n="@@admin.siteSettings.ogImageHint">
+                  Chemin relatif (ex. assets/og-image.jpg) ou URL http(s) affichée lors du partage des pages sans image dédiée.
+                </p>
+              </div>
+
+              <div class="ac-field">
+                <label class="ac-field__label" for="settings-twitter" i18n="@@admin.siteSettings.twitterHandle">
+                  Compte Twitter / X (optionnel)
+                </label>
+                <input
+                  id="settings-twitter"
+                  type="text"
+                  class="ac-input"
+                  [acTextValue]="twitterHandle()"
+                  [placeholder]="twitterPlaceholder"
+                  [disabled]="!canEdit() || saving()"
+                  (input)="onTextInput(twitterHandle, $event)"
+                />
+              </div>
+            </div>
+          </section>
+        }
+      }
+
+      @if (canEdit()) {
+        <div class="admin-form-footer">
+          <button
+            type="submit"
+            acButton
+            icon="save"
+            [disabled]="saving()"
+            i18n="@@admin.siteSettings.save"
+          >
+            Enregistrer les paramètres
+          </button>
+        </div>
+      }
+    </form>
+  }
+</div>

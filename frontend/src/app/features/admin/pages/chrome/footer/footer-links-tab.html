@@ -1,0 +1,233 @@
+<div class="footer-stack">
+  @if (linkFormOpen()) {
+    <form class="ac-card footer-card-form" (submit)="saveLink($event)" novalidate>
+      <div class="admin-card-head">
+        <h2 class="admin-card-title">
+          @if (editingLinkId() !== null) {
+            <span i18n="@@admin.footerAdmin.editLinkHeading">Modifier le lien</span>
+          } @else {
+            <span i18n="@@admin.footerAdmin.newLinkHeading">Ajouter un lien</span>
+          }
+        </h2>
+      </div>
+
+      <div class="admin-bilingual">
+        <div class="ac-field">
+          <label class="ac-field__label" for="fl-label-en">
+            <span i18n="@@admin.footerAdmin.linkLabelEn">Libellé (EN)</span>
+            <span class="ac-field__required" aria-hidden="true"> *</span>
+          </label>
+          <input
+            id="fl-label-en"
+            type="text"
+            class="ac-input"
+            required
+            [acTextValue]="linkLabelEn()"
+            [disabled]="busy()"
+            (input)="onTextInput(linkLabelEn, $event)"
+          />
+        </div>
+
+        <div class="ac-field">
+          <label class="ac-field__label" for="fl-label-fr">
+            <span i18n="@@admin.footerAdmin.linkLabelFr">Libellé (FR)</span>
+            <span class="ac-field__required" aria-hidden="true"> *</span>
+          </label>
+          <input
+            id="fl-label-fr"
+            type="text"
+            class="ac-input"
+            required
+            [acTextValue]="linkLabelFr()"
+            [disabled]="busy()"
+            (input)="onTextInput(linkLabelFr, $event)"
+          />
+        </div>
+      </div>
+
+      <div class="admin-form-grid admin-form-grid--3">
+        <div class="ac-field">
+          <label class="ac-field__label" for="fl-url">
+            <span i18n="@@admin.footerAdmin.linkUrlLabel">URL</span>
+            <span class="ac-field__required" aria-hidden="true"> *</span>
+          </label>
+          <input
+            id="fl-url"
+            type="text"
+            class="ac-input"
+            required
+            [acTextValue]="linkUrl()"
+            [placeholder]="linkUrlPlaceholder"
+            [disabled]="busy()"
+            (input)="onTextInput(linkUrl, $event)"
+          />
+        </div>
+
+        <div class="ac-field">
+          <label class="ac-field__label" for="fl-column" i18n="@@admin.footerAdmin.linkColLabel">Colonne</label>
+          <select
+            id="fl-column"
+            class="ac-select"
+            [value]="linkColumnNum()"
+            [disabled]="busy()"
+            (change)="onLinkColumnChange($event)"
+          >
+            @for (n of columnNumbers; track n) {
+              <option [value]="n" [selected]="linkColumnNum() === n">{{ columnHeading(n) }}</option>
+            }
+          </select>
+        </div>
+
+        <div class="ac-field">
+          <label class="ac-field__label" for="fl-order" i18n="@@admin.footerAdmin.linkOrderLabel">Ordre</label>
+          <input
+            id="fl-order"
+            type="number"
+            class="ac-input"
+            [value]="linkSortOrder()"
+            [disabled]="busy()"
+            (input)="onLinkOrderInput($event)"
+          />
+        </div>
+      </div>
+
+      <div class="ac-field">
+        <label class="ac-field__label" for="fl-icon" i18n="@@admin.footerAdmin.linkIconLabel">
+          Icône (optionnel)
+        </label>
+        <app-admin-icon-picker [(value)]="linkIcon" inputId="fl-icon" [disabled]="busy()" />
+      </div>
+
+      <div class="admin-form-footer">
+        <button
+          type="button"
+          acButton
+          variant="secondary"
+          size="sm"
+          [disabled]="busy()"
+          (click)="closeLinkForm()"
+          i18n="@@admin.common.cancel"
+        >Annuler</button>
+        <button
+          type="submit"
+          acButton
+          size="sm"
+          icon="save"
+          [disabled]="busy()"
+          i18n="@@admin.footerAdmin.saveLink"
+        >
+          Enregistrer le lien
+        </button>
+      </div>
+    </form>
+  }
+
+  @for (col of columns(); track col.num) {
+    <section class="ac-card ac-card--flush">
+      <div class="footer-links-head">
+        <h2 class="admin-card-title">
+          <ac-icon name="link" [size]="17" />
+          <span>{{ columnHeading(col.num) }}</span>
+          @if (col.titleFr || col.titleEn) {
+            <span class="admin-muted">— {{ col.titleFr || col.titleEn }}</span>
+          }
+        </h2>
+        @if (canCreate()) {
+          <button
+            type="button"
+            acButton
+            size="sm"
+            icon="plus"
+            [disabled]="busy()"
+            (click)="openNewLink(col.num)"
+            i18n="@@admin.footerAdmin.addLink"
+          >
+            Ajouter
+          </button>
+        }
+      </div>
+
+      @if (col.links.length === 0) {
+        <p class="admin-muted footer-links-empty" i18n="@@admin.footerAdmin.noLinks">
+          Aucun lien dans cette colonne.
+        </p>
+      } @else {
+        <div class="footer-links-table-wrap">
+          <table class="ac-table">
+            <thead>
+              <tr>
+                <th scope="col" i18n="@@admin.footerAdmin.colLabelEn">Libellé (EN)</th>
+                <th scope="col" i18n="@@admin.footerAdmin.colLabelFr">Libellé (FR)</th>
+                <th scope="col" i18n="@@admin.footerAdmin.colUrl">URL</th>
+                <th scope="col" i18n="@@admin.footerAdmin.colIcon">Icône</th>
+                <th scope="col" class="admin-table-actions" i18n="@@admin.footerAdmin.colActions">Actions</th>
+              </tr>
+            </thead>
+            <tbody>
+              @for (link of col.links; track link.id) {
+                <tr>
+                  <td>{{ link.labelEn }}</td>
+                  <td>{{ link.labelFr }}</td>
+                  <td class="admin-muted admin-mono">{{ link.url }}</td>
+                  <td>
+                    @if (link.icon) {
+                      <ac-icon [name]="link.icon" [size]="15" />
+                    } @else {
+                      <span class="admin-muted">—</span>
+                    }
+                  </td>
+                  <td class="admin-table-actions">
+                    <div class="admin-actions admin-actions--end">
+                      @if (canEdit()) {
+                        <button
+                          type="button"
+                          acIconButton="chevron-up"
+                          size="sm"
+                          [ariaLabel]="moveUpLabel"
+                          [disabled]="$first || busy()"
+                          (click)="moveLink(link, 'up')"
+                        ></button>
+                        <button
+                          type="button"
+                          acIconButton="chevron-down"
+                          size="sm"
+                          [ariaLabel]="moveDownLabel"
+                          [disabled]="$last || busy()"
+                          (click)="moveLink(link, 'down')"
+                        ></button>
+                        <button
+                          type="button"
+                          acIconButton="pencil"
+                          size="sm"
+                          [ariaLabel]="editLinkLabel"
+                          [disabled]="busy()"
+                          (click)="openEditLink(link)"
+                        ></button>
+                      }
+                      @if (canDelete()) {
+                        <button
+                          type="button"
+                          acIconButton="trash-2"
+                          size="sm"
+                          [ariaLabel]="deleteLinkLabel"
+                          [disabled]="busy()"
+                          (click)="confirmDeleteLink(link)"
+                        ></button>
+                      }
+                    </div>
+                  </td>
+                </tr>
+              } @empty {
+                <tr>
+                  <td colspan="5" class="admin-table-center admin-muted" i18n="@@admin.footerAdmin.emptyRow">
+                    Aucun lien.
+                  </td>
+                </tr>
+              }
+            </tbody>
+          </table>
+        </div>
+      }
+    </section>
+  }
+</div>

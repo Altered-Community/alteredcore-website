@@ -20,7 +20,8 @@ export function resolveSiteRoute(
   const rel = stripBaseUrlFromPath(trimmed, baseUrl);
   const normalized = rel.startsWith('/') ? rel : `/${rel}`;
   const pathOnly = normalized.split(/[?#]/, 1)[0];
-  if (pathOnly !== '/' && pathOnly !== '/index.php' && !pathOnly.startsWith('/pages/')) {
+  const isAdminPath = pathOnly === '/admin' || (pathOnly.startsWith('/admin/') && !/\.php$/i.test(pathOnly));
+  if (pathOnly !== '/' && pathOnly !== '/index.php' && !pathOnly.startsWith('/pages/') && !isAdminPath) {
     return null;
   }
   if (isRawPhpPagePath(normalized, codePageSlugs)) {

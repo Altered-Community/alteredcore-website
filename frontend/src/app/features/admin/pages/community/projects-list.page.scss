@@ -1,0 +1,54 @@
+.projects-sr-only {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  padding: 0;
+  margin: -1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+  border: 0;
+}
+
+.projects-pending-btn {
+  border: 0;
+  cursor: pointer;
+}
+
+.projects-pending-btn:focus-visible {
+  outline: 2px solid var(--ac-color-focus);
+  outline-offset: 2px;
+}
+
+.projects-filter {
+  width: 165px;
+}
+
+.projects-url-cell {
+  max-width: 220px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.projects-url-link {
+  color: var(--ac-color-text-muted);
+  font: var(--ac-font-small);
+}
+
+.projects-url-link:focus-visible {
+  outline: 2px solid var(--ac-color-focus);
+  outline-offset: 2px;
+  border-radius: var(--ac-radius-xs);
+}
+
+@media (hover: hover) {
+  .projects-url-link:hover {
+    color: var(--ac-color-link);
+    text-decoration: underline;
+  }
+}
+
+.projects-nowrap {
+  white-space: nowrap;
+}

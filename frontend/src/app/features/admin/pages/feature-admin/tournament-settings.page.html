@@ -1,0 +1,107 @@
+<div class="admin-page admin-page--narrow">
+  <app-admin-feature-inactive-banner [active]="featureActive()" [featureName]="featureName" />
+
+  <app-admin-page-header [title]="pageTitle" icon="trophy" />
+
+  @if (loading()) {
+    <div class="admin-loading">
+      <span class="ac-spinner" aria-hidden="true"></span>
+      <span i18n="@@admin.tournamentSettings.loading">Chargement des paramètres des tournois…</span>
+    </div>
+  } @else if (loadError(); as err) {
+    <div class="ac-notice ac-notice--danger" role="alert">
+      <ac-icon name="circle-alert" [size]="18" />
+      <div>{{ err }}</div>
+    </div>
+  } @else {
+    @if (!canEdit()) {
+      <div class="ac-notice ac-notice--warning" role="status">
+        <ac-icon name="triangle-alert" [size]="18" />
+        <div i18n="@@admin.tournamentSettings.readonlyNotice">Vous disposez uniquement d’un accès en lecture seule sur cette section.</div>
+      </div>
+    }
+
+    @if (formError(); as err) {
+      <div class="ac-notice ac-notice--danger" role="alert">
+        <ac-icon name="circle-alert" [size]="18" />
+        <div>{{ err }}</div>
+      </div>
+    }
+
+    <form class="ac-card ac-stack" (submit)="onSave($event)" novalidate>
+      <div class="ac-field">
+        <label class="ac-field__label" for="tr-settings-api-url" i18n="@@admin.tournamentSettings.apiUrlLabel">
+          URL de base de GameApi
+        </label>
+        <input
+          id="tr-settings-api-url"
+          type="url"
+          class="ac-input"
+          [attr.placeholder]="apiUrlPlaceholder"
+          [disabled]="apiUrlManagedByConfig() || !canEdit() || saving()"
+          [acTextValue]="apiUrl()"
+          (input)="onApiUrlInput($event)"
+        />
+        @if (apiUrlManagedByConfig()) {
+          <p class="ac-field__hint" i18n="@@admin.tournamentSettings.apiUrlManagedHint">
+            Géré par la configuration serveur (TOURNAMENTS_API_URL). Videz la variable serveur pour modifier cette valeur ici.
+          </p>
+        } @else {
+          <p class="ac-field__hint" i18n="@@admin.tournamentSettings.apiUrlHelp">
+            URL de base de GameApi (https:// obligatoire ici). Les lectures (liste des tournois, classements) utilisent la session de l’administrateur connecté — cette clé n’y intervient pas.
+          </p>
+        }
+      </div>
+
+      <div class="ac-field">
+        <label class="ac-field__label" for="tr-settings-api-key" i18n="@@admin.tournamentSettings.apiKeyLabel">
+          Clé de correction GameApi
+        </label>
+        <input
+          id="tr-settings-api-key"
+          type="password"
+          class="ac-input admin-mono"
+          autocomplete="new-password"
+          [attr.placeholder]="apiKeyPlaceholder()"
+          [disabled]="apiKeyManagedByConfig() || !canEdit() || saving()"
+          [acTextValue]="apiKeyInput()"
+          (input)="onApiKeyInput($event)"
+        />
+        @if (apiKeyManagedByConfig()) {
+          <p class="ac-field__hint" i18n="@@admin.tournamentSettings.apiKeyManagedHint">
+            Géré par la configuration serveur (TOURNAMENTS_API_KEY). Valeur masquée par sécurité.
+          </p>
+        } @else {
+          <p class="ac-field__hint" i18n="@@admin.tournamentSettings.apiKeyHelp">
+            Le secret ApiKeys:Adjustment de GameApi. Utilisée uniquement pour corriger le résultat d’un joueur — doit correspondre à la valeur configurée côté GameApi.
+          </p>
+        }
+      </div>
+
+      @if (!apiKeyManagedByConfig() && apiKeyConfigured()) {
+        <label class="ac-check" for="tr-settings-clear-key">
+          <input
+            id="tr-settings-clear-key"
+            type="checkbox"
+            [checked]="clearApiKey()"
+            [disabled]="!canEdit() || saving()"
+            (change)="onClearApiKeyChange($event)"
+          />
+          <span i18n="@@admin.tournamentSettings.clearApiKeyLabel">Supprimer la clé de correction enregistrée</span>
+        </label>
+      }
+
+      <div class="admin-form-footer">
+        <button
+          type="submit"
+          acButton
+          variant="primary"
+          size="sm"
+          icon="check"
+          [disabled]="allLocked() || saving()"
+          i18n="@@admin.common.save"
+        >Enregistrer</button>
+      </div>
+    </form>
+  }
+</div>

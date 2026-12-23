@@ -100,7 +100,6 @@ export class AcSiteHeader {
   });
   protected readonly sidebarToggleItem = computed(() => this.navItems().find((n) => n.isSidebarToggle) ?? null);
   protected readonly showCardSearch = computed(() => this.features.isPageVisible('cards'));
-  protected readonly adminUrl = computed(() => this.bootstrap.siteUrl('/admin/'));
   protected readonly accountAriaLabel = computed(() => {
     const name = this.user()?.username;
     return name ? `${name} — ${this.labels.account}` : this.labels.account;

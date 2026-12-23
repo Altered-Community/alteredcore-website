@@ -1,0 +1,189 @@
+<div class="admin-page admin-page--narrow">
+  <app-admin-page-header [title]="pageTitle()" icon="code" backLink="/admin/shortcodes" />
+
+  @if (error(); as err) {
+    <div class="ac-notice ac-notice--danger" role="alert">
+      <ac-icon name="circle-alert" [size]="18" />
+      <span>{{ err }}</span>
+    </div>
+  }
+
+  @if (loading()) {
+    <div class="admin-loading">
+      <span class="ac-spinner" aria-hidden="true"></span>
+      <span i18n="@@admin.shortcodes.loadingOne">Chargement du shortcode…</span>
+    </div>
+  } @else {
+    <form class="ac-card sc-edit-form" (submit)="save($event)" novalidate>
+      <div class="admin-form-grid admin-form-grid--3">
+        <div class="ac-field">
+          <label class="ac-field__label" for="sc-tag">
+            <span i18n="@@admin.shortcodes.tagLabel">Balise</span>
+            <span class="ac-field__required" aria-hidden="true"> *</span>
+          </label>
+          <div class="sc-tag-group">
+            <span class="sc-tag-bracket" aria-hidden="true">[</span>
+            <input
+              id="sc-tag"
+              type="text"
+              class="ac-input admin-mono"
+              maxlength="40"
+              required
+              [acTextValue]="tag()"
+              [placeholder]="tagPlaceholder"
+              [readOnly]="!isNew()"
+              [disabled]="!canSave() || saving()"
+              (input)="onTextInput(tag, $event)"
+            />
+            <span class="sc-tag-bracket" aria-hidden="true">]</span>
+          </div>
+          <p class="ac-field__hint" i18n="@@admin.shortcodes.tagHint">
+            Minuscules, chiffres, tirets ou underscores. Non modifiable après création.
+          </p>
+        </div>
+
+        <div class="ac-field">
+          <label class="ac-field__label" for="sc-button-id" i18n="@@admin.shortcodes.buttonIdLabel">
+            Identifiant bouton
+          </label>
+          <input
+            id="sc-button-id"
+            type="text"
+            class="ac-input admin-mono"
+            maxlength="60"
+            [acTextValue]="buttonId()"
+            [placeholder]="buttonIdPlaceholder"
+            [disabled]="!canSave() || saving()"
+            (input)="onTextInput(buttonId, $event)"
+          />
+          <p class="ac-field__hint" i18n="@@admin.shortcodes.buttonIdHint">
+            Généré automatiquement si vide.
+          </p>
+        </div>
+
+        <div class="ac-field">
+          <label class="ac-field__label" for="sc-mce-icon" i18n="@@admin.shortcodes.mceIconLabel">Icône MCE</label>
+          <input
+            id="sc-mce-icon"
+            type="text"
+            class="ac-input admin-mono"
+            maxlength="60"
+            [acTextValue]="mceIcon()"
+            [placeholder]="mceIconPlaceholder"
+            [disabled]="!canSave() || saving()"
+            (input)="onTextInput(mceIcon, $event)"
+          />
+          <p class="ac-field__hint" i18n="@@admin.shortcodes.mceIconHint">
+            Icône intégrée TinyMCE 7 (ex. link, image, warning).
+          </p>
+        </div>
+      </div>
+
+      <div class="ac-field">
+        <label class="ac-field__label" for="sc-label">
+          <span i18n="@@admin.shortcodes.labelField">Libellé</span>
+          <span class="ac-field__required" aria-hidden="true"> *</span>
+        </label>
+        <input
+          id="sc-label"
+          type="text"
+          class="ac-input"
+          maxlength="100"
+          required
+          [acTextValue]="label()"
+          [placeholder]="labelPlaceholder"
+          [disabled]="!canSave() || saving()"
+          (input)="onTextInput(label, $event)"
+        />
+        <p class="ac-field__hint" i18n="@@admin.shortcodes.labelHint">
+          Affiché dans le menu TinyMCE et le titre de la fenêtre d’insertion.
+        </p>
+      </div>
+
+      <div class="ac-field">
+        <label class="ac-field__label" for="sc-description" i18n="@@admin.shortcodes.descField">Description</label>
+        <input
+          id="sc-description"
+          type="text"
+          class="ac-input"
+          maxlength="200"
+          [acTextValue]="description()"
+          [placeholder]="descPlaceholder"
+          [disabled]="!canSave() || saving()"
+          (input)="onTextInput(description, $event)"
+        />
+      </div>
+
+      <div class="ac-field">
+        <div class="sc-params-head">
+          <label class="ac-field__label" for="sc-params" i18n="@@admin.shortcodes.paramsLabel">
+            Paramètres (tableau JSON)
+          </label>
+          <div class="admin-actions">
+            <button
+              type="button"
+              acButton
+              variant="secondary"
+              size="sm"
+              icon="check"
+              [disabled]="saving()"
+              (click)="validateJson()"
+              i18n="@@admin.shortcodes.validateJson"
+            >
+              Valider JSON
+            </button>
+            <button
+              type="button"
+              acButton
+              variant="secondary"
+              size="sm"
+              icon="list-indent-increase"
+              [disabled]="!canSave() || saving()"
+              (click)="formatJson()"
+              i18n="@@admin.shortcodes.formatJson"
+            >
+              Formater JSON
+            </button>
+          </div>
+        </div>
+
+        @if (jsonStatus(); as status) {
+          <div
+            class="ac-notice"
+            [class.ac-notice--success]="status.ok"
+            [class.ac-notice--danger]="!status.ok"
+            role="status"
+          >
+            <ac-icon [name]="status.ok ? 'circle-check' : 'circle-alert'" [size]="16" />
+            <span>{{ status.text }}</span>
+          </div>
+        }
+
+        <textarea
+          id="sc-params"
+          class="ac-textarea admin-code-editor"
+          spellcheck="false"
+          [acTextValue]="paramsJson()"
+          [disabled]="!canSave() || saving()"
+          (input)="onParamsInput($event)"
+        ></textarea>
+        <p class="ac-field__hint" i18n="@@admin.shortcodes.paramsHint">
+          Chaque paramètre accepte name, type (input, selectbox, checkbox), label, required, default, placeholder et items.
+        </p>
+      </div>
+
+      <div class="admin-form-footer">
+        <a acButton variant="secondary" routerLink="/admin/shortcodes" i18n="@@admin.common.cancel">Annuler</a>
+        @if (canSave()) {
+          <button type="submit" acButton icon="save" [disabled]="saving()">
+            @if (isNew()) {
+              <span i18n="@@admin.shortcodes.createButton">Créer le shortcode</span>
+            } @else {
+              <span i18n="@@admin.shortcodes.saveButton">Enregistrer les modifications</span>
+            }
+          </button>
+        }
+      </div>
+    </form>
+  }
+</div>

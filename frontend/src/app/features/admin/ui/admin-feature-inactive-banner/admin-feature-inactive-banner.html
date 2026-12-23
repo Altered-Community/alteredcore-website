@@ -1,0 +1,15 @@
+@if (!active()) {
+  <div class="ac-notice ac-notice--warning admin-inactive-banner" role="alert">
+    <ac-icon name="triangle-alert" [size]="18" />
+    <div class="admin-inactive-banner__body">
+      <span i18n="@@admin.featureInactive.message">
+        Le module <strong>{{ featureName() }}</strong> est actuellement désactivé. Ses pages publiques ne sont pas accessibles aux visiteurs.
+      </span>
+      @if (canManageFeatures()) {
+        <a routerLink="/admin/features" class="admin-inactive-banner__link" i18n="@@admin.featureInactive.manageLink">
+          Gérer les fonctionnalités
+        </a>
+      }
+    </div>
+  </div>
+}

@@ -10,7 +10,7 @@
  *   acSetTheme(dark)                    same switch from a script (theme buttons of a menu).
  *   --ac-header-height                  measured on <html> from the sticky .site-header, for
  *                                       sticky panels and full-height layouts.
- *   select.ac-select, select.form-select drawn as a listbox (docs/components/listbox.md), also
+ *   select.ac-select                    drawn as a listbox (docs/components/listbox.md), also
  *                                       when added later; acListbox(el) does it on demand.
  *   .ac-collapsible__head               toggles aria-expanded and `hidden` on its body.
  *   .ac-file-input input[type=file]     shows the chosen file name in .ac-file-input__name.
@@ -18,9 +18,8 @@
  *                                       actionLabel + onAction (an "Undo" button), duration (ms,
  *                                       default 5000). Returns { hide }.
  *
- * Icons come from design-system/icons/sprite.svg (Lucide + brands, same names as ac_icon()).
- * PHP pages call ac_icon() instead: inline SVG, no request. SPA apps use their framework's
- * icon component.
+ * Icons come from design-system/icons/sprite.svg (Lucide + brands). Angular SPA components use
+ * <ac-icon> (inlined SVGs via frontend/src/app/ui/icon/).
  */
 (function () {
     'use strict';
@@ -156,13 +155,13 @@
         if (typeof ResizeObserver !== 'undefined') new ResizeObserver(set).observe(header);
     }
 
-    // ---- Listbox: <select class="ac-select | form-select"> drawn by the design system ----
+    // ---- Listbox: <select class="ac-select"> drawn by the design system ----
     // css/components/listbox.css, docs/components/listbox.md. The <select> stays in the page,
     // invisible, as the source of truth: its value is submitted with the form, picking an option
     // sets it and dispatches input + change, and changes made by other scripts (value,
     // selectedIndex, options rebuilt, disabled) are shown on the trigger.
 
-    var LISTBOX_SELECTOR = 'select.ac-select, select.form-select';
+    var LISTBOX_SELECTOR = 'select.ac-select';
     var SEARCH_FROM = 8;
     var hasPopover = typeof HTMLElement !== 'undefined' && HTMLElement.prototype.hasOwnProperty('popover');
     var nativeValue = Object.getOwnPropertyDescriptor(HTMLSelectElement.prototype, 'value');
@@ -262,7 +261,7 @@
         var origAriaHidden = select.getAttribute('aria-hidden');
         var movedTabs = select.hasAttribute('data-tabs') ? select.getAttribute('data-tabs') : null;
         var wrap = document.createElement('div');
-        wrap.className = 'ac-listbox' + (/\b(form-select-sm|ac-select--sm)\b/.test(select.className) ? ' ac-listbox--sm' : '');
+        wrap.className = 'ac-listbox' + (/\bac-select--sm\b/.test(select.className) ? ' ac-listbox--sm' : '');
         if (select.getAttribute('style')) wrap.setAttribute('style', select.getAttribute('style'));
         if (movedTabs !== null) {
             wrap.setAttribute('data-tabs', movedTabs);
@@ -430,8 +429,8 @@
             if (ids.length) list.setAttribute('aria-labelledby', ids.join(' '));
             else if (select.getAttribute('aria-label')) list.setAttribute('aria-label', select.getAttribute('aria-label'));
             panel.appendChild(list);
-            // Inside the wrapper, so that focus traps (Bootstrap modals) see the search field as
-            // theirs; the popover top layer draws the panel above everything, unclipped.
+            // Inside the wrapper, so modal focus traps see the search field as theirs;
+            // the popover top layer draws the panel above everything, unclipped.
             wrap.appendChild(panel);
             list.addEventListener('pointerdown', function (e) { e.preventDefault(); });
             list.addEventListener('pointermove', function (e) {

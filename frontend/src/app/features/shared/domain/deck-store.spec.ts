@@ -393,7 +393,10 @@ describe('DeckStore (signed in)', () => {
     await settle();
   });
 
-  afterEach(() => http.verify());
+  afterEach(() => {
+    http.verify();
+    resetRuntimeConfigForTests();
+  });
 
   it('duplicates the deck on the account, private, under the chosen name', () => {
     expect(store.duplicateName()).toBe('Kojo Havre (copie)');
@@ -729,7 +732,10 @@ describe('DeckStore.createDeck (signed in)', () => {
     flushFormats(http);
   });
 
-  afterEach(() => http.verify());
+  afterEach(() => {
+    http.verify();
+    resetRuntimeConfigForTests();
+  });
 
   it('creates the deck, not a draft, with its description on the account', () => {
     let id = '';
@@ -797,7 +803,10 @@ describe('DeckStore.moveToAccount (signed in)', () => {
     store.setQuantity(zou, 2);
   });
 
-  afterEach(() => http.verify());
+  afterEach(() => {
+    http.verify();
+    resetRuntimeConfigForTests();
+  });
 
   it('creates the guest deck on the account, removes it from this device and opens the account deck', () => {
     const guestId = store.deckId();
@@ -945,6 +954,8 @@ describe('DeckStore (signed in, deck prints)', () => {
     },
   };
   const choices = { [B]: martengale, [A]: martengale, [P]: martengale };
+
+  afterEach(() => resetRuntimeConfigForTests());
 
   function setup() {
     localStorage.clear();

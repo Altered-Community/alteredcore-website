@@ -1,0 +1,49 @@
+<div class="admin-page admin-page--narrow">
+  <app-admin-feature-inactive-banner [active]="featureActive()" [featureName]="featureName" />
+
+  <app-admin-page-header [title]="pageTitle" icon="calendar" />
+
+  @if (loading()) {
+    <div class="admin-loading">
+      <span class="ac-spinner" aria-hidden="true"></span>
+      <span i18n="@@admin.eventsSettings.loading">Chargement des paramètres d’événements…</span>
+    </div>
+  } @else if (loadError(); as err) {
+    <div class="ac-notice ac-notice--danger" role="alert">
+      <ac-icon name="circle-alert" [size]="18" />
+      <div>{{ err }}</div>
+    </div>
+  } @else if (data(); as cfg) {
+    <app-att-api-key-card
+      [apiKeyConfigured]="cfg.apiKeyConfigured"
+      [canEdit]="canEdit()"
+      (apiKeyConfiguredChange)="onApiKeyConfigured($event)"
+    />
+
+    <app-bga-tournaments-card
+      [bga]="cfg.bga"
+      [canCreate]="canCreate()"
+      [canEdit]="canEdit()"
+      (changed)="load(true)"
+    />
+
+    <app-frontier-seasons-card
+      [seasons]="cfg.frontierSeasons"
+      [canCreate]="canCreate()"
+      [canEdit]="canEdit()"
+      [canDelete]="canDelete()"
+      (changed)="load(true)"
+    />
+
+    <app-event-brands-card
+      [frontierLogoUrl]="cfg.frontierLogoUrl"
+      [frontierLogoCustom]="cfg.frontierLogoCustom"
+      [eventBrands]="cfg.eventBrands"
+      [canCreate]="canCreate()"
+      [canEdit]="canEdit()"
+      [canDelete]="canDelete()"
+      (frontierLogoChanged)="onFrontierLogoChanged($event)"
+      (brandsChanged)="load(true)"
+    />
+  }
+</div>

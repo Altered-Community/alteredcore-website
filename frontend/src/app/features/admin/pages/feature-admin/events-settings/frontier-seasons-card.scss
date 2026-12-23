@@ -1,0 +1,31 @@
+.events-section-desc {
+  margin: 0;
+}
+
+.events-sub-title {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--ac-space-2);
+  margin: 0;
+  font: var(--ac-font-body-strong);
+  color: var(--ac-color-text);
+}
+
+.events-nowrap {
+  white-space: nowrap;
+}
+
+.events-color-cell {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--ac-space-2);
+}
+
+.events-color-dot {
+  display: inline-block;
+  width: 18px;
+  height: 18px;
+  border-radius: var(--ac-radius-xs);
+  border: 1px solid var(--ac-color-border-control);
+  flex-shrink: 0;
+}

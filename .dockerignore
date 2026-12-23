@@ -1,4 +1,45 @@
-*
-!docker/apache.conf
-!docker/entrypoint.sh
-!docker/php-runtime.ini
+# Ignore VCS, IDE files, local secrets, build artifacts, and non-runtime files
+.git
+.github
+**/.gitignore
+.gitattributes
+.vscode
+.idea
+*.swp
+*.swo
+.DS_Store
+Thumbs.db
+
+# Local configs & secrets
+.env
+.env.*
+
+# Build caches & dependencies (rebuilt cleanly inside Docker stages)
+**/node_modules
+**/target
+frontend/dist
+frontend/.angular
+tests/e2e/playwright-report
+tests/e2e/test-results
+tests/e2e/evidence
+tests/e2e/cls-warnings
+
+# Runtime mutable / local-only directories
+uploads/*
+!uploads/.gitkeep
+logs/
+docs/
+tests/
+tools/
+design-system/docs/
+features/*/tests/
+features/*/e2e/
+
+# Dev-only Docker / compose / documentation files excluded from production OCI build context
+docker/dev/
+docker/init-db.sh
+docker/stack/ownership-mock/
+docker/stack/ownership-real/
+docker/stack/players-realm.json
+docker-compose*.yml
+**/*.md

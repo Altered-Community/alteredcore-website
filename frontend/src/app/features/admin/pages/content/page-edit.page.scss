@@ -1,0 +1,31 @@
+.page-edit-errors {
+  margin: 0;
+  padding-inline-start: var(--ac-space-4);
+}
+
+.page-edit-slug-wrap {
+  display: flex;
+  align-items: center;
+}
+
+.page-edit-slug-prefix {
+  display: inline-flex;
+  align-items: center;
+  height: var(--ac-control-md);
+  padding-inline: var(--ac-space-2-5);
+  border: 1px solid var(--ac-color-border-control);
+  border-inline-end: 0;
+  border-radius: var(--ac-radius-control) 0 0 var(--ac-radius-control);
+  background: var(--ac-color-bg-subtle);
+  color: var(--ac-color-text-muted);
+  white-space: nowrap;
+}
+
+.page-edit-slug-input {
+  border-start-start-radius: 0;
+  border-end-start-radius: 0;
+}
+
+.page-edit-switch-field {
+  justify-content: flex-end;
+}

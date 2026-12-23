@@ -1,0 +1,150 @@
+<div class="admin-page">
+  <app-admin-page-header [title]="pageTitle" icon="rss" [count]="items().length">
+    @if (canCreate()) {
+      <a acButton variant="primary" size="sm" icon="plus" routerLink="/admin/rss/new" i18n="@@admin.rss.add">
+        Ajouter un flux
+      </a>
+    }
+  </app-admin-page-header>
+
+  @if (loading()) {
+    <div class="admin-loading">
+      <span class="ac-spinner" aria-hidden="true"></span>
+      <span i18n="@@admin.rss.loading">Chargement des flux RSS…</span>
+    </div>
+  } @else if (error(); as err) {
+    <div class="ac-notice ac-notice--danger" role="alert">
+      <ac-icon name="circle-alert" [size]="18" />
+      <div>{{ err }}</div>
+    </div>
+  } @else {
+    <div class="ac-table-wrap">
+      <table class="ac-table">
+        <thead>
+          <tr>
+            <th scope="col" i18n="@@admin.rss.colOrder">Ordre</th>
+            <th scope="col" i18n="@@admin.rss.colNameUrl">Nom / URL</th>
+            <th scope="col" i18n="@@admin.rss.colCategory">Catégorie</th>
+            <th scope="col" i18n="@@admin.rss.colRefresh">Fréquence</th>
+            <th scope="col" i18n="@@admin.rss.colLastFetched">Dernière synchro</th>
+            <th scope="col" i18n="@@admin.cms.visibility">Visibilité</th>
+            <th scope="col" class="admin-table-actions" i18n="@@admin.cms.actions">Actions</th>
+          </tr>
+        </thead>
+        <tbody>
+          @for (row of items(); track row.id) {
+            <tr>
+              <td>
+                @if (canEdit()) {
+                  <div class="admin-actions">
+                    <button
+                      type="button"
+                      acIconButton="chevron-up"
+                      variant="ghost"
+                      size="sm"
+                      [ariaLabel]="moveUpLabel"
+                      [disabled]="$first || busyId() !== null"
+                      (click)="move(row, 'up')"
+                    ></button>
+                    <button
+                      type="button"
+                      acIconButton="chevron-down"
+                      variant="ghost"
+                      size="sm"
+                      [ariaLabel]="moveDownLabel"
+                      [disabled]="$last || busyId() !== null"
+                      (click)="move(row, 'down')"
+                    ></button>
+                  </div>
+                } @else {
+                  <span class="admin-muted">{{ row.sortOrder }}</span>
+                }
+              </td>
+              <td>
+                <div class="rss-name-cell">
+                  @if (canEdit()) {
+                    <a [routerLink]="['/admin/rss', row.id, 'edit']" class="rss-name-link">{{ row.name }}</a>
+                  } @else {
+                    <span class="rss-name-text">{{ row.name }}</span>
+                  }
+                  <span class="admin-muted rss-url" [attr.title]="row.url">{{ row.url }}</span>
+                </div>
+              </td>
+              <td>{{ row.categoryName ?? '—' }}</td>
+              <td class="rss-nowrap">{{ formatRefresh(row.refreshMinutes) }}</td>
+              <td class="rss-nowrap admin-muted">
+                @if (row.lastFetchedAt) {
+                  {{ row.lastFetchedAt }}
+                } @else {
+                  <span i18n="@@admin.rss.neverFetched">Jamais</span>
+                }
+              </td>
+              <td>
+                @if (canPublish()) {
+                  <button
+                    type="button"
+                    [acIconButton]="row.isVisible ? 'eye' : 'eye-off'"
+                    [variant]="row.isVisible ? 'primary' : 'ghost'"
+                    size="sm"
+                    [ariaLabel]="row.isVisible ? hideLabel : showLabel"
+                    [attr.aria-pressed]="row.isVisible"
+                    [disabled]="busyId() !== null"
+                    (click)="toggleVisible(row)"
+                  ></button>
+                } @else if (row.isVisible) {
+                  <span class="ac-badge ac-badge--green" i18n="@@admin.cms.visible">Visible</span>
+                } @else {
+                  <span class="ac-badge" i18n="@@admin.cms.hiddenMasc">Masqué</span>
+                }
+              </td>
+              <td class="admin-table-actions">
+                <div class="admin-actions admin-actions--end">
+                  @if (canEdit()) {
+                    <button
+                      type="button"
+                      acIconButton="refresh-cw"
+                      variant="ghost"
+                      size="sm"
+                      [ariaLabel]="refreshLabel"
+                      [disabled]="refreshingId() !== null"
+                      (click)="refreshFeed(row)"
+                    ></button>
+
+                    <a
+                      acIconButton="pencil"
+                      variant="ghost"
+                      size="sm"
+                      [routerLink]="['/admin/rss', row.id, 'edit']"
+                      [ariaLabel]="editLabel"
+                    ></a>
+                  }
+
+                  @if (canDelete()) {
+                    <button
+                      type="button"
+                      acIconButton="trash-2"
+                      variant="ghost"
+                      size="sm"
+                      [ariaLabel]="deleteLabel"
+                      [disabled]="busyId() !== null"
+                      (click)="deleteItem(row)"
+                    ></button>
+                  }
+                </div>
+              </td>
+            </tr>
+          } @empty {
+            <tr>
+              <td colspan="7">
+                <div class="ac-empty">
+                  <ac-icon name="rss" [size]="28" />
+                  <p class="ac-empty__title" i18n="@@admin.rss.empty">Aucun flux RSS configuré pour le moment.</p>
+                </div>
+              </td>
+            </tr>
+          }
+        </tbody>
+      </table>
+    </div>
+  }
+</div>

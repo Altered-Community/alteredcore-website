@@ -133,7 +133,7 @@ describe('AuthService & authGuard', () => {
     };
     setRuntimeConfigForTests({
       baseUrl: '/sub',
-      auth: { provider: 'keycloak', loginUrl: '/sub/auth/keycloak-login.php', logoutUrl: '/sub/auth/keycloak-logout.php', allowRegister: false },
+      auth: { provider: 'keycloak', loginUrl: '/sub/auth/keycloak-login', logoutUrl: '/sub/auth/keycloak-logout', allowRegister: false },
     });
     TestBed.configureTestingModule({ providers: [{ provide: DOCUMENT, useValue: fakeDoc }] });
     const kcAuth = TestBed.inject(AuthService);
@@ -144,10 +144,10 @@ describe('AuthService & authGuard', () => {
     kcAuth.login('//evil.com');
 
     expect(assigned).toEqual([
-      '/sub/auth/keycloak-login.php?return=%2Fsub%2Fpages%2Fdecks',
-      '/sub/auth/keycloak-login.php?return=%2Fsub%2Fpages%2Fdecks',
-      '/sub/auth/keycloak-login.php?return=%2Fsub%2Fpages%2Fcards%3Fq%3Dkelon',
-      '/sub/auth/keycloak-login.php?return=%2Fsub%2F',
+      '/sub/auth/keycloak-login?return=%2Fsub%2Fpages%2Fdecks',
+      '/sub/auth/keycloak-login?return=%2Fsub%2Fpages%2Fdecks',
+      '/sub/auth/keycloak-login?return=%2Fsub%2Fpages%2Fcards%3Fq%3Dkelon',
+      '/sub/auth/keycloak-login?return=%2Fsub%2F',
     ]);
   });
 

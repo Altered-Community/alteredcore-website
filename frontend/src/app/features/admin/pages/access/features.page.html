@@ -1,0 +1,253 @@
+<div class="admin-page">
+  <app-admin-page-header [title]="pageTitle" icon="plug-zap">
+    @if (data()) {
+      <span class="ac-badge ac-badge--blue features-active-summary">{{ activeSummary() }}</span>
+    }
+    @if (canOpenPages()) {
+      <a
+        acButton
+        variant="secondary"
+        size="sm"
+        icon="file-code"
+        routerLink="/admin/pages"
+        i18n="@@admin.features.perPageVisibility"
+      >
+        Visibilité par page
+      </a>
+    }
+  </app-admin-page-header>
+
+  <p class="admin-muted features-intro" i18n="@@admin.features.intro">
+    Activez ou désactivez les modules fonctionnels sur l’ensemble du site. La désactivation coupe les pages publiques,
+    endpoints API, overlays globaux et raccourcis du menu d’administration tout en conservant les données et
+    permissions.
+  </p>
+
+  <form class="admin-toolbar" (submit)="onSearch($event)">
+    <div class="ac-input-icon admin-toolbar__search">
+      <ac-icon name="search" [size]="16" />
+      <label class="features-sr-only" for="features-search-q" i18n="@@admin.features.searchLabel">
+        Rechercher une fonctionnalité
+      </label>
+      <input
+        id="features-search-q"
+        type="search"
+        class="ac-input"
+        [attr.placeholder]="searchPlaceholder"
+        [acTextValue]="query()"
+        (input)="onQueryInput($event)"
+      />
+    </div>
+
+    <div class="features-status-filter">
+      <label class="features-sr-only" for="features-filter-status" i18n="@@admin.features.statusFilterLabel">
+        Filtrer par statut
+      </label>
+      <select
+        id="features-filter-status"
+        class="ac-select"
+        [value]="statusFilter()"
+        (change)="onStatusChange($event)"
+      >
+        <option value="" [selected]="statusFilter() === ''" i18n="@@admin.features.statusAll">Tous les statuts</option>
+        <option value="active" [selected]="statusFilter() === 'active'" i18n="@@admin.features.statusFilterActive">
+          Actives
+        </option>
+        <option value="inactive" [selected]="statusFilter() === 'inactive'" i18n="@@admin.features.statusFilterInactive">
+          Inactives
+        </option>
+      </select>
+    </div>
+
+    <button type="submit" acButton variant="secondary" size="sm" icon="search" i18n="@@admin.features.filterSubmit">
+      Filtrer
+    </button>
+
+    @if (hasFilters()) {
+      <button
+        type="button"
+        acButton
+        variant="ghost"
+        size="sm"
+        icon="x"
+        (click)="resetFilters()"
+        i18n="@@admin.features.resetFilters"
+      >
+        Réinitialiser
+      </button>
+    }
+  </form>
+
+  @if (loading()) {
+    <div class="admin-loading">
+      <span class="ac-spinner" aria-hidden="true"></span>
+      <span i18n="@@admin.features.loading">Chargement des fonctionnalités…</span>
+    </div>
+  } @else if (error(); as err) {
+    <div class="ac-notice ac-notice--danger" role="alert">
+      <ac-icon name="circle-alert" [size]="18" />
+      <div class="features-error-body">
+        <p>{{ err }}</p>
+        <button
+          type="button"
+          acButton
+          variant="secondary"
+          size="sm"
+          icon="rotate-ccw"
+          (click)="load()"
+          i18n="@@admin.features.retry"
+        >
+          Réessayer
+        </button>
+      </div>
+    </div>
+  } @else {
+    <div class="ac-table-wrap">
+      <table class="ac-table">
+        <thead>
+          <tr>
+            <th scope="col" i18n="@@admin.features.colFeature">Fonctionnalité</th>
+            <th scope="col" i18n="@@admin.features.colPagesApi">Pages &amp; API</th>
+            <th scope="col" i18n="@@admin.features.colServices">Services</th>
+            <th scope="col" i18n="@@admin.features.colAdmin">Admin</th>
+            <th scope="col" i18n="@@admin.features.colStatus">Statut</th>
+            <th scope="col" class="admin-table-actions" i18n="@@admin.features.colAction">Action</th>
+          </tr>
+        </thead>
+        <tbody>
+          @for (f of items(); track f.id) {
+            <tr [class.features-row--inactive]="!f.active" [attr.data-feature-id]="f.id">
+              <td>
+                <div class="features-lead">
+                  <span class="features-icon" aria-hidden="true">
+                    <ac-icon [name]="f.icon || 'plug-zap'" [size]="18" />
+                  </span>
+                  <div class="features-meta">
+                    <div class="features-title-row">
+                      <span class="features-name">{{ f.name }}</span>
+                      <code class="admin-mono features-id">{{ f.id }}</code>
+                      @if (f.core) {
+                        <span class="ac-badge ac-badge--blue" i18n="@@admin.features.coreBadge">Noyau</span>
+                      }
+                    </div>
+                    @if (featureDescription(f); as desc) {
+                      <p class="admin-muted features-desc">{{ desc }}</p>
+                    }
+                  </div>
+                </div>
+              </td>
+              <td>
+                <div class="features-pills">
+                  @for (p of f.pages; track p.slug) {
+                    @if (p.adminOnly) {
+                      <span class="ac-badge" [attr.title]="pageAdminTitle">{{ pageAdminLabel(p.slug) }}</span>
+                    } @else if (f.active) {
+                      <a
+                        class="ac-badge features-page-link"
+                        [class.ac-badge--blue]="!p.hidden"
+                        [href]="pageUrl(p.slug)"
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        [attr.title]="pageLinkTitle(p)"
+                      >
+                        {{ p.hidden ? pageHiddenLabel(p.slug) : '/' + p.slug }}
+                      </a>
+                    } @else {
+                      <span class="ac-badge" [attr.title]="pageDisabledTitle">/{{ p.slug }}</span>
+                    }
+                  } @empty {
+                    @if (f.apiCount === 0 && f.adminSections.length > 0) {
+                      <span class="ac-badge" i18n="@@admin.features.adminOnlyBadge">Admin uniquement</span>
+                    } @else {
+                      <span class="ac-badge" i18n="@@admin.features.globalOverlayBadge">Overlay global</span>
+                    }
+                  }
+
+                  @if (f.apiCount > 0) {
+                    <span class="admin-muted features-api-count">{{ apiCountLabel(f.apiCount) }}</span>
+                  }
+                </div>
+              </td>
+              <td>
+                <div class="features-services">
+                  @for (svc of f.services; track svc.id) {
+                    <span
+                      class="features-service"
+                      [class.features-service--ok]="svc.ok"
+                      [class.features-service--optional]="!svc.ok && svc.optional"
+                      [class.features-service--warn]="!svc.ok && !svc.optional"
+                    >
+                      <ac-icon [name]="svc.ok ? 'circle-check' : 'triangle-alert'" [size]="14" />
+                      <span>{{ svc.label }}</span>
+                    </span>
+                  } @empty {
+                    <span class="admin-muted">—</span>
+                  }
+                </div>
+              </td>
+              <td>
+                <div class="features-admin-links">
+                  @for (link of accessibleAdminLinks(f); track link.section) {
+                    <a acButton variant="secondary" size="sm" [routerLink]="link.route">
+                      <ac-icon [name]="link.icon" [size]="14" />
+                      <span>{{ link.label }}</span>
+                    </a>
+                  } @empty {
+                    <span class="admin-muted">—</span>
+                  }
+                </div>
+              </td>
+              <td>
+                @if (f.active) {
+                  <span class="ac-badge ac-badge--green" i18n="@@admin.features.statusActive">Active</span>
+                } @else {
+                  <span class="ac-badge" i18n="@@admin.features.statusInactive">Inactive</span>
+                }
+              </td>
+              <td class="admin-table-actions">
+                @if (canEdit()) {
+                  @if (f.active) {
+                    <button
+                      type="button"
+                      acButton
+                      variant="secondary"
+                      size="sm"
+                      [disabled]="busyId() === f.id"
+                      (click)="toggleFeature(f)"
+                      i18n="@@admin.features.deactivate"
+                    >
+                      Désactiver
+                    </button>
+                  } @else {
+                    <button
+                      type="button"
+                      acButton
+                      variant="primary"
+                      size="sm"
+                      [disabled]="busyId() === f.id"
+                      (click)="toggleFeature(f)"
+                      i18n="@@admin.features.activate"
+                    >
+                      Activer
+                    </button>
+                  }
+                }
+              </td>
+            </tr>
+          } @empty {
+            <tr>
+              <td colspan="6">
+                <div class="ac-empty">
+                  <ac-icon name="plug-zap" [size]="28" />
+                  <p class="ac-empty__title" i18n="@@admin.features.empty">
+                    Aucune fonctionnalité ne correspond aux filtres.
+                  </p>
+                </div>
+              </td>
+            </tr>
+          }
+        </tbody>
+      </table>
+    </div>
+  }
+</div>

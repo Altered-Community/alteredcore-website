@@ -1,0 +1,83 @@
+[workspace]
+members = ["server", "crates/*"]
+resolver = "3"
+
+[workspace.package]
+version = "0.1.0"
+edition = "2024"
+rust-version = "1.100"
+
+[workspace.dependencies]
+# Internal workspace crates
+content-html = { path = "crates/content-html" }
+deck-image = { path = "crates/deck-image" }
+deckfmt = { path = "crates/deckfmt" }
+events-sync = { path = "crates/events-sync" }
+integrations = { path = "crates/integrations" }
+safe-http = { path = "crates/safe-http" }
+stack-tools = { path = "crates/stack-tools" }
+
+# Web & async runtime
+axum = "0.8"
+bytes = "1"
+cookie = { version = "0.18", features = ["percent-encode"] }
+futures-util = "0.3"
+http = "1"
+http-body-util = "0.1"
+mime_guess = "2"
+tokio = "1"
+tower = { version = "0.5", features = ["util"] }
+tower-http = { version = "0.6", features = ["compression-gzip", "limit", "trace"] }
+
+# Database & HTTP clients
+reqwest = { version = "0.12", default-features = false, features = ["rustls-tls", "rustls-tls-native-roots"] }
+sqlx = { version = "0.8", default-features = false, features = ["chrono", "mysql", "runtime-tokio", "tls-rustls"] }
+
+# Serialization, parsing & utilities
+ab_glyph = "0.2"
+ammonia = "4"
+async-trait = "0.1"
+chrono = "0.4"
+chrono-tz = "0.10"
+dotenvy = "0.15"
+html-escape = "0.2"
+html5ever = "0.40"
+image = { version = "0.25", default-features = false }
+indexmap = "2"
+markup5ever = "0.40"
+percent-encoding = "2"
+qrcode = { version = "0.14", default-features = false }
+quick-xml = "0.37"
+regex = "1"
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+serde_urlencoded = "0.7"
+tendril = "0.5"
+tiny-skia = "0.11"
+tzf-rs = { version = "2", default-features = false, features = ["bundled"] }
+url = "2"
+uuid = { version = "1", features = ["v4"] }
+wuff = "0.2"
+
+# Cryptography & authentication
+aes = "0.8"
+aes-gcm = "0.10"
+base64 = "0.22"
+bcrypt = "0.17"
+cbc = { version = "0.1", features = ["alloc"] }
+hex = "0.4"
+hmac = "0.12"
+md-5 = "0.10"
+rand = "0.8"
+rsa = { version = "0.9", features = ["sha2"] }
+sha2 = "0.10"
+subtle = "2"
+
+# Error handling & observability
+anyhow = "1"
+thiserror = "2"
+tracing = "0.1"
+tracing-subscriber = { version = "0.3", features = ["env-filter", "fmt"] }
+
+# Dev / test
+tempfile = "3"

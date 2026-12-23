@@ -1,0 +1,102 @@
+<div class="admin-page">
+  <app-admin-page-header [title]="pageTitle" icon="list" [count]="list.items().length">
+    @if (list.canCreate()) {
+      <a acButton size="sm" icon="plus" routerLink="/admin/sidebar/new" i18n="@@admin.sidebarAdmin.add">
+        Ajouter un élément
+      </a>
+    }
+  </app-admin-page-header>
+
+  <p class="admin-muted sidebar-note">
+    <span i18n="@@admin.sidebarAdmin.navButtonNotePrefix">Le bouton d’ouverture de la barre latérale se gère dans</span>
+    <a routerLink="/admin/nav" class="sidebar-nav-link" i18n="@@admin.sidebarAdmin.navButtonLink">Navigation</a>
+    <span i18n="@@admin.sidebarAdmin.navButtonNoteSuffix">(icône, libellé, position, visibilité).</span>
+  </p>
+
+  @if (list.error(); as err) {
+    <div class="ac-notice ac-notice--danger" role="alert">
+      <ac-icon name="circle-alert" [size]="18" />
+      <span>{{ err }}</span>
+    </div>
+  }
+
+  @if (list.loading()) {
+    <div class="admin-loading">
+      <span class="ac-spinner" aria-hidden="true"></span>
+      <span i18n="@@admin.sidebarAdmin.loading">Chargement de la barre latérale…</span>
+    </div>
+  } @else if (list.items().length === 0) {
+    <div class="ac-card ac-empty">
+      <ac-icon name="list" [size]="32" />
+      <p class="ac-empty__title" i18n="@@admin.sidebarAdmin.empty">Aucun élément dans la barre latérale.</p>
+    </div>
+  } @else {
+    <div class="ac-table-wrap">
+      <table class="ac-table">
+        <thead>
+          <tr>
+            <th scope="col" i18n="@@admin.sidebarAdmin.colIcon">Icône</th>
+            <th scope="col" i18n="@@admin.sidebarAdmin.colLabelEn">Libellé (EN)</th>
+            <th scope="col" i18n="@@admin.sidebarAdmin.colLabelFr">Libellé (FR)</th>
+            <th scope="col" i18n="@@admin.sidebarAdmin.colUrl">URL</th>
+            <th scope="col" class="admin-table-actions" i18n="@@admin.sidebarAdmin.colActions">Actions</th>
+          </tr>
+        </thead>
+        <tbody>
+          @for (item of list.items(); track item.id) {
+            <tr [class.sidebar-row--hidden]="!item.isVisible">
+              <td>
+                @if (isSeparator(item) || isSectionHeader(item) || !item.icon) {
+                  <span class="admin-muted">—</span>
+                } @else {
+                  <ac-icon [name]="item.icon" [size]="16" />
+                }
+              </td>
+              <td>
+                @if (isSeparator(item)) {
+                  <span class="ac-tag" i18n="@@admin.sidebarAdmin.typeSeparator">séparateur</span>
+                } @else if (isSectionHeader(item)) {
+                  <span class="sidebar-label-cell">
+                    <span class="ac-badge ac-badge--blue" i18n="@@admin.sidebarAdmin.typeSectionHeader">
+                      section
+                    </span>
+                    <span>{{ item.labelEn }}</span>
+                  </span>
+                } @else {
+                  <span>{{ item.labelEn }}</span>
+                }
+              </td>
+              <td class="admin-muted">{{ isSeparator(item) ? '' : item.labelFr }}</td>
+              <td class="admin-muted admin-mono">
+                {{ isSeparator(item) || isSectionHeader(item) ? '' : item.url }}
+              </td>
+              <td class="admin-table-actions">
+                <app-admin-menu-row-actions
+                  [isVisible]="item.isVisible"
+                  [showToggle]="list.canPublish() && !isSeparator(item)"
+                  [canEdit]="list.canEdit()"
+                  [canMoveUp]="!$first"
+                  [canMoveDown]="!$last"
+                  [showEditLink]="list.canEdit()"
+                  [editLink]="['/admin/sidebar', item.id, 'edit']"
+                  [showDelete]="list.canDelete()"
+                  [busy]="list.isBusy()"
+                  [labels]="actionLabels"
+                  (toggleVisible)="list.toggleVisible(item)"
+                  (move)="list.move(item, $event)"
+                  (remove)="list.confirmDelete(item)"
+                />
+              </td>
+            </tr>
+          } @empty {
+            <tr>
+              <td colspan="5" class="admin-table-center admin-muted" i18n="@@admin.sidebarAdmin.emptyRow">
+                Aucun élément.
+              </td>
+            </tr>
+          }
+        </tbody>
+      </table>
+    </div>
+  }
+</div>

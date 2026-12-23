@@ -1,0 +1,204 @@
+/* Shared admin layout, table, form, and card helpers (100% design-system tokens). */
+
+.admin-page {
+  display: flex;
+  flex-direction: column;
+  gap: var(--ac-space-5);
+  max-width: var(--ac-page-max-width-wide);
+  width: 100%;
+  margin-inline: auto;
+}
+
+.admin-page--narrow {
+  max-width: 920px;
+}
+
+.admin-toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--ac-space-3);
+}
+
+.admin-toolbar__search {
+  flex: 1 1 220px;
+  min-width: 0;
+}
+
+.admin-toolbar__spacer {
+  margin-inline-start: auto;
+}
+
+.admin-actions {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--ac-space-1-5);
+}
+
+.admin-actions--end {
+  justify-content: flex-end;
+}
+
+.admin-form-grid {
+  display: grid;
+  grid-template-columns: 1fr;
+  gap: var(--ac-space-4);
+}
+
+@media (min-width: 768px) {
+  .admin-form-grid--2 {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .admin-form-grid--3 {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+
+  .admin-form-grid--sidebar {
+    grid-template-columns: minmax(0, 1fr) 320px;
+    align-items: start;
+  }
+}
+
+.admin-bilingual {
+  display: grid;
+  grid-template-columns: 1fr;
+  gap: var(--ac-space-4);
+}
+
+@media (min-width: 768px) {
+  .admin-bilingual {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+.admin-form-footer {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: flex-end;
+  gap: var(--ac-space-2);
+  padding-top: var(--ac-space-4);
+  border-top: 1px solid var(--ac-color-divider);
+}
+
+.admin-card-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--ac-space-2);
+  margin-bottom: var(--ac-space-4);
+}
+
+.admin-card-title {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--ac-space-2);
+  margin: 0;
+  font: var(--ac-font-heading);
+  color: var(--ac-color-text);
+}
+
+.admin-muted {
+  color: var(--ac-color-text-muted);
+  font: var(--ac-font-small);
+}
+
+.admin-mono {
+  font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+  font-size: var(--ac-font-size-small);
+}
+
+.admin-thumb {
+  width: 48px;
+  height: 36px;
+  border-radius: var(--ac-radius-sm);
+  object-fit: cover;
+  background: var(--ac-color-track);
+  border: 1px solid var(--ac-color-border);
+  flex-shrink: 0;
+}
+
+.admin-thumb--square {
+  width: 40px;
+  height: 40px;
+}
+
+.admin-table-actions {
+  text-align: right;
+  white-space: nowrap;
+}
+
+.admin-table-center {
+  text-align: center;
+}
+
+.admin-loading {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: var(--ac-space-3);
+  padding: var(--ac-space-10) var(--ac-space-4);
+  color: var(--ac-color-text-muted);
+}
+
+.admin-code-editor {
+  min-height: 360px;
+  font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+  font-size: var(--ac-font-size-small);
+  line-height: 1.5;
+  tab-size: 2;
+}
+
+.admin-color-row {
+  display: flex;
+  align-items: center;
+  gap: var(--ac-space-2);
+}
+
+.admin-color-swatch {
+  width: var(--ac-control-md);
+  height: var(--ac-control-md);
+  padding: var(--ac-space-0-5);
+  border: 1px solid var(--ac-color-border-control);
+  border-radius: var(--ac-radius-control);
+  background: var(--ac-color-surface);
+  cursor: pointer;
+  flex-shrink: 0;
+}
+
+.admin-kpi-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(180px, 1fr));
+  gap: var(--ac-space-3);
+}
+
+.admin-kpi {
+  display: flex;
+  flex-direction: column;
+  gap: var(--ac-space-1);
+  padding: var(--ac-space-4);
+  border: 1px solid var(--ac-color-border);
+  border-radius: var(--ac-radius-card);
+  background: var(--ac-color-surface);
+}
+
+.admin-kpi__label {
+  font: var(--ac-font-overline);
+  text-transform: uppercase;
+  letter-spacing: var(--ac-letter-spacing-overline);
+  color: var(--ac-color-text-muted);
+}
+
+.admin-kpi__value {
+  font: var(--ac-font-display);
+  font-variant-numeric: tabular-nums;
+  color: var(--ac-color-text);
+}
+
+.admin-kpi__sub {
+  font: var(--ac-font-small);
+  color: var(--ac-color-text-muted);
+}

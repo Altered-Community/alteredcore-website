@@ -1,0 +1,24 @@
+.cr-level-bar {
+  gap: var(--ac-space-2);
+}
+
+.cr-history-filters {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 160px), 1fr));
+  gap: var(--ac-space-3);
+  align-items: end;
+
+  > * {
+    min-width: 0;
+  }
+}
+
+.cr-history-filters__search {
+  grid-column: span 1;
+}
+
+@media (min-width: 768px) {
+  .cr-history-filters__search {
+    grid-column: span 2;
+  }
+}

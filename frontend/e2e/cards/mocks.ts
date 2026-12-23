@@ -408,10 +408,10 @@ export async function setupCardsMocks(page: Page, options: CardsMockOptions = {}
     accountSearches: [],
   };
 
-  // Prevent the PWA service worker (/sw.php) from registering and intercepting subsequent
+  // Prevent the PWA service worker (/sw.js or legacy /sw.php) from registering and intercepting subsequent
   // `page.goto()` document fetches outside Playwright's `page.route()` (which would bypass `#ac-bootstrap` patching).
   // Service worker script fetches happen at BrowserContext scope, so this must be installed on `page.context()`.
-  await page.context().route('**/sw.php', (route) => route.abort());
+  await page.context().route(/\/sw\.(?:js|php)(?:$|\?)/, (route) => route.abort());
 
   // Patch #ac-bootstrap on initial shell documents so services/formats (and optional signed-in tabs) are deterministic.
   await page.route(/\/pages\/(cards|card)(\?|$)/, async (route) => {

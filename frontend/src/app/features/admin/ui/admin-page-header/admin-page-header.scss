@@ -1,0 +1,27 @@
+.admin-header {
+  margin-bottom: 0;
+}
+
+.admin-header__lead {
+  display: flex;
+  flex-direction: column;
+  gap: var(--ac-space-1);
+  min-width: 0;
+}
+
+.admin-header__back {
+  align-self: flex-start;
+  padding-inline: var(--ac-space-2);
+}
+
+.admin-header__title-row {
+  display: flex;
+  align-items: center;
+  gap: var(--ac-space-2-5);
+  flex-wrap: wrap;
+}
+
+.admin-header__icon {
+  color: var(--ac-color-primary);
+  flex-shrink: 0;
+}
