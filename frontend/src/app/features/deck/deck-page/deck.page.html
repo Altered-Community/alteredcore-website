@@ -65,6 +65,7 @@
     }
     <div class="main">
       @if (!bp.compact()) {
+        <a acButton variant="secondary" size="sm" icon="chevron-left" class="back" routerLink="/pages/decks" i18n="@@deck.page.myDecks">Mes decks</a>
         <app-deck-bar [legality]="legality()" (showLegality)="showLegality()">
           <div barActions class="bar-actions">
             <!-- Until the owner is known: the actions in skeleton, rather than « Modifier » and « Supprimer » appearing or

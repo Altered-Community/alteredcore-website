@@ -371,3 +371,8 @@
     padding-block: var(--ac-space-1-5);
   }
 }
+
+/* Back to « Mes decks », above the deck bar: a button, found at a glance. */
+.back {
+  align-self: flex-start;
+}
