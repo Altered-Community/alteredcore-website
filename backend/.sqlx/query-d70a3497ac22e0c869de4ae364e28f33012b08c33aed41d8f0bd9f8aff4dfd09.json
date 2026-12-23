@@ -1,0 +1,54 @@
+{
+  "db_name": "MySQL",
+  "query": "SELECT label_en, label_fr, url, is_fullwidth FROM `nav_items` WHERE id = ? AND is_iframe = 1 AND is_visible = 1 LIMIT 1",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "label_en",
+        "type_info": {
+          "type": "VarString",
+          "flags": "NOT_NULL",
+          "max_size": 400
+        }
+      },
+      {
+        "ordinal": 1,
+        "name": "label_fr",
+        "type_info": {
+          "type": "VarString",
+          "flags": "NOT_NULL",
+          "max_size": 400
+        }
+      },
+      {
+        "ordinal": 2,
+        "name": "url",
+        "type_info": {
+          "type": "VarString",
+          "flags": "NOT_NULL",
+          "max_size": 2000
+        }
+      },
+      {
+        "ordinal": 3,
+        "name": "is_fullwidth",
+        "type_info": {
+          "type": "Tiny",
+          "flags": "NOT_NULL",
+          "max_size": 1
+        }
+      }
+    ],
+    "parameters": {
+      "Right": 1
+    },
+    "nullable": [
+      false,
+      false,
+      false,
+      false
+    ]
+  },
+  "hash": "d70a3497ac22e0c869de4ae364e28f33012b08c33aed41d8f0bd9f8aff4dfd09"
+}

@@ -2,6 +2,7 @@ use std::collections::HashMap;
 use std::time::{Duration, Instant};
 
 use anyhow::{Context, Result};
+use sql_macros::sql;
 use sqlx::Row;
 use tokio::sync::{Mutex, RwLock};
 use tracing::warn;
@@ -136,10 +137,10 @@ impl SettingsCache {
             return Ok(());
         }
         if let Some(ref db) = self.db {
-            let sql = db.q(
+            let sql = db.q(sql!(
                 "INSERT INTO {site_settings} (`key`, `value`) VALUES (?, ?) \
-                 ON DUPLICATE KEY UPDATE `value` = VALUES(`value`)",
-            );
+                 ON DUPLICATE KEY UPDATE `value` = VALUES(`value`)"
+            ));
             let mut tx = db
                 .pool()
                 .begin()
@@ -178,7 +179,7 @@ impl SettingsCache {
     }
 
     async fn load_from_db(&self, db: &Database) -> Result<HashMap<String, String>> {
-        let rows = sqlx::query(&db.q("SELECT `key`, `value` FROM {site_settings}"))
+        let rows = sqlx::query(&db.q(sql!("SELECT `key`, `value` FROM {site_settings}")))
             .fetch_all(db.pool())
             .await?;
         let mut map = HashMap::with_capacity(rows.len());

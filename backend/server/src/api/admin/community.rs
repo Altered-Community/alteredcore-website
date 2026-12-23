@@ -7,6 +7,7 @@ use axum::routing::{get, post};
 use axum::{Json, Router};
 use serde::Deserialize;
 use serde_json::{Value, json};
+use sql_macros::sql;
 use sqlx::Row;
 
 use crate::auth::extractors::SessionContext;
@@ -108,42 +109,38 @@ async fn list_projects(
     let status = query.status.as_deref().unwrap_or("").trim().to_string();
     let cat = query.cat.as_deref().unwrap_or("").trim().to_string();
 
-    let mut clauses: Vec<&str> = Vec::new();
-    let mut str_binds: Vec<String> = Vec::new();
-    let mut cat_id_bind: Option<i64> = None;
-
-    if !search.is_empty() {
-        clauses.push("(p.title LIKE ? OR p.url LIKE ? OR p.submitted_by LIKE ?)");
-        let pat = format!("%{search}%");
-        str_binds.push(pat.clone());
-        str_binds.push(pat.clone());
-        str_binds.push(pat);
-    }
-    if source == "user" || source == "admin" {
-        clauses.push("p.source = ?");
+    let mut str_binds = if search.is_empty() { Vec::new() } else { vec![format!("%{search}%"); 3] };
+    let by_source = source == "user" || source == "admin";
+    if by_source {
         str_binds.push(source);
     }
-    if status == "pending" {
-        clauses.push("p.is_approved = 0");
-    } else if status == "hidden" {
-        clauses.push("p.is_visible = 0");
-    }
-    if cat == "none" {
-        clauses.push("p.category_id IS NULL");
-    } else if !cat.is_empty()
-        && let Ok(cid) = cat.parse::<i64>()
-    {
-        clauses.push("p.category_id = ?");
-        cat_id_bind = Some(cid);
+    let cat_id_bind = cat.parse::<i64>().ok();
+
+    macro_rules! filtered {
+        ($sql:literal) => {
+            db.q(sql!(
+                $sql,
+                search = if search.is_empty() {
+                    ""
+                } else {
+                    " AND (p.title LIKE ? OR p.url LIKE ? OR p.submitted_by LIKE ?)"
+                },
+                source = if by_source { " AND p.source = ?" } else { "" },
+                status = match status.as_str() {
+                    "pending" => " AND p.is_approved = 0",
+                    "hidden" => " AND p.is_visible = 0",
+                    _ => "",
+                },
+                category = match cat.as_str() {
+                    "none" => " AND p.category_id IS NULL",
+                    _ if cat_id_bind.is_some() => " AND p.category_id = ?",
+                    _ => "",
+                }
+            ))
+        };
     }
 
-    let where_sql = if clauses.is_empty() {
-        String::new()
-    } else {
-        format!("WHERE {}", clauses.join(" AND "))
-    };
-
-    let count_sql = db.q(&format!("SELECT COUNT(*) FROM {{projects}} p {where_sql}"));
+    let count_sql = filtered!("SELECT COUNT(*) AS n FROM {projects} p WHERE 1 = 1{search}{source}{status}{category}");
     let mut count_q = sqlx::query_scalar::<_, i64>(&count_sql);
     for b in &str_binds {
         count_q = count_q.bind(b);
@@ -156,14 +153,14 @@ async fn list_projects(
     let page = req_page.min(total_pages);
     let offset = (page - 1) * page_size;
 
-    let list_sql = db.q(&format!(
+    let list_sql = filtered!(
         "SELECT p.*, c.name_en AS category_name \
-         FROM {{projects}} p \
-         LEFT JOIN {{project_categories}} c ON c.id = p.category_id \
-         {where_sql} \
+         FROM {projects} p \
+         LEFT JOIN {project_categories} c ON c.id = p.category_id \
+         WHERE 1 = 1{search}{source}{status}{category} \
          ORDER BY p.sort_order ASC, p.created_at DESC \
          LIMIT ? OFFSET ?"
-    ));
+    );
     let mut list_q = sqlx::query(&list_sql);
     for b in &str_binds {
         list_q = list_q.bind(b);
@@ -176,7 +173,7 @@ async fn list_projects(
         .bind(offset)
         .fetch_all(db.pool())
         .await?;
-    let pending_sql = db.q("SELECT COUNT(*) FROM {projects} WHERE is_approved = 0");
+    let pending_sql = db.q(sql!("SELECT COUNT(*) AS n FROM {projects} WHERE is_approved = 0"));
     let pending_count = sqlx::query_scalar::<_, i64>(&pending_sql)
         .fetch_one(db.pool())
         .await
@@ -238,7 +235,7 @@ async fn save_project_impl(
     let payload: ProjectWritePayload = parse_admin_json(&body)?;
 
     let old_image: Option<String> = if let Some(pid) = id {
-        let sql = db.q("SELECT image FROM {projects} WHERE id = ? LIMIT 1");
+        let sql = db.q(sql!("SELECT image FROM {projects} WHERE id = ? LIMIT 1"));
         let Some(r) = sqlx::query(&sql)
             .bind(pid)
             .fetch_optional(db.pool())
@@ -309,12 +306,12 @@ async fn save_project_impl(
     }
 
     let saved_id = if let Some(pid) = id {
-        let sql = db.q(
+        let sql = db.q(sql!(
             "UPDATE {projects} \
              SET category_id = ?, title = ?, description = ?, url = ?, image = ?, \
                  submitted_by = ?, source = ?, is_approved = ?, is_visible = ?, sort_order = ? \
-             WHERE id = ?",
-        );
+             WHERE id = ?"
+        ));
         sqlx::query(&sql)
             .bind(payload.category_id)
             .bind(&title)
@@ -331,11 +328,11 @@ async fn save_project_impl(
             .await?;
         pid
     } else {
-        let sql = db.q(
+        let sql = db.q(sql!(
             "INSERT INTO {projects} \
              (category_id, title, description, url, image, submitted_by, source, is_approved, is_visible, sort_order) \
-             VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
-        );
+             VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)"
+        ));
         sqlx::query(&sql)
             .bind(payload.category_id)
             .bind(&title)
@@ -383,12 +380,12 @@ async fn toggle_project_visible(
     Path(id): Path<i64>,
 ) -> Result<Json<Value>, AppError> {
     let db = admin.db();
-    let upd = db.q("UPDATE {projects} SET is_visible = 1 - is_visible WHERE id = ?");
+    let upd = db.q(sql!("UPDATE {projects} SET is_visible = 1 - is_visible WHERE id = ?"));
     let res = sqlx::query(&upd).bind(id).execute(db.pool()).await?;
     if res.rows_affected() == 0 {
         return Err(AppError::admin_not_found("Project not found."));
     }
-    let sel = db.q("SELECT is_visible FROM {projects} WHERE id = ?");
+    let sel = db.q(sql!("SELECT is_visible FROM {projects} WHERE id = ?"));
     let vis = sqlx::query_scalar::<_, i8>(&sel)
         .bind(id)
         .fetch_optional(db.pool())
@@ -404,17 +401,17 @@ async fn toggle_project_approved(
 ) -> Result<Json<Value>, AppError> {
     let db = admin.db();
     // Evaluate is_visible BEFORE flipping is_approved (MySQL evaluates SET left-to-right, ADM-019).
-    let upd = db.q(
+    let upd = db.q(sql!(
         "UPDATE {projects} \
          SET is_visible = CASE WHEN is_approved = 0 THEN 1 ELSE is_visible END, \
              is_approved = 1 - is_approved \
-         WHERE id = ?",
-    );
+         WHERE id = ?"
+    ));
     let res = sqlx::query(&upd).bind(id).execute(db.pool()).await?;
     if res.rows_affected() == 0 {
         return Err(AppError::admin_not_found("Project not found."));
     }
-    let sel = db.q("SELECT is_approved, is_visible FROM {projects} WHERE id = ?");
+    let sel = db.q(sql!("SELECT is_approved, is_visible FROM {projects} WHERE id = ?"));
     let (approved, visible) = sqlx::query(&sel)
         .bind(id)
         .fetch_optional(db.pool())
@@ -438,7 +435,7 @@ async fn move_project(
     let is_up = req.is_up()?;
 
     let list = list_project_sort_order(db).await?;
-    let upd = db.q("UPDATE {projects} SET sort_order = ? WHERE id = ?");
+    let upd = db.q(sql!("UPDATE {projects} SET sort_order = ? WHERE id = ?"));
     swap_sort_order(db, &upd, &list, id, is_up).await?;
     Ok(Json(json!({ "ok": true })))
 }
@@ -449,7 +446,7 @@ async fn delete_project(
 ) -> Result<Json<Value>, AppError> {
     let db = admin.db();
 
-    let sel = db.q("SELECT image FROM {projects} WHERE id = ? LIMIT 1");
+    let sel = db.q(sql!("SELECT image FROM {projects} WHERE id = ? LIMIT 1"));
     let Some(r) = sqlx::query(&sel)
         .bind(id)
         .fetch_optional(db.pool())
@@ -469,7 +466,7 @@ async fn delete_project(
         );
     }
 
-    let del = db.q("DELETE FROM {projects} WHERE id = ?");
+    let del = db.q(sql!("DELETE FROM {projects} WHERE id = ?"));
     sqlx::query(&del).bind(id).execute(db.pool()).await?;
     Ok(Json(json!({ "ok": true })))
 }
@@ -535,7 +532,7 @@ async fn save_project_category_impl(
         return Err(admin_validation_error(errors));
     }
 
-    let dup_sql = db.q("SELECT id FROM {project_categories} WHERE slug = ? AND id != ? LIMIT 1");
+    let dup_sql = db.q(sql!("SELECT id FROM {project_categories} WHERE slug = ? AND id != ? LIMIT 1"));
     if sqlx::query(&dup_sql)
         .bind(&slug)
         .bind(id.unwrap_or(0))
@@ -550,9 +547,9 @@ async fn save_project_category_impl(
     }
 
     let saved_id = if let Some(cid) = id {
-        let sql = db.q(
-            "UPDATE {project_categories} SET name_en = ?, name_fr = ?, slug = ?, is_hidden = ? WHERE id = ?",
-        );
+        let sql = db.q(sql!(
+            "UPDATE {project_categories} SET name_en = ?, name_fr = ?, slug = ?, is_hidden = ? WHERE id = ?"
+        ));
         sqlx::query(&sql)
             .bind(&name_en)
             .bind(&name_fr)
@@ -563,9 +560,9 @@ async fn save_project_category_impl(
             .await?;
         cid
     } else {
-        let sql = db.q(
-            "INSERT INTO {project_categories} (name_en, name_fr, slug, is_hidden) VALUES (?, ?, ?, ?)",
-        );
+        let sql = db.q(sql!(
+            "INSERT INTO {project_categories} (name_en, name_fr, slug, is_hidden) VALUES (?, ?, ?, ?)"
+        ));
         sqlx::query(&sql)
             .bind(&name_en)
             .bind(&name_fr)
@@ -612,7 +609,7 @@ async fn move_project_category(
     let is_up = req.is_up()?;
 
     let list = list_project_category_sort_order(db).await?;
-    let upd = db.q("UPDATE {project_categories} SET sort_order = ? WHERE id = ?");
+    let upd = db.q(sql!("UPDATE {project_categories} SET sort_order = ? WHERE id = ?"));
     swap_sort_order(db, &upd, &list, id, is_up).await?;
     Ok(Json(json!({ "ok": true })))
 }
@@ -622,7 +619,7 @@ async fn delete_project_category(
     Path(id): Path<i64>,
 ) -> Result<Json<Value>, AppError> {
     let db = admin.db();
-    let del = db.q("DELETE FROM {project_categories} WHERE id = ?");
+    let del = db.q(sql!("DELETE FROM {project_categories} WHERE id = ?"));
     let res = sqlx::query(&del).bind(id).execute(db.pool()).await?;
     if res.rows_affected() == 0 {
         return Err(AppError::admin_not_found("Project category not found."));
@@ -652,13 +649,12 @@ async fn list_community_builders(
     let req_page = query.page.unwrap_or(1).max(1);
     let search = query.q.as_deref().unwrap_or("").trim().to_string();
 
-    let (where_sql, pat) = if !search.is_empty() {
-        ("WHERE (title LIKE ? OR url LIKE ?)", Some(format!("%{search}%")))
-    } else {
-        ("", None)
-    };
+    let pat = (!search.is_empty()).then(|| format!("%{search}%"));
 
-    let count_sql = db.q(&format!("SELECT COUNT(*) FROM {{community_builders}} {where_sql}"));
+    let count_sql = db.q(sql!(
+        "SELECT COUNT(*) AS n FROM {community_builders} {filter}",
+        filter = if pat.is_some() { "WHERE (title LIKE ? OR url LIKE ?)" } else { "" },
+    ));
     let mut count_q = sqlx::query_scalar::<_, i64>(&count_sql);
     if let Some(ref p) = pat {
         count_q = count_q.bind(p).bind(p);
@@ -668,9 +664,10 @@ async fn list_community_builders(
     let page = req_page.min(total_pages);
     let offset = (page - 1) * page_size;
 
-    let list_sql = db.q(&format!(
-        "SELECT * FROM {{community_builders}} {where_sql} \
-         ORDER BY sort_order ASC, created_at DESC LIMIT ? OFFSET ?"
+    let list_sql = db.q(sql!(
+        "SELECT * FROM {community_builders} {filter} \
+         ORDER BY sort_order ASC, created_at DESC LIMIT ? OFFSET ?",
+        filter = if pat.is_some() { "WHERE (title LIKE ? OR url LIKE ?)" } else { "" },
     ));
     let mut list_q = sqlx::query(&list_sql);
     if let Some(ref p) = pat {
@@ -747,7 +744,7 @@ async fn save_community_builder_impl(
     let payload: BuilderWritePayload = parse_admin_json(&body)?;
 
     let existing: Option<(Option<String>, Option<String>)> = if let Some(bid) = id {
-        let sql = db.q("SELECT image, deckbuilder_logo FROM {community_builders} WHERE id = ? LIMIT 1");
+        let sql = db.q(sql!("SELECT image, deckbuilder_logo FROM {community_builders} WHERE id = ? LIMIT 1"));
         let Some(r) = sqlx::query(&sql)
             .bind(bid)
             .fetch_optional(db.pool())
@@ -852,13 +849,13 @@ async fn save_community_builder_impl(
     }
 
     let saved_id = if let Some(bid) = id {
-        let sql = db.q(
+        let sql = db.q(sql!(
             "UPDATE {community_builders} \
              SET title = ?, desc_en = ?, desc_fr = ?, url = ?, image = ?, \
                  deckbuilder_url = ?, deckbuilder_logo = ?, deckbuilder_enabled = ?, \
                  is_visible = ?, sort_order = ? \
-             WHERE id = ?",
-        );
+             WHERE id = ?"
+        ));
         sqlx::query(&sql)
             .bind(&title)
             .bind(&desc_en)
@@ -875,12 +872,12 @@ async fn save_community_builder_impl(
             .await?;
         bid
     } else {
-        let sql = db.q(
+        let sql = db.q(sql!(
             "INSERT INTO {community_builders} \
              (title, desc_en, desc_fr, url, image, deckbuilder_url, deckbuilder_logo, \
               deckbuilder_enabled, is_visible, sort_order) \
-             VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
-        );
+             VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)"
+        ));
         sqlx::query(&sql)
             .bind(&title)
             .bind(&desc_en)
@@ -928,12 +925,12 @@ async fn toggle_community_builder_visible(
     Path(id): Path<i64>,
 ) -> Result<Json<Value>, AppError> {
     let db = admin.db();
-    let upd = db.q("UPDATE {community_builders} SET is_visible = 1 - is_visible WHERE id = ?");
+    let upd = db.q(sql!("UPDATE {community_builders} SET is_visible = 1 - is_visible WHERE id = ?"));
     let res = sqlx::query(&upd).bind(id).execute(db.pool()).await?;
     if res.rows_affected() == 0 {
         return Err(AppError::admin_not_found("Entry not found."));
     }
-    let sel = db.q("SELECT is_visible FROM {community_builders} WHERE id = ?");
+    let sel = db.q(sql!("SELECT is_visible FROM {community_builders} WHERE id = ?"));
     let vis = sqlx::query_scalar::<_, i8>(&sel)
         .bind(id)
         .fetch_optional(db.pool())
@@ -953,7 +950,7 @@ async fn move_community_builder(
     let is_up = req.is_up()?;
 
     let list = list_community_builder_sort_order(db).await?;
-    let upd = db.q("UPDATE {community_builders} SET sort_order = ? WHERE id = ?");
+    let upd = db.q(sql!("UPDATE {community_builders} SET sort_order = ? WHERE id = ?"));
     swap_sort_order(db, &upd, &list, id, is_up).await?;
     Ok(Json(json!({ "ok": true })))
 }
@@ -963,7 +960,7 @@ async fn delete_community_builder(
     Path(id): Path<i64>,
 ) -> Result<Json<Value>, AppError> {
     let db = admin.db();
-    let sel = db.q("SELECT image FROM {community_builders} WHERE id = ? LIMIT 1");
+    let sel = db.q(sql!("SELECT image FROM {community_builders} WHERE id = ? LIMIT 1"));
     let Some(r) = sqlx::query(&sel)
         .bind(id)
         .fetch_optional(db.pool())
@@ -982,7 +979,7 @@ async fn delete_community_builder(
             ADMIN_UPLOAD_IMAGE_EXTS,
         );
     }
-    let del = db.q("DELETE FROM {community_builders} WHERE id = ?");
+    let del = db.q(sql!("DELETE FROM {community_builders} WHERE id = ?"));
     sqlx::query(&del).bind(id).execute(db.pool()).await?;
     Ok(Json(json!({ "ok": true })))
 }

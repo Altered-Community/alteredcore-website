@@ -1,0 +1,12 @@
+{
+  "db_name": "MySQL",
+  "query": "UPDATE `users` SET lang_pref = ? WHERE id = ?",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Right": 2
+    },
+    "nullable": []
+  },
+  "hash": "a7bc0a8fb8cf09b36cdbd279576ab8a834cb42cb80b8bc079377c9e53e90bfc9"
+}

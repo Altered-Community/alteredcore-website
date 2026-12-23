@@ -16,6 +16,7 @@ use integrations::rss::{RssFieldMapping, is_valid_map_field};
 use integrations::translate::{MAX_TRANSLATE_BYTES, TranslateFormat, TranslateRequest};
 use serde::Deserialize;
 use serde_json::{Value, json};
+use sql_macros::sql;
 use sqlx::Row;
 
 use crate::auth::extractors::SessionContext;
@@ -96,27 +97,28 @@ async fn list_news(
     let search = query.q.as_deref().unwrap_or("").trim().to_string();
     let date_q = query.date.as_deref().unwrap_or("").trim().to_string();
 
-    let mut clauses: Vec<&str> = Vec::new();
     let mut binds: Vec<String> = Vec::new();
-    if !search.is_empty() {
-        clauses.push("(n.title_en LIKE ? OR n.title_fr LIKE ?)");
-        let pat = format!("%{search}%");
-        binds.push(pat.clone());
-        binds.push(pat);
+    for term in [&search, &date_q] {
+        if !term.is_empty() {
+            binds.extend(vec![format!("%{term}%"); 2]);
+        }
     }
-    if !date_q.is_empty() {
-        clauses.push("(CAST(n.published_at AS CHAR) LIKE ? OR CAST(n.created_at AS CHAR) LIKE ?)");
-        let pat = format!("%{date_q}%");
-        binds.push(pat.clone());
-        binds.push(pat);
-    }
-    let where_sql = if clauses.is_empty() {
-        String::new()
-    } else {
-        format!("WHERE {}", clauses.join(" AND "))
-    };
 
-    let count_sql = db.q(&format!("SELECT COUNT(*) FROM {{news}} n {where_sql}"));
+    macro_rules! filtered {
+        ($sql:literal) => {
+            db.q(sql!(
+                $sql,
+                search = if search.is_empty() { "" } else { " AND (n.title_en LIKE ? OR n.title_fr LIKE ?)" },
+                date = if date_q.is_empty() {
+                    ""
+                } else {
+                    " AND (CAST(n.published_at AS CHAR) LIKE ? OR CAST(n.created_at AS CHAR) LIKE ?)"
+                }
+            ))
+        };
+    }
+
+    let count_sql = filtered!("SELECT COUNT(*) AS n FROM {news} n WHERE 1 = 1{search}{date}");
     let mut count_q = sqlx::query_scalar::<_, i64>(&count_sql);
     for b in &binds {
         count_q = count_q.bind(b);
@@ -126,16 +128,16 @@ async fn list_news(
     let page = req_page.min(total_pages);
     let offset = (page - 1) * page_size;
 
-    let list_sql = db.q(&format!(
+    let list_sql = filtered!(
         "SELECT n.id, n.slug, n.title_en, n.title_fr, n.category_id, \
                 n.is_published, n.is_pinned, n.published_at, n.created_at, \
                 c.name_en AS cat_en \
-         FROM {{news}} n \
-         LEFT JOIN {{news_categories}} c ON n.category_id = c.id \
-         {where_sql} \
+         FROM {news} n \
+         LEFT JOIN {news_categories} c ON n.category_id = c.id \
+         WHERE 1 = 1{search}{date} \
          ORDER BY n.is_pinned DESC, COALESCE(n.published_at, n.created_at) DESC \
          LIMIT ? OFFSET ?"
-    ));
+    );
     let mut list_q = sqlx::query(&list_sql);
     for b in &binds {
         list_q = list_q.bind(b);
@@ -263,7 +265,7 @@ async fn save_news_impl(
 
     // Load existing row if updating
     let existing: Option<(Option<String>, Option<String>)> = if let Some(eid) = id {
-        let sql = db.q("SELECT slug, image FROM {news} WHERE id = ? LIMIT 1");
+        let sql = db.q(sql!("SELECT slug, image FROM {news} WHERE id = ? LIMIT 1"));
         let Some(row) = sqlx::query(&sql)
             .bind(eid)
             .fetch_optional(db.pool())
@@ -393,7 +395,7 @@ async fn save_news_impl(
         };
         let mut candidate = base.clone();
         let mut suffix = 2u32;
-        let chk_sql = db.q("SELECT 1 FROM {news} WHERE slug = ? AND id != ? LIMIT 1");
+        let chk_sql = db.q(sql!("SELECT 1 AS found FROM {news} WHERE slug = ? AND id != ? LIMIT 1"));
         let self_id = id.unwrap_or(0);
         loop {
             let exists = sqlx::query_scalar::<_, i32>(&chk_sql)
@@ -415,19 +417,19 @@ async fn save_news_impl(
 
     let saved_id = if let Some(eid) = id {
         let sql = if generated_slug.is_some() {
-            db.q(
+            db.q(sql!(
                 "UPDATE {news} SET category_id = ?, title_en = ?, title_fr = ?, \
                  content_en = ?, content_fr = ?, excerpt_en = ?, excerpt_fr = ?, \
                  image = ?, youtube_url = ?, authors = ?, translators = ?, \
-                 published_at = ?, is_published = ?, slug = ? WHERE id = ?",
-            )
+                 published_at = ?, is_published = ?, slug = ? WHERE id = ?"
+            ))
         } else {
-            db.q(
+            db.q(sql!(
                 "UPDATE {news} SET category_id = ?, title_en = ?, title_fr = ?, \
                  content_en = ?, content_fr = ?, excerpt_en = ?, excerpt_fr = ?, \
                  image = ?, youtube_url = ?, authors = ?, translators = ?, \
-                 published_at = ?, is_published = ? WHERE id = ?",
-            )
+                 published_at = ?, is_published = ? WHERE id = ?"
+            ))
         };
         let mut q = sqlx::query(&sql)
             .bind(payload.category_id)
@@ -449,11 +451,11 @@ async fn save_news_impl(
         q.bind(eid).execute(db.pool()).await?;
         eid
     } else {
-        let sql = db.q(
+        let sql = db.q(sql!(
             "INSERT INTO {news} (category_id, slug, title_en, title_fr, content_en, content_fr, \
              excerpt_en, excerpt_fr, image, youtube_url, authors, translators, published_at, is_published) \
-             VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
-        );
+             VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)"
+        ));
         sqlx::query(&sql)
             .bind(payload.category_id)
             .bind(generated_slug.as_deref().unwrap_or("news"))
@@ -509,12 +511,12 @@ async fn toggle_news_pin(
     Path(id): Path<i64>,
 ) -> Result<Json<Value>, AppError> {
     let db = admin.db();
-    let upd = db.q("UPDATE {news} SET is_pinned = 1 - is_pinned WHERE id = ?");
+    let upd = db.q(sql!("UPDATE {news} SET is_pinned = 1 - is_pinned WHERE id = ?"));
     let res = sqlx::query(&upd).bind(id).execute(db.pool()).await?;
     if res.rows_affected() == 0 {
         return Err(AppError::admin_not_found("News not found."));
     }
-    let sel = db.q("SELECT is_pinned FROM {news} WHERE id = ?");
+    let sel = db.q(sql!("SELECT is_pinned FROM {news} WHERE id = ?"));
     let pinned = sqlx::query_scalar::<_, i8>(&sel)
         .bind(id)
         .fetch_optional(db.pool())
@@ -529,7 +531,7 @@ async fn delete_news(
     Path(id): Path<i64>,
 ) -> Result<Json<Value>, AppError> {
     let db = admin.db();
-    let del = db.q("DELETE FROM {news} WHERE id = ?");
+    let del = db.q(sql!("DELETE FROM {news} WHERE id = ?"));
     let res = sqlx::query(&del).bind(id).execute(db.pool()).await?;
     if res.rows_affected() == 0 {
         return Err(AppError::admin_not_found("News not found."));
@@ -544,11 +546,11 @@ async fn load_newsletter_data(
     id: i64,
 ) -> Result<Option<(NewsletterArticle, Vec<NewsletterLatestItem>, NewsletterConfig, bool)>, sqlx::Error>
 {
-    let sql = db.q(
+    let sql = db.q(sql!(
         "SELECT id, slug, title_en, title_fr, excerpt_en, excerpt_fr, \
                 content_en, content_fr, image, youtube_url, published_at, created_at, is_published \
-         FROM {news} WHERE id = ? LIMIT 1",
-    );
+         FROM {news} WHERE id = ? LIMIT 1"
+    ));
     let Some(r) = sqlx::query(&sql).bind(id).fetch_optional(db.pool()).await? else {
         return Ok(None);
     };
@@ -566,15 +568,15 @@ async fn load_newsletter_data(
         youtube_url: r.try_get::<Option<String>, _>("youtube_url").ok().flatten(),
     };
 
-    let latest_sql = db.q(
+    let latest_sql = db.q(sql!(
         "SELECT n.id, n.slug, n.title_en, n.title_fr, n.image, n.youtube_url, \
                 n.published_at, n.created_at, \
                 c.name_en AS category_en, c.name_fr AS category_fr \
          FROM {news} n \
          LEFT JOIN {news_categories} c ON c.id = n.category_id \
          WHERE n.is_published = 1 AND n.id != ? \
-         ORDER BY COALESCE(n.published_at, n.created_at) DESC LIMIT 3",
-    );
+         ORDER BY COALESCE(n.published_at, n.created_at) DESC LIMIT 3"
+    ));
     let latest_rows = sqlx::query(&latest_sql)
         .bind(id)
         .fetch_all(db.pool())
@@ -905,7 +907,7 @@ async fn save_category_impl(
         return Err(admin_validation_error(errors));
     }
 
-    let dup_sql = db.q("SELECT id FROM {news_categories} WHERE slug = ? AND id != ? LIMIT 1");
+    let dup_sql = db.q(sql!("SELECT id FROM {news_categories} WHERE slug = ? AND id != ? LIMIT 1"));
     let dup = sqlx::query(&dup_sql)
         .bind(&slug)
         .bind(id.unwrap_or(0))
@@ -919,9 +921,9 @@ async fn save_category_impl(
     }
 
     let saved_id = if let Some(cid) = id {
-        let sql = db.q(
-            "UPDATE {news_categories} SET name_en = ?, name_fr = ?, slug = ?, is_hidden = ? WHERE id = ?",
-        );
+        let sql = db.q(sql!(
+            "UPDATE {news_categories} SET name_en = ?, name_fr = ?, slug = ?, is_hidden = ? WHERE id = ?"
+        ));
         let res = sqlx::query(&sql)
             .bind(&name_en)
             .bind(&name_fr)
@@ -932,7 +934,7 @@ async fn save_category_impl(
             .await?;
         if res.rows_affected() == 0 {
             // Verify row exists (MySQL rows_affected can be 0 if values unchanged)
-            let chk = db.q("SELECT 1 FROM {news_categories} WHERE id = ? LIMIT 1");
+            let chk = db.q(sql!("SELECT 1 AS found FROM {news_categories} WHERE id = ? LIMIT 1"));
             if sqlx::query(&chk)
                 .bind(cid)
                 .fetch_optional(db.pool())
@@ -944,9 +946,9 @@ async fn save_category_impl(
         }
         cid
     } else {
-        let sql = db.q(
-            "INSERT INTO {news_categories} (name_en, name_fr, slug, is_hidden) VALUES (?, ?, ?, ?)",
-        );
+        let sql = db.q(sql!(
+            "INSERT INTO {news_categories} (name_en, name_fr, slug, is_hidden) VALUES (?, ?, ?, ?)"
+        ));
         sqlx::query(&sql)
             .bind(&name_en)
             .bind(&name_fr)
@@ -993,7 +995,7 @@ async fn move_category(
     let is_up = req.is_up()?;
 
     let list = list_category_sort_order(db).await?;
-    let upd = db.q("UPDATE {news_categories} SET sort_order = ? WHERE id = ?");
+    let upd = db.q(sql!("UPDATE {news_categories} SET sort_order = ? WHERE id = ?"));
     swap_sort_order(db, &upd, &list, id, is_up).await?;
     Ok(Json(json!({ "ok": true })))
 }
@@ -1003,7 +1005,7 @@ async fn delete_category(
     Path(id): Path<i64>,
 ) -> Result<Json<Value>, AppError> {
     let db = admin.db();
-    let del = db.q("DELETE FROM {news_categories} WHERE id = ?");
+    let del = db.q(sql!("DELETE FROM {news_categories} WHERE id = ?"));
     let res = sqlx::query(&del).bind(id).execute(db.pool()).await?;
     if res.rows_affected() == 0 {
         return Err(AppError::admin_not_found("Category not found."));
@@ -1118,13 +1120,13 @@ async fn save_rss_impl(
     }
 
     let saved_id = if let Some(fid) = id {
-        let sql = db.q(
+        let sql = db.q(sql!(
             "UPDATE {rss_feeds} \
              SET name = ?, url = ?, url_fr = ?, category_id = ?, refresh_minutes = ?, \
                  map_title = ?, map_link = ?, map_description = ?, map_image = ?, map_date = ?, \
                  is_visible = ?, sort_order = ? \
-             WHERE id = ?",
-        );
+             WHERE id = ?"
+        ));
         sqlx::query(&sql)
             .bind(&name)
             .bind(&url)
@@ -1143,12 +1145,12 @@ async fn save_rss_impl(
             .await?;
         fid
     } else {
-        let sql = db.q(
+        let sql = db.q(sql!(
             "INSERT INTO {rss_feeds} \
              (name, url, url_fr, category_id, refresh_minutes, \
               map_title, map_link, map_description, map_image, map_date, is_visible, sort_order) \
-             VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
-        );
+             VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)"
+        ));
         sqlx::query(&sql)
             .bind(&name)
             .bind(&url)
@@ -1207,12 +1209,12 @@ async fn toggle_rss(
     Path(id): Path<i64>,
 ) -> Result<Json<Value>, AppError> {
     let db = admin.db();
-    let upd = db.q("UPDATE {rss_feeds} SET is_visible = 1 - is_visible WHERE id = ?");
+    let upd = db.q(sql!("UPDATE {rss_feeds} SET is_visible = 1 - is_visible WHERE id = ?"));
     let res = sqlx::query(&upd).bind(id).execute(db.pool()).await?;
     if res.rows_affected() == 0 {
         return Err(AppError::admin_not_found("RSS feed not found."));
     }
-    let sel = db.q("SELECT is_visible FROM {rss_feeds} WHERE id = ?");
+    let sel = db.q(sql!("SELECT is_visible FROM {rss_feeds} WHERE id = ?"));
     let visible = sqlx::query_scalar::<_, i8>(&sel)
         .bind(id)
         .fetch_optional(db.pool())
@@ -1232,7 +1234,7 @@ async fn move_rss(
     let is_up = req.is_up()?;
 
     let list = list_rss_sort_order(db).await?;
-    let upd = db.q("UPDATE {rss_feeds} SET sort_order = ? WHERE id = ?");
+    let upd = db.q(sql!("UPDATE {rss_feeds} SET sort_order = ? WHERE id = ?"));
     swap_sort_order(db, &upd, &list, id, is_up).await?;
     Ok(Json(json!({ "ok": true })))
 }
@@ -1243,7 +1245,7 @@ async fn refresh_rss(
 ) -> Result<Json<Value>, AppError> {
     let db = admin.db();
 
-    let sel = db.q("SELECT * FROM {rss_feeds} WHERE id = ? LIMIT 1");
+    let sel = db.q(sql!("SELECT * FROM {rss_feeds} WHERE id = ? LIMIT 1"));
     let Some(feed) = sqlx::query(&sel)
         .bind(id)
         .fetch_optional(db.pool())
@@ -1297,7 +1299,7 @@ async fn delete_rss(
     Path(id): Path<i64>,
 ) -> Result<Json<Value>, AppError> {
     let db = admin.db();
-    let del = db.q("DELETE FROM {rss_feeds} WHERE id = ?");
+    let del = db.q(sql!("DELETE FROM {rss_feeds} WHERE id = ?"));
     let res = sqlx::query(&del).bind(id).execute(db.pool()).await?;
     if res.rows_affected() == 0 {
         return Err(AppError::admin_not_found("RSS feed not found."));

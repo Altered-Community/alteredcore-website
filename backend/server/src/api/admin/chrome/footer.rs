@@ -7,6 +7,7 @@ use axum::http::StatusCode;
 use content_html::sanitize_html_content;
 use serde::Deserialize;
 use serde_json::{Value, json};
+use sql_macros::sql;
 use sqlx::Row;
 
 use crate::db::Database;
@@ -25,7 +26,7 @@ pub(super) async fn get_footer(
 
     let mut links_by_col: HashMap<i64, Vec<Value>> = HashMap::new();
     if let Some(ref db) = admin.state.db {
-        let sql = db.q("SELECT * FROM {footer_links} ORDER BY column_num, sort_order, id");
+        let sql = db.q(sql!("SELECT * FROM {footer_links} ORDER BY column_num, sort_order, id"));
         if let Ok(rows) = sqlx::query(&sql).fetch_all(db.pool()).await {
             for r in rows {
                 let col = row_i64(&r, "column_num").clamp(1, 4);
@@ -283,11 +284,11 @@ async fn save_footer_link_impl(
     }
 
     let saved_id = if let Some(lid) = id {
-        let sql = db.q(
+        let sql = db.q(sql!(
             "UPDATE {footer_links} \
              SET label_en = ?, label_fr = ?, url = ?, icon = ?, column_num = ?, sort_order = ? \
-             WHERE id = ?",
-        );
+             WHERE id = ?"
+        ));
         sqlx::query(&sql)
             .bind(&label_en)
             .bind(&label_fr)
@@ -300,10 +301,10 @@ async fn save_footer_link_impl(
             .await?;
         lid
     } else {
-        let sql = db.q(
+        let sql = db.q(sql!(
             "INSERT INTO {footer_links} (label_en, label_fr, url, icon, column_num, sort_order) \
-             VALUES (?, ?, ?, ?, ?, ?)",
-        );
+             VALUES (?, ?, ?, ?, ?, ?)"
+        ));
         sqlx::query(&sql)
             .bind(&label_en)
             .bind(&label_fr)
@@ -361,7 +362,7 @@ pub(super) async fn move_footer_link(
     let req: MoveDirectionRequest = parse_admin_json(&body)?;
     let is_up = req.is_up()?;
 
-    let col_sql = db.q("SELECT column_num FROM {footer_links} WHERE id = ? LIMIT 1");
+    let col_sql = db.q(sql!("SELECT column_num FROM {footer_links} WHERE id = ? LIMIT 1"));
     let Some(col_num) = sqlx::query_scalar::<_, i32>(&col_sql)
         .bind(id)
         .fetch_optional(db.pool())
@@ -374,15 +375,15 @@ pub(super) async fn move_footer_link(
         ));
     };
 
-    let sel = db.q(
-        "SELECT id, sort_order FROM {footer_links} WHERE column_num = ? ORDER BY sort_order, id",
-    );
+    let sel = db.q(sql!(
+        "SELECT id, sort_order FROM {footer_links} WHERE column_num = ? ORDER BY sort_order, id"
+    ));
     let rows = sqlx::query(&sel).bind(col_num).fetch_all(db.pool()).await?;
     let list: Vec<(i64, i64)> = rows
         .into_iter()
         .map(|r| (row_i64(&r, "id"), row_i64(&r, "sort_order")))
         .collect();
-    let upd = db.q("UPDATE {footer_links} SET sort_order = ? WHERE id = ?");
+    let upd = db.q(sql!("UPDATE {footer_links} SET sort_order = ? WHERE id = ?"));
     swap_sort_order(db, &upd, &list, id, is_up).await?;
     Ok(Json(json!({ "ok": true })))
 }
@@ -392,7 +393,7 @@ pub(super) async fn delete_footer_link(
     Path(id): Path<i64>,
 ) -> Result<Json<Value>, AppError> {
     let db = admin.db();
-    let del = db.q("DELETE FROM {footer_links} WHERE id = ?");
+    let del = db.q(sql!("DELETE FROM {footer_links} WHERE id = ?"));
     let r = sqlx::query(&del).bind(id).execute(db.pool()).await?;
     if r.rows_affected() > 0 {
         Ok(Json(json!({ "ok": true })))

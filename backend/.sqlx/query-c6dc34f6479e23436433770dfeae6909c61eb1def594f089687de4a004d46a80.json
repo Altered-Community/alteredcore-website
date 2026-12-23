@@ -1,0 +1,24 @@
+{
+  "db_name": "MySQL",
+  "query": "SELECT is_visible FROM `community_builders` WHERE id = ?",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "is_visible",
+        "type_info": {
+          "type": "Tiny",
+          "flags": "NOT_NULL",
+          "max_size": 1
+        }
+      }
+    ],
+    "parameters": {
+      "Right": 1
+    },
+    "nullable": [
+      false
+    ]
+  },
+  "hash": "c6dc34f6479e23436433770dfeae6909c61eb1def594f089687de4a004d46a80"
+}

@@ -1,0 +1,94 @@
+{
+  "db_name": "MySQL",
+  "query": "SELECT n.slug, n.title_fr AS title, n.excerpt_fr AS excerpt, n.content_fr AS content, n.image, CAST(n.published_at AS CHAR) AS published_at, CAST(n.created_at AS CHAR) AS created_at, c.name_fr AS category_name FROM `news` n LEFT JOIN `news_categories` c ON n.category_id = c.id WHERE n.is_published = 1 AND (n.published_at IS NULL OR n.published_at <= NOW()) AND (c.is_hidden = 0 OR c.id IS NULL) ORDER BY COALESCE(n.published_at, n.created_at) DESC LIMIT 20",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "slug",
+        "type_info": {
+          "type": "VarString",
+          "flags": "UNIQUE_KEY",
+          "max_size": 1020
+        }
+      },
+      {
+        "ordinal": 1,
+        "name": "title",
+        "type_info": {
+          "type": "VarString",
+          "flags": "NOT_NULL | NO_DEFAULT_VALUE",
+          "max_size": 1020
+        }
+      },
+      {
+        "ordinal": 2,
+        "name": "excerpt",
+        "type_info": {
+          "type": "VarString",
+          "flags": "",
+          "max_size": 2000
+        }
+      },
+      {
+        "ordinal": 3,
+        "name": "content",
+        "type_info": {
+          "type": "Blob",
+          "flags": "NOT_NULL | BLOB | NO_DEFAULT_VALUE",
+          "max_size": 262140
+        }
+      },
+      {
+        "ordinal": 4,
+        "name": "image",
+        "type_info": {
+          "type": "VarString",
+          "flags": "",
+          "max_size": 2000
+        }
+      },
+      {
+        "ordinal": 5,
+        "name": "published_at",
+        "type_info": {
+          "type": "VarString",
+          "flags": "",
+          "max_size": 76
+        }
+      },
+      {
+        "ordinal": 6,
+        "name": "created_at",
+        "type_info": {
+          "type": "VarString",
+          "flags": "",
+          "max_size": 76
+        }
+      },
+      {
+        "ordinal": 7,
+        "name": "category_name",
+        "type_info": {
+          "type": "VarString",
+          "flags": "NO_DEFAULT_VALUE",
+          "max_size": 400
+        }
+      }
+    ],
+    "parameters": {
+      "Right": 0
+    },
+    "nullable": [
+      true,
+      false,
+      true,
+      false,
+      true,
+      true,
+      true,
+      true
+    ]
+  },
+  "hash": "6a8293c8fef438ef061e83f59f92c3802c3b2132aea10306751c8dfee6592264"
+}

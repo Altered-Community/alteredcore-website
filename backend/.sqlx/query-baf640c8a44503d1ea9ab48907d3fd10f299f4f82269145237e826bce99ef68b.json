@@ -1,0 +1,12 @@
+{
+  "db_name": "MySQL",
+  "query": "INSERT INTO `user_menu_items` (type, label_en, label_fr, url, icon, sort_order, admin_only) VALUES ('link', ?, ?, ?, ?, ?, ?)",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Right": 6
+    },
+    "nullable": []
+  },
+  "hash": "baf640c8a44503d1ea9ab48907d3fd10f299f4f82269145237e826bce99ef68b"
+}

@@ -1,0 +1,64 @@
+{
+  "db_name": "MySQL",
+  "query": "SELECT deck_id, COUNT(tier) AS placed, CAST(COALESCE(SUM(tier), 0) AS SIGNED) AS points, CAST(AVG(tier) AS DOUBLE) AS mean, CAST(COALESCE(SUM(frustrating), 0) AS SIGNED) AS frustrating_n FROM `plugin_dcv_votes` GROUP BY deck_id",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "deck_id",
+        "type_info": {
+          "type": "VarString",
+          "flags": "NOT_NULL | PRIMARY_KEY | MULTIPLE_KEY | NO_DEFAULT_VALUE",
+          "max_size": 256
+        }
+      },
+      {
+        "ordinal": 1,
+        "name": "placed",
+        "type_info": {
+          "type": "LongLong",
+          "flags": "NOT_NULL | BINARY",
+          "max_size": 21
+        }
+      },
+      {
+        "ordinal": 2,
+        "name": "points",
+        "type_info": {
+          "type": "LongLong",
+          "flags": "NOT_NULL | BINARY",
+          "max_size": 21
+        }
+      },
+      {
+        "ordinal": 3,
+        "name": "mean",
+        "type_info": {
+          "type": "Double",
+          "flags": "BINARY",
+          "max_size": 23
+        }
+      },
+      {
+        "ordinal": 4,
+        "name": "frustrating_n",
+        "type_info": {
+          "type": "LongLong",
+          "flags": "NOT_NULL | BINARY",
+          "max_size": 21
+        }
+      }
+    ],
+    "parameters": {
+      "Right": 0
+    },
+    "nullable": [
+      false,
+      false,
+      false,
+      true,
+      false
+    ]
+  },
+  "hash": "2b81cd8f963d6f057a7caa0d9c5bc07900fc85b7acf1f46bb41529162dc87050"
+}

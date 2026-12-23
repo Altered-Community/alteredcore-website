@@ -1,0 +1,12 @@
+{
+  "db_name": "MySQL",
+  "query": "INSERT INTO `rss_feeds` (name, url, url_fr, category_id, refresh_minutes, map_title, map_link, map_description, map_image, map_date, is_visible, sort_order) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Right": 12
+    },
+    "nullable": []
+  },
+  "hash": "498a5c69a52f82a60712eb9e225e301691c1739a4773690b73f04dfce3a64a37"
+}

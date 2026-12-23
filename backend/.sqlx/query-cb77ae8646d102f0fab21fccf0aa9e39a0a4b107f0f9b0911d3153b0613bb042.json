@@ -1,0 +1,12 @@
+{
+  "db_name": "MySQL",
+  "query": "UPDATE `rss_feeds` SET last_fetched_at = DATE_SUB(NOW(), INTERVAL ? MINUTE) WHERE id = ?",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Right": 2
+    },
+    "nullable": []
+  },
+  "hash": "cb77ae8646d102f0fab21fccf0aa9e39a0a4b107f0f9b0911d3153b0613bb042"
+}

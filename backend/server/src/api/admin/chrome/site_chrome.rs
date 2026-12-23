@@ -4,6 +4,7 @@ use axum::http::StatusCode;
 use content_html::sanitize_html_content;
 use serde::Deserialize;
 use serde_json::{Value, json};
+use sql_macros::sql;
 use sqlx::Row;
 
 use crate::error::AppError;
@@ -140,7 +141,7 @@ pub(super) async fn get_banner(
     admin: AdminReadDb<section::Banner>,
 ) -> Result<Json<Value>, AppError> {
     let db = admin.db();
-    let sel = db.q("SELECT * FROM {banner} WHERE id = 1 LIMIT 1");
+    let sel = db.q(sql!("SELECT * FROM {banner} WHERE id = 1 LIMIT 1"));
     let row = sqlx::query(&sel).fetch_optional(db.pool()).await?;
 
     let payload = if let Some(r) = row {
@@ -197,7 +198,7 @@ pub(super) async fn save_banner(
     let db = admin.db();
     let payload: BannerWritePayload = parse_admin_json(&body)?;
 
-    let sel = db.q("SELECT bg_image FROM {banner} WHERE id = 1 LIMIT 1");
+    let sel = db.q(sql!("SELECT bg_image FROM {banner} WHERE id = 1 LIMIT 1"));
     let old_bg = sqlx::query(&sel)
         .fetch_optional(db.pool())
         .await
@@ -239,7 +240,7 @@ pub(super) async fn save_banner(
         return Err(admin_validation_error(errors));
     }
 
-    let ensure = db.q("INSERT IGNORE INTO {banner} (id) VALUES (1)");
+    let ensure = db.q(sql!("INSERT IGNORE INTO {banner} (id) VALUES (1)"));
     sqlx::query(&ensure).execute(db.pool()).await?;
 
     let title_en = payload.title_en.trim().to_string();
@@ -249,10 +250,10 @@ pub(super) async fn save_banner(
     let btn_label_en = payload.btn_label_en.trim().to_string();
     let btn_label_fr = payload.btn_label_fr.trim().to_string();
 
-    let upd = db.q(
+    let upd = db.q(sql!(
         "UPDATE {banner} SET title_en = ?, title_fr = ?, subtitle_en = ?, subtitle_fr = ?, \
-         btn_label_en = ?, btn_label_fr = ?, btn_url = ?, bg_image = ? WHERE id = 1",
-    );
+         btn_label_en = ?, btn_label_fr = ?, btn_url = ?, bg_image = ? WHERE id = 1"
+    ));
     sqlx::query(&upd)
         .bind(&title_en)
         .bind(&title_fr)

@@ -1,0 +1,12 @@
+{
+  "db_name": "MySQL",
+  "query": "UPDATE `plugin_dcv_decks` SET data = ?, fetched_at = NOW() WHERE id = ?",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Right": 2
+    },
+    "nullable": []
+  },
+  "hash": "9a5841ba8c5a038f01a40837414d032cc4fce5a00dd4e18fc94d49ae62dd1507"
+}

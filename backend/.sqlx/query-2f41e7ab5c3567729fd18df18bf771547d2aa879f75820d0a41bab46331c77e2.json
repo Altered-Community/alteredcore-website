@@ -1,0 +1,24 @@
+{
+  "db_name": "MySQL",
+  "query": "SELECT parent_id FROM `nav_items` WHERE id = ? LIMIT 1",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "parent_id",
+        "type_info": {
+          "type": "Long",
+          "flags": "MULTIPLE_KEY",
+          "max_size": 11
+        }
+      }
+    ],
+    "parameters": {
+      "Right": 1
+    },
+    "nullable": [
+      true
+    ]
+  },
+  "hash": "2f41e7ab5c3567729fd18df18bf771547d2aa879f75820d0a41bab46331c77e2"
+}

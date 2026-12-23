@@ -1,6 +1,7 @@
 use std::collections::HashMap;
 
 use serde_json::{Map, Value, json};
+use sql_macros::sql;
 use sqlx::Row;
 
 use crate::auth::extractors::SessionContext;
@@ -616,12 +617,12 @@ async fn load_nav_items(db: Option<&crate::db::Database>, ui_lang: &str) -> Vec<
     let Some(db) = db else {
         return Vec::new();
     };
-    let col = if ui_lang == "fr" { "fr" } else { "en" };
-    let sql = db.q(&format!(
+    let sql = db.q(sql!(
         "SELECT id, parent_id, label_{col} AS label, description_{col} AS description, \
                 url, icon, is_iframe, is_blank, is_fullwidth, hide_label, \
                 is_sidebar_toggle, is_separator, is_section_header \
-         FROM {{nav_items}} WHERE is_visible = 1 ORDER BY sort_order, id"
+         FROM {nav_items} WHERE is_visible = 1 ORDER BY sort_order, id",
+        col = if ui_lang == "fr" { "fr" } else { "en" },
     ));
     let Ok(rows) = sqlx::query(&sql).fetch_all(db.pool()).await else {
         return Vec::new();
@@ -663,10 +664,10 @@ async fn load_sidebar_items(db: Option<&crate::db::Database>, ui_lang: &str) -> 
     let Some(db) = db else {
         return Vec::new();
     };
-    let col = if ui_lang == "fr" { "fr" } else { "en" };
-    let sql = db.q(&format!(
+    let sql = db.q(sql!(
         "SELECT id, label_{col} AS label, url, icon, is_separator, is_section_header, is_blank \
-         FROM {{sidebar_items}} WHERE is_visible = 1 ORDER BY sort_order, id"
+         FROM {sidebar_items} WHERE is_visible = 1 ORDER BY sort_order, id",
+        col = if ui_lang == "fr" { "fr" } else { "en" },
     ));
     let Ok(rows) = sqlx::query(&sql).fetch_all(db.pool()).await else {
         return Vec::new();
@@ -746,11 +747,11 @@ async fn load_user_menu_items(
     let Some(db) = db else {
         return default_user_menu_items(ui_lang);
     };
-    let col = if ui_lang == "fr" { "fr" } else { "en" };
-    let sql = db.q(&format!(
+    let sql = db.q(sql!(
         "SELECT id, type, system_key, COALESCE(NULLIF(label_{col}, ''), label_en, '') AS label, \
                 url, icon, is_visible, admin_only \
-         FROM {{user_menu_items}} ORDER BY sort_order, id"
+         FROM {user_menu_items} ORDER BY sort_order, id",
+        col = if ui_lang == "fr" { "fr" } else { "en" },
     ));
     let Ok(rows) = sqlx::query(&sql).fetch_all(db.pool()).await else {
         return default_user_menu_items(ui_lang);
@@ -784,10 +785,10 @@ async fn load_footer_links(
     let Some(db) = db else {
         return Vec::new();
     };
-    let col = if ui_lang == "fr" { "fr" } else { "en" };
-    let sql = db.q(&format!(
+    let sql = db.q(sql!(
         "SELECT id, label_{col} AS label, url, icon, column_num \
-         FROM {{footer_links}} ORDER BY sort_order, id"
+         FROM {footer_links} ORDER BY sort_order, id",
+        col = if ui_lang == "fr" { "fr" } else { "en" },
     ));
     let Ok(rows) = sqlx::query(&sql).fetch_all(db.pool()).await else {
         return Vec::new();

@@ -1,0 +1,24 @@
+{
+  "db_name": "MySQL",
+  "query": "SELECT column_num FROM `footer_links` WHERE id = ? LIMIT 1",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "column_num",
+        "type_info": {
+          "type": "Tiny",
+          "flags": "NOT_NULL",
+          "max_size": 4
+        }
+      }
+    ],
+    "parameters": {
+      "Right": 1
+    },
+    "nullable": [
+      false
+    ]
+  },
+  "hash": "b17f7a4bebdf2ec98915205c65b8e2f565e5cd3850b56567d477e5577acc4ac9"
+}

@@ -9,6 +9,7 @@ use integrations::rss::{
     escape_xml_text,
 };
 use serde::Deserialize;
+use sql_macros::sql;
 use sqlx::Row;
 
 use crate::auth::extractors::{OptionalConnectInfo, RequestMeta};
@@ -142,20 +143,20 @@ async fn load_rss_articles(db: Option<&crate::db::Database>, lang: &str) -> Vec<
     let Some(db) = db else {
         return Vec::new();
     };
-    let col = if lang == "fr" { "fr" } else { "en" };
-    let sql = db.q(&format!(
+    let sql = db.q(sql!(
         "SELECT n.slug, n.title_{col} AS title, n.excerpt_{col} AS excerpt, \
                 n.content_{col} AS content, n.image, \
                 CAST(n.published_at AS CHAR) AS published_at, \
                 CAST(n.created_at AS CHAR) AS created_at, \
                 c.name_{col} AS category_name \
-         FROM {{news}} n \
-         LEFT JOIN {{news_categories}} c ON n.category_id = c.id \
+         FROM {news} n \
+         LEFT JOIN {news_categories} c ON n.category_id = c.id \
          WHERE n.is_published = 1 \
            AND (n.published_at IS NULL OR n.published_at <= NOW()) \
            AND (c.is_hidden = 0 OR c.id IS NULL) \
          ORDER BY COALESCE(n.published_at, n.created_at) DESC \
-         LIMIT 20"
+         LIMIT 20",
+        col = if lang == "fr" { "fr" } else { "en" },
     ));
     let Ok(rows) = sqlx::query(&sql).fetch_all(db.pool()).await else {
         return Vec::new();

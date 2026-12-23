@@ -1,0 +1,12 @@
+{
+  "db_name": "MySQL",
+  "query": "INSERT INTO `users` (kc_sub, email, username) VALUES (?, ?, ?) ON DUPLICATE KEY UPDATE email = VALUES(email), username = VALUES(username)",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Right": 3
+    },
+    "nullable": []
+  },
+  "hash": "1542c8273b494e820b7e5e7fe0658c896c1f74f0b1377cd3bbb48009e1c4a7c0"
+}

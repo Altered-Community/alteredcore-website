@@ -1,0 +1,12 @@
+{
+  "db_name": "MySQL",
+  "query": "UPDATE `announcements` SET title_en = ?, title_fr = ?, text_en = ?, text_fr = ?, color = ?, icon = ?, sort_order = ?, link_url = ?, link_target = ?, link_label_en = ?, link_label_fr = ? WHERE id = ?",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Right": 12
+    },
+    "nullable": []
+  },
+  "hash": "022b79fa7b2bf71caee68d3ae437c1339b886d3501be8acc19a614b713c3db7e"
+}

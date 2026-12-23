@@ -1,0 +1,24 @@
+{
+  "db_name": "MySQL",
+  "query": "SELECT COUNT(*) AS n FROM ( (SELECT 1 AS found FROM `news` n LEFT JOIN `news_categories` c ON n.category_id = c.id WHERE n.is_published = 1 AND (n.published_at IS NULL OR n.published_at <= NOW()) AND (c.is_hidden = 0 OR c.id IS NULL) AND n.category_id = ?) UNION ALL (SELECT 1 AS found FROM `rss_cache` rc JOIN `rss_feeds` f ON f.id = rc.feed_id AND f.is_visible = 1 LEFT JOIN `news_categories` c ON c.id = f.category_id WHERE (rc.lang = '' OR rc.lang = ?) AND (c.is_hidden = 0 OR c.id IS NULL) AND f.category_id = ?) ) AS merged",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "n",
+        "type_info": {
+          "type": "LongLong",
+          "flags": "NOT_NULL | BINARY",
+          "max_size": 21
+        }
+      }
+    ],
+    "parameters": {
+      "Right": 3
+    },
+    "nullable": [
+      false
+    ]
+  },
+  "hash": "da2ef3293b1ef72a377abf95c30d4b9ed52cbed97f3f71b4004a39d66593331f"
+}

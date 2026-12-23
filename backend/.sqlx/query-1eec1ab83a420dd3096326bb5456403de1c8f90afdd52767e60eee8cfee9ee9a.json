@@ -1,0 +1,12 @@
+{
+  "db_name": "MySQL",
+  "query": "UPDATE `users` SET kc_remember_epoch = IF(kc_refresh_token IS NULL OR kc_remember_epoch IS NULL, ?, kc_remember_epoch), kc_refresh_token = ?, kc_token_expiry = ? WHERE id = ?",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Right": 4
+    },
+    "nullable": []
+  },
+  "hash": "1eec1ab83a420dd3096326bb5456403de1c8f90afdd52767e60eee8cfee9ee9a"
+}

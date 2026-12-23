@@ -1,0 +1,34 @@
+{
+  "db_name": "MySQL",
+  "query": "SELECT email, lang_pref FROM `users` WHERE id = ? LIMIT 1",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "email",
+        "type_info": {
+          "type": "VarString",
+          "flags": "MULTIPLE_KEY",
+          "max_size": 1020
+        }
+      },
+      {
+        "ordinal": 1,
+        "name": "lang_pref",
+        "type_info": {
+          "type": "VarString",
+          "flags": "",
+          "max_size": 20
+        }
+      }
+    ],
+    "parameters": {
+      "Right": 1
+    },
+    "nullable": [
+      true,
+      true
+    ]
+  },
+  "hash": "66cf30b3d0fb9480f015839a8727d5aee1781faf724fd8a45aa9c1d6bf3c3b31"
+}

@@ -1,0 +1,12 @@
+{
+  "db_name": "MySQL",
+  "query": "UPDATE `plugin_dcv_decks` SET active = 1 - active WHERE id = ?",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Right": 1
+    },
+    "nullable": []
+  },
+  "hash": "6f26d46a957d73937c178bdaf8dc8139651e9763ad635919e85cbc450724f3a8"
+}

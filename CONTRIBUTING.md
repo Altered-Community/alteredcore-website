@@ -77,6 +77,11 @@ Pushing to `main` automatically verifies and publishes `ghcr.io/altered-re-union
 - **Comments in English.**
 - **Interface: the design system.** Every screen (public and `/admin/*`) uses `design-system/` (`--ac-*` tokens, `ac-*` classes, Angular `frontend/src/app/ui/` primitives, Lucide icons) — read [design-system/README.md](design-system/README.md) before writing UI code.
 - **Security first.** Enforce CSRF (`X-CSRF-Token`) on all mutating endpoints, fail-closed SSRF DNS pinning on user/DB-configured URLs, allowlist SVG sanitization, and parameterized SQLx queries everywhere.
+- **SQL checked at compile time.** Every query goes through `sql!`, which refuses to compile an unknown table or column. The build needs no database: queries are described in `backend/.sqlx`. After changing a query or the schema (`sql/`), regenerate it on an empty MySQL 8.0 and commit the result; CI fails when it is out of date:
+  ```bash
+  docker run -d --name sqlx-check -e MYSQL_ROOT_PASSWORD=test -e MYSQL_DATABASE=sqlx_check -p 53306:3306 mysql:8.0
+  DATABASE_URL=mysql://root:test@127.0.0.1:53306/sqlx_check backend/sqlx-prepare.sh
+  ```
 
 ---
 

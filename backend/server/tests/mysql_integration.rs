@@ -16,8 +16,13 @@ use tower::ServiceExt;
 
 use alteredcore_server::auth::session::{SessionData, SessionStore, unix_now};
 use alteredcore_server::db::settings::SettingsCache;
-use alteredcore_server::db::{AdvisoryLockGuard, Database};
+use alteredcore_server::db::{AdvisoryLockGuard, Database, rewrite_table_placeholders};
 use common::{TestHarness, extract_set_cookie, read_json};
+
+/// SQL written by a test, outside the compile-time check of `sql!`.
+fn raw_sql(db: &Database, sql: &str) -> String {
+    rewrite_table_placeholders(sql, db.prefix())
+}
 
 fn repo_root() -> PathBuf {
     // server -> backend -> alteredcore-website
@@ -152,7 +157,7 @@ async fn mysql_settings_cache_cold_set_atomic_set_many_and_invalidate() {
     let (db_name, db, _tmp) = setup_bootstrapped_db(&url, prefix).await;
 
     // Seed initial rows directly in MySQL
-    let seed_sql = db.q("INSERT INTO {site_settings} (`key`, `value`) VALUES (?, ?), (?, ?)");
+    let seed_sql = raw_sql(&db, "INSERT INTO {site_settings} (`key`, `value`) VALUES (?, ?), (?, ?)");
     sqlx::query(&seed_sql)
         .bind("alpha")
         .bind("1")
@@ -184,12 +189,12 @@ async fn mysql_settings_cache_cold_set_atomic_set_many_and_invalidate() {
 
     // Verify both rows exist directly in MySQL
     let db_alpha: String =
-        sqlx::query_scalar(&db.q("SELECT `value` FROM {site_settings} WHERE `key` = 'alpha'"))
+        sqlx::query_scalar(&raw_sql(&db, "SELECT `value` FROM {site_settings} WHERE `key` = 'alpha'"))
             .fetch_one(db.pool())
             .await
             .unwrap();
     let db_delta: String =
-        sqlx::query_scalar(&db.q("SELECT `value` FROM {site_settings} WHERE `key` = 'delta'"))
+        sqlx::query_scalar(&raw_sql(&db, "SELECT `value` FROM {site_settings} WHERE `key` = 'delta'"))
             .fetch_one(db.pool())
             .await
             .unwrap();
@@ -197,7 +202,7 @@ async fn mysql_settings_cache_cold_set_atomic_set_many_and_invalidate() {
     assert_eq!(db_delta, "4");
 
     // Mutate DB behind cache's back; warm cache stays stale until invalidate()
-    sqlx::query(&db.q("UPDATE {site_settings} SET `value` = '99' WHERE `key` = 'beta'"))
+    sqlx::query(&raw_sql(&db, "UPDATE {site_settings} SET `value` = '99' WHERE `key` = 'beta'"))
         .execute(db.pool())
         .await
         .unwrap();
@@ -229,7 +234,7 @@ async fn mysql_lazy_anonymous_sessions_persistence_and_batched_cleanup() {
     let cookie_name = h.state.config.session_cookie_name();
 
     let count_sessions = || async {
-        sqlx::query_scalar::<_, i64>(&db.q("SELECT COUNT(*) FROM {sessions}"))
+        sqlx::query_scalar::<_, i64>(&raw_sql(&db, "SELECT COUNT(*) FROM {sessions}"))
             .fetch_one(db.pool())
             .await
             .unwrap()
@@ -311,7 +316,7 @@ async fn mysql_lazy_anonymous_sessions_persistence_and_batched_cleanup() {
     for chunk_start in (0..total_expired).step_by(200) {
         let chunk_end = (chunk_start + 200).min(total_expired);
         let placeholders = vec!["(?, NULL, '{}', ?)"; chunk_end - chunk_start].join(",");
-        let sql = db.q(&format!(
+        let sql = raw_sql(&db, &format!(
             "INSERT INTO {{sessions}} (id, user_id, data, expires_at) VALUES {placeholders}"
         ));
         let mut q = sqlx::query(&sql);
@@ -356,21 +361,21 @@ async fn mysql_admin_crud_rbac_and_chrome_no_insert_side_effects() {
     let h = TestHarness::new_with_db(db.clone(), prefix, HashMap::new()).await;
 
     // 1. Banner & sidebar GET on empty tables have ZERO INSERT side-effects
-    let banner_before: i64 = sqlx::query_scalar(&db.q("SELECT COUNT(*) FROM {banner}"))
+    let banner_before: i64 = sqlx::query_scalar(&raw_sql(&db, "SELECT COUNT(*) FROM {banner}"))
         .fetch_one(db.pool())
         .await
         .unwrap();
-    let sidebar_before: i64 = sqlx::query_scalar(&db.q("SELECT COUNT(*) FROM {sidebar_items}"))
+    let sidebar_before: i64 = sqlx::query_scalar(&raw_sql(&db, "SELECT COUNT(*) FROM {sidebar_items}"))
         .fetch_one(db.pool())
         .await
         .unwrap();
     assert_eq!(h.admin_get("/api/v1/admin/banner").await.status(), StatusCode::OK);
     assert_eq!(h.admin_get("/api/v1/admin/sidebar").await.status(), StatusCode::OK);
-    let banner_after: i64 = sqlx::query_scalar(&db.q("SELECT COUNT(*) FROM {banner}"))
+    let banner_after: i64 = sqlx::query_scalar(&raw_sql(&db, "SELECT COUNT(*) FROM {banner}"))
         .fetch_one(db.pool())
         .await
         .unwrap();
-    let sidebar_after: i64 = sqlx::query_scalar(&db.q("SELECT COUNT(*) FROM {sidebar_items}"))
+    let sidebar_after: i64 = sqlx::query_scalar(&raw_sql(&db, "SELECT COUNT(*) FROM {sidebar_items}"))
         .fetch_one(db.pool())
         .await
         .unwrap();
@@ -627,7 +632,7 @@ async fn mysql_admin_crud_rbac_and_chrome_no_insert_side_effects() {
             .map(i64::to_string)
             .collect::<Vec<_>>()
             .join(",");
-        let rows = sqlx::query(&db.q(&format!(
+        let rows = sqlx::query(&raw_sql(&db, &format!(
             "SELECT label_en FROM {{nav_items}} WHERE id IN ({ids_csv}) ORDER BY sort_order ASC, id ASC"
         )))
         .fetch_all(db.pool())
@@ -1057,21 +1062,23 @@ async fn mysql_dashboard_parallel_conditional_aggregation() {
         "projects",
         "community_builders",
     ] {
-        sqlx::query(&db.q(&format!("DELETE FROM {{{tbl}}}")))
+        sqlx::query(&raw_sql(&db, &format!("DELETE FROM {{{tbl}}}")))
             .execute(db.pool())
             .await
             .unwrap();
     }
 
     // Seed 2 categories & 3 news items (2 published, 1 draft)
-    sqlx::query(&db.q(
+    sqlx::query(&raw_sql(
+        &db,
         "INSERT INTO {news_categories} (id, name_en, name_fr, slug) VALUES \
          (1, 'News', 'Actus', 'news'), (2, 'Lore', 'Lore', 'lore')",
     ))
     .execute(db.pool())
     .await
     .unwrap();
-    sqlx::query(&db.q(
+    sqlx::query(&raw_sql(
+        &db,
         "INSERT INTO {news} (category_id, slug, title_en, title_fr, content_en, content_fr, is_published) VALUES \
          (1, 'pub-1', 'Pub 1', 'Pub 1', '<p>1</p>', '<p>1</p>', 1), \
          (1, 'pub-2', 'Pub 2', 'Pub 2', '<p>2</p>', '<p>2</p>', 1), \
@@ -1082,7 +1089,8 @@ async fn mysql_dashboard_parallel_conditional_aggregation() {
     .unwrap();
 
     // Seed 2 KC users + 1 local user (on top of 1 seeded admin = 4 total)
-    sqlx::query(&db.q(
+    sqlx::query(&raw_sql(
+        &db,
         "INSERT INTO {users} (kc_sub, email, username, is_admin) VALUES \
          ('kc-1', 'u1@example.com', 'kcuser1', 0), \
          ('kc-2', 'u2@example.com', 'kcuser2', 0), \
@@ -1099,7 +1107,8 @@ async fn mysql_dashboard_parallel_conditional_aggregation() {
     let d_20 = (today - ChronoDuration::days(20)).format("%Y-%m-%d").to_string();
     let d_40 = (today - ChronoDuration::days(40)).format("%Y-%m-%d").to_string();
 
-    sqlx::query(&db.q(
+    sqlx::query(&raw_sql(
+        &db,
         "INSERT INTO {page_views} (page, date, views) VALUES \
          ('home', ?, 10), ('news', ?, 4), \
          ('home', ?, 20), ('home', ?, 7), ('news', ?, 99)",
@@ -1114,7 +1123,8 @@ async fn mysql_dashboard_parallel_conditional_aggregation() {
     .unwrap();
 
     // Seed visitor_log with overlapping visitor IDs to verify COUNT(DISTINCT)
-    sqlx::query(&db.q(
+    sqlx::query(&raw_sql(
+        &db,
         "INSERT INTO {visitor_log} (visitor_id, date) VALUES \
          ('v1', ?), ('v2', ?), \
          ('v1', ?), ('v3', ?), \
@@ -1132,14 +1142,16 @@ async fn mysql_dashboard_parallel_conditional_aggregation() {
     .unwrap();
 
     // Pending project & community builder
-    sqlx::query(&db.q(
+    sqlx::query(&raw_sql(
+        &db,
         "INSERT INTO {projects} (title, url, is_approved, is_visible, submitted_by) \
          VALUES ('Pending Tool', 'https://example.org/p', 0, 1, 'bob')",
     ))
     .execute(db.pool())
     .await
     .unwrap();
-    sqlx::query(&db.q(
+    sqlx::query(&raw_sql(
+        &db,
         "INSERT INTO {community_builders} (title, url, is_visible) \
          VALUES ('Hidden Builder', 'https://example.org/b', 0)",
     ))

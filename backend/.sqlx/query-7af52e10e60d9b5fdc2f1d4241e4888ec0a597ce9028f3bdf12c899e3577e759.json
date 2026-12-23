@@ -1,0 +1,24 @@
+{
+  "db_name": "MySQL",
+  "query": "SELECT active FROM `plugin_dcv_decks` WHERE id = ?",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "active",
+        "type_info": {
+          "type": "Tiny",
+          "flags": "NOT_NULL",
+          "max_size": 1
+        }
+      }
+    ],
+    "parameters": {
+      "Right": 1
+    },
+    "nullable": [
+      false
+    ]
+  },
+  "hash": "7af52e10e60d9b5fdc2f1d4241e4888ec0a597ce9028f3bdf12c899e3577e759"
+}

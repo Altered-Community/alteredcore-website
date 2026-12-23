@@ -8,6 +8,7 @@ use content_html::raw_url_encode;
 use deck_image::CardRef;
 use safe_http::{SafeHttpPolicy, SystemDnsResolver, resolve_safe_url};
 use serde_json::{Map, Value, json};
+use sql_macros::sql;
 use sqlx::Row;
 
 use crate::api::{API_JSON_MAX_BODY, decode_json_body};
@@ -120,10 +121,10 @@ struct DcvDeckRow {
 }
 
 async fn load_active_decks(db: &Database) -> Vec<DcvDeckRow> {
-    let sql = db.q(
+    let sql = db.q(sql!(
         "SELECT id, faction, hero, author, difficulty, archetype, url, deck_uuid, explanation, data \
-         FROM {plugin_dcv_decks} WHERE active = 1 ORDER BY position ASC",
-    );
+         FROM {plugin_dcv_decks} WHERE active = 1 ORDER BY position ASC"
+    ));
     sqlx::query(&sql)
         .fetch_all(db.pool())
         .await
@@ -265,7 +266,7 @@ async fn fill_missing_decks(
 
     let (base, http) = resolve_decks_api_target(state, settings).await;
     let mut refreshed = 0usize;
-    let upd_sql = db.q("UPDATE {plugin_dcv_decks} SET data = ?, fetched_at = NOW() WHERE id = ?");
+    let upd_sql = db.q(sql!("UPDATE {plugin_dcv_decks} SET data = ?, fetched_at = NOW() WHERE id = ?"));
 
     for d in &missing {
         let enc_uuid = raw_url_encode(&d.deck_uuid);
@@ -321,11 +322,11 @@ async fn fill_missing_decks(
 }
 
 async fn count_placed_votes(db: &Database, user_id: i64) -> i64 {
-    let sql = db.q(
-        "SELECT COUNT(*) FROM {plugin_dcv_votes} v \
+    let sql = db.q(sql!(
+        "SELECT COUNT(*) AS n FROM {plugin_dcv_votes} v \
          JOIN {plugin_dcv_decks} d ON d.id = v.deck_id \
-         WHERE v.user_id = ? AND v.tier IS NOT NULL AND d.active = 1",
-    );
+         WHERE v.user_id = ? AND v.tier IS NOT NULL AND d.active = 1"
+    ));
     sqlx::query_scalar::<_, i64>(&sql)
         .bind(user_id)
         .fetch_one(db.pool())
@@ -403,9 +404,9 @@ pub async fn handle_state(
         }
 
         if user_id > 0 {
-            let v_sql = db.q(
-                "SELECT deck_id, tier, frustrating FROM {plugin_dcv_votes} WHERE user_id = ?",
-            );
+            let v_sql = db.q(sql!(
+                "SELECT deck_id, tier, frustrating FROM {plugin_dcv_votes} WHERE user_id = ?"
+            ));
             if let Ok(vrows) = sqlx::query(&v_sql).bind(user_id).fetch_all(db.pool()).await {
                 for vr in vrows {
                     let did: String = vr.try_get("deck_id").unwrap_or_default();
@@ -562,7 +563,7 @@ pub async fn handle_vote(
             .into_response();
     };
 
-    let exists_sql = db.q("SELECT 1 FROM {plugin_dcv_decks} WHERE id = ? AND active = 1 LIMIT 1");
+    let exists_sql = db.q(sql!("SELECT 1 AS found FROM {plugin_dcv_decks} WHERE id = ? AND active = 1 LIMIT 1"));
     let exists = sqlx::query(&exists_sql)
         .bind(deck_id)
         .fetch_optional(db.pool())
@@ -579,7 +580,7 @@ pub async fn handle_vote(
     }
 
     let ok = if tier.is_none() && !frustrating {
-        let del = db.q("DELETE FROM {plugin_dcv_votes} WHERE user_id = ? AND deck_id = ?");
+        let del = db.q(sql!("DELETE FROM {plugin_dcv_votes} WHERE user_id = ? AND deck_id = ?"));
         sqlx::query(&del)
             .bind(user_id)
             .bind(deck_id)
@@ -587,10 +588,10 @@ pub async fn handle_vote(
             .await
             .is_ok()
     } else {
-        let ins = db.q(
+        let ins = db.q(sql!(
             "INSERT INTO {plugin_dcv_votes} (user_id, deck_id, tier, frustrating) VALUES (?, ?, ?, ?) \
-             ON DUPLICATE KEY UPDATE tier = VALUES(tier), frustrating = VALUES(frustrating)",
-        );
+             ON DUPLICATE KEY UPDATE tier = VALUES(tier), frustrating = VALUES(frustrating)"
+        ));
         sqlx::query(&ins)
             .bind(user_id)
             .bind(deck_id)

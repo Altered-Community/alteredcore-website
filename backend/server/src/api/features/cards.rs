@@ -18,6 +18,7 @@ use axum::response::{IntoResponse, Response};
 use regex::Regex;
 use serde::Serialize;
 use serde_json::{Map, Value, json};
+use sql_macros::sql;
 use sqlx::Row;
 
 use crate::api::features::{MultiQuery, ServiceCallResult, authed_service_request};
@@ -762,11 +763,11 @@ pub async fn handle_community_builders(
         return (StatusCode::OK, axum::Json(json!([]))).into_response();
     };
 
-    let sql = db.q(
+    let sql = db.q(sql!(
         "SELECT title, desc_en, desc_fr, image, url \
          FROM {community_builders} \
-         WHERE is_visible = 1 ORDER BY sort_order ASC, created_at ASC",
-    );
+         WHERE is_visible = 1 ORDER BY sort_order ASC, created_at ASC"
+    ));
     let rows = match sqlx::query(&sql).fetch_all(db.pool()).await {
         Ok(r) => r,
         Err(_) => {

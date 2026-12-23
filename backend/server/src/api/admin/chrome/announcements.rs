@@ -7,6 +7,7 @@ use axum::http::StatusCode;
 use regex::Regex;
 use serde::Deserialize;
 use serde_json::{Value, json};
+use sql_macros::sql;
 
 use crate::db::Database;
 use crate::error::AppError;
@@ -143,12 +144,12 @@ async fn save_announcement_impl(
     }
 
     let saved_id = if let Some(aid) = id {
-        let sql = db.q(
+        let sql = db.q(sql!(
             "UPDATE {announcements} \
              SET title_en = ?, title_fr = ?, text_en = ?, text_fr = ?, color = ?, icon = ?, \
                  sort_order = ?, link_url = ?, link_target = ?, link_label_en = ?, link_label_fr = ? \
-             WHERE id = ?",
-        );
+             WHERE id = ?"
+        ));
         sqlx::query(&sql)
             .bind(&title_en)
             .bind(&title_fr)
@@ -166,12 +167,12 @@ async fn save_announcement_impl(
             .await?;
         aid
     } else {
-        let sql = db.q(
+        let sql = db.q(sql!(
             "INSERT INTO {announcements} \
              (title_en, title_fr, text_en, text_fr, color, icon, sort_order, \
               link_url, link_target, link_label_en, link_label_fr) \
-             VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
-        );
+             VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)"
+        ));
         sqlx::query(&sql)
             .bind(&title_en)
             .bind(&title_fr)
@@ -224,7 +225,7 @@ pub(super) async fn toggle_announcement_active(
     Path(id): Path<i64>,
 ) -> Result<Json<Value>, AppError> {
     let db = admin.db();
-    let sel = db.q("SELECT is_active FROM {announcements} WHERE id = ? LIMIT 1");
+    let sel = db.q(sql!("SELECT is_active FROM {announcements} WHERE id = ? LIMIT 1"));
     let Some(cur) = sqlx::query_scalar::<_, i8>(&sel)
         .bind(id)
         .fetch_optional(db.pool())
@@ -240,13 +241,13 @@ pub(super) async fn toggle_announcement_active(
     let next_active = cur == 0;
     if next_active {
         let mut tx = db.pool().begin().await?;
-        let clear = db.q("UPDATE {announcements} SET is_active = 0");
+        let clear = db.q(sql!("UPDATE {announcements} SET is_active = 0"));
         sqlx::query(&clear).execute(&mut *tx).await?;
-        let act = db.q("UPDATE {announcements} SET is_active = 1 WHERE id = ?");
+        let act = db.q(sql!("UPDATE {announcements} SET is_active = 1 WHERE id = ?"));
         sqlx::query(&act).bind(id).execute(&mut *tx).await?;
         tx.commit().await?;
     } else {
-        let deact = db.q("UPDATE {announcements} SET is_active = 0 WHERE id = ?");
+        let deact = db.q(sql!("UPDATE {announcements} SET is_active = 0 WHERE id = ?"));
         sqlx::query(&deact).bind(id).execute(db.pool()).await?;
     }
     Ok(Json(json!({ "id": id, "isActive": next_active })))
@@ -257,7 +258,7 @@ pub(super) async fn delete_announcement(
     Path(id): Path<i64>,
 ) -> Result<Json<Value>, AppError> {
     let db = admin.db();
-    let del = db.q("DELETE FROM {announcements} WHERE id = ?");
+    let del = db.q(sql!("DELETE FROM {announcements} WHERE id = ?"));
     let r = sqlx::query(&del).bind(id).execute(db.pool()).await?;
     if r.rows_affected() > 0 {
         Ok(Json(json!({ "ok": true })))

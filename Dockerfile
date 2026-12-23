@@ -50,6 +50,7 @@ COPY backend/crates/deckfmt/Cargo.toml ./crates/deckfmt/
 COPY backend/crates/events-sync/Cargo.toml ./crates/events-sync/
 COPY backend/crates/integrations/Cargo.toml ./crates/integrations/
 COPY backend/crates/safe-http/Cargo.toml ./crates/safe-http/
+COPY backend/crates/sql-macros/Cargo.toml ./crates/sql-macros/
 COPY backend/crates/stack-tools/Cargo.toml ./crates/stack-tools/
 
 RUN mkdir -p \
@@ -60,6 +61,7 @@ RUN mkdir -p \
         crates/events-sync/src \
         crates/integrations/src \
         crates/safe-http/src \
+        crates/sql-macros/src \
         crates/stack-tools/src \
  && touch \
         server/src/lib.rs \
@@ -69,6 +71,7 @@ RUN mkdir -p \
         crates/events-sync/src/lib.rs \
         crates/integrations/src/lib.rs \
         crates/safe-http/src/lib.rs \
+        crates/sql-macros/src/lib.rs \
         crates/stack-tools/src/lib.rs \
  && printf 'fn main() {}\n' > server/src/main.rs
 
@@ -79,7 +82,9 @@ RUN --mount=type=cache,id=cargo-registry,target=/usr/local/cargo/registry,sharin
 
 # 2b. Copy real sources and compile-time embedded JSON assets
 # (`include_str!` in server/src/policy/features.rs and server/src/api/features/cards.rs).
+# `.sqlx` describes every query to `sql!`, which checks them without a database.
 COPY backend/crates ./crates
+COPY backend/.sqlx ./.sqlx
 COPY backend/server/src ./server/src
 COPY includes/features-manifest.json /workspace/alteredcore-website/includes/features-manifest.json
 COPY features/cards/data/keyword_codes.json /workspace/alteredcore-website/features/cards/data/keyword_codes.json
@@ -96,6 +101,7 @@ RUN --mount=type=cache,id=cargo-registry,target=/usr/local/cargo/registry,sharin
         crates/events-sync/src/lib.rs \
         crates/integrations/src/lib.rs \
         crates/safe-http/src/lib.rs \
+        crates/sql-macros/src/lib.rs \
         crates/stack-tools/src/lib.rs \
  && cargo build --release --locked -p alteredcore-server \
  && mkdir -p /out \

@@ -1,4 +1,5 @@
 use serde_json::{Value, json};
+use sql_macros::sql;
 use sqlx::Row;
 
 use crate::db::Database;
@@ -10,10 +11,10 @@ pub async fn load_page_detail(
     id: i64,
     is_core_spa: fn(&str) -> bool,
 ) -> Result<Option<Value>, sqlx::Error> {
-    let sql = db.q(
+    let sql = db.q(sql!(
         "SELECT id, slug, type, title_en, title_fr, content_en, content_fr, is_visible, sort_order \
-         FROM {pages} WHERE id = ? LIMIT 1",
-    );
+         FROM {pages} WHERE id = ? LIMIT 1"
+    ));
     let Some(r) = sqlx::query(&sql).bind(id).fetch_optional(db.pool()).await? else {
         return Ok(None);
     };
@@ -40,14 +41,14 @@ pub async fn page_slug_exists(
     exclude_id: Option<i64>,
 ) -> Result<bool, sqlx::Error> {
     let row = if let Some(eid) = exclude_id {
-        let sql = db.q("SELECT id FROM {pages} WHERE slug = ? AND id != ? LIMIT 1");
+        let sql = db.q(sql!("SELECT id FROM {pages} WHERE slug = ? AND id != ? LIMIT 1"));
         sqlx::query_scalar::<_, i64>(&sql)
             .bind(slug)
             .bind(eid)
             .fetch_optional(db.pool())
             .await?
     } else {
-        let sql = db.q("SELECT id FROM {pages} WHERE slug = ? LIMIT 1");
+        let sql = db.q(sql!("SELECT id FROM {pages} WHERE slug = ? LIMIT 1"));
         sqlx::query_scalar::<_, i64>(&sql)
             .bind(slug)
             .fetch_optional(db.pool())

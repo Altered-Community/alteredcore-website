@@ -1,6 +1,7 @@
 use std::sync::OnceLock;
 
 use regex::Regex;
+use sql_macros::sql;
 
 use crate::auth::cipher::random_hex;
 use crate::auth::extractors::SessionContext;
@@ -77,17 +78,17 @@ pub(super) async fn track_page_view(state: &HostState, ctx: &mut SessionContext,
         clean_page.as_str()
     };
 
-    let pv_sql = db.q(
+    let pv_sql = db.q(sql!(
         "INSERT INTO {page_views} (page, date, views) VALUES (?, CURDATE(), 1) \
-         ON DUPLICATE KEY UPDATE views = views + 1",
-    );
+         ON DUPLICATE KEY UPDATE views = views + 1"
+    ));
     if let Err(err) = sqlx::query(&pv_sql).bind(page).execute(db.pool()).await {
         tracing::warn!(page, error = %err, "record page_view failed");
     }
 
     if !visitor_id.is_empty() {
         let vl_sql =
-            db.q("INSERT IGNORE INTO {visitor_log} (visitor_id, date) VALUES (?, CURDATE())");
+            db.q(sql!("INSERT IGNORE INTO {visitor_log} (visitor_id, date) VALUES (?, CURDATE())"));
         if let Err(err) = sqlx::query(&vl_sql)
             .bind(&visitor_id)
             .execute(db.pool())

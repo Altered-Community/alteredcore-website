@@ -1,0 +1,12 @@
+{
+  "db_name": "MySQL",
+  "query": "INSERT INTO `user_groups` (name, slug, color, icon, can_access_admin, can_create, can_edit, can_publish, can_delete, can_readonly_all, can_preview) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Right": 11
+    },
+    "nullable": []
+  },
+  "hash": "153dcd6378ed7d5b29a417d878cac97635d58f3c507019b7b8d9ada765f390ab"
+}

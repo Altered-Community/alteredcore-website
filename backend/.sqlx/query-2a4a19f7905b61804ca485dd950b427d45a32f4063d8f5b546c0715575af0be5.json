@@ -1,0 +1,24 @@
+{
+  "db_name": "MySQL",
+  "query": "SELECT image FROM `projects` WHERE id = ? LIMIT 1",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "image",
+        "type_info": {
+          "type": "VarString",
+          "flags": "",
+          "max_size": 2000
+        }
+      }
+    ],
+    "parameters": {
+      "Right": 1
+    },
+    "nullable": [
+      true
+    ]
+  },
+  "hash": "2a4a19f7905b61804ca485dd950b427d45a32f4063d8f5b546c0715575af0be5"
+}

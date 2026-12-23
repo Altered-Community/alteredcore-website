@@ -1,0 +1,24 @@
+{
+  "db_name": "MySQL",
+  "query": "SELECT COUNT(*) AS n FROM `users` u WHERE 1 = 1 AND (u.username LIKE ? OR u.email LIKE ? OR u.admin_username LIKE ?) AND u.group_id IS NULL",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "n",
+        "type_info": {
+          "type": "LongLong",
+          "flags": "NOT_NULL | BINARY",
+          "max_size": 21
+        }
+      }
+    ],
+    "parameters": {
+      "Right": 3
+    },
+    "nullable": [
+      false
+    ]
+  },
+  "hash": "f1e3fe3d97c245585f33d696ba088ff8cbe67fd024eed27363689304b216caf4"
+}

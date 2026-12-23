@@ -1,0 +1,34 @@
+{
+  "db_name": "MySQL",
+  "query": "SELECT image, deckbuilder_logo FROM `community_builders` WHERE id = ? LIMIT 1",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "image",
+        "type_info": {
+          "type": "VarString",
+          "flags": "",
+          "max_size": 2000
+        }
+      },
+      {
+        "ordinal": 1,
+        "name": "deckbuilder_logo",
+        "type_info": {
+          "type": "VarString",
+          "flags": "",
+          "max_size": 2000
+        }
+      }
+    ],
+    "parameters": {
+      "Right": 1
+    },
+    "nullable": [
+      true,
+      true
+    ]
+  },
+  "hash": "a4dfdf30267915001f7d1fed460ef0cb123e9831f4a2cdda8fc391c33be26b0e"
+}

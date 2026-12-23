@@ -1,0 +1,12 @@
+{
+  "db_name": "MySQL",
+  "query": "UPDATE `projects` SET category_id = ?, title = ?, description = ?, url = ?, image = ?, submitted_by = ?, source = ?, is_approved = ?, is_visible = ?, sort_order = ? WHERE id = ?",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Right": 11
+    },
+    "nullable": []
+  },
+  "hash": "c8cb1d4922e1cd9a337b04a100aae537f5e4c53cbc2b85f82220159b6a92d8bd"
+}

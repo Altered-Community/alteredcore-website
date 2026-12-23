@@ -4,7 +4,8 @@ Unified **Rust 1.100** (Axum 0.8 + Tokio + SQLx MySQL 8.0) backend and **Angular
 
 - **Rust Backend (`backend/`)**:
   - `backend/server/` (`alteredcore-server`): unified HTTP server & CLI (`serve`, `bootstrap`, `migrate`, `seed`, `seed-decks`, `mirror-prod`). Serves the Angular 22 SPA shell (`/` + `/pages/*` + `/admin/*` with `#ac-bootstrap`, `frontend/dist/app-manifest.json`, server-side SEO/OG), Site BFF (`/api/v1/site/*`), Admin REST API (`/api/v1/admin/*`), Feature APIs (`/api/{domain}/*` + `/papi/*`), Service Proxy (`/api/v1/services/{service}/*`), Auth (`/auth/*`), and PWA/RSS/static assets. Card search is a separate service, [`SearchApi`](https://github.com/Altered-Re-Union/SearchApi) (`UNIQUES_API_URL`): the SPA calls it directly, the server through `backend/server/src/search.rs`.
-  - `backend/crates/`: reusable domain crates (`content-html`, `deck-image`, `deckfmt`, `events-sync`, `integrations`, `safe-http`, `stack-tools`).
+  - `backend/crates/`: reusable domain crates (`content-html`, `deck-image`, `deckfmt`, `events-sync`, `integrations`, `safe-http`, `sql-macros`, `stack-tools`).
+  - **SQL**: write every query as `db.q(sql!("… {table} …"))`. `sql!` (`backend/crates/sql-macros`) checks it against the schema at compile time, through `sqlx::query!` and the committed `backend/.sqlx`; varying parts are literals (`filter = if … { "…" } else { "" }`) or `ids = placeholders(n)`. After changing a query or `sql/`, run `backend/sqlx-prepare.sh` (needs an empty MySQL 8.0) and commit `backend/.sqlx`.
   - Follow Rust 2018+ module layout (`foo.rs` + `foo/`, never create `mod.rs`).
 - **Unified Angular 22 SPA (`frontend/`)**: standalone/signals SPA serving **both** public pages and `/admin/*` (including native Card Referential / Card Forge) with document-level design-system CSS, zero Shadow DOM, and zero Bootstrap.
 - **Domain vocabulary**: when naming models, endpoints, or concepts, consult `GLOSSARY.md`.

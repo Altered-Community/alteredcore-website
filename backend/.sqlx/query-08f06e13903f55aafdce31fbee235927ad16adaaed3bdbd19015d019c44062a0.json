@@ -1,0 +1,12 @@
+{
+  "db_name": "MySQL",
+  "query": "UPDATE `nav_items` SET parent_id = ?, label_en = ?, label_fr = ?, description_en = ?, description_fr = ?, url = ?, icon = ?, sort_order = ?, is_visible = ?, is_iframe = ?, is_blank = ?, is_fullwidth = ?, hide_label = ?, is_separator = ?, is_section_header = ? WHERE id = ?",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Right": 16
+    },
+    "nullable": []
+  },
+  "hash": "08f06e13903f55aafdce31fbee235927ad16adaaed3bdbd19015d019c44062a0"
+}

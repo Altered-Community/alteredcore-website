@@ -1,0 +1,12 @@
+{
+  "db_name": "MySQL",
+  "query": "UPDATE `pages` SET is_visible = ? WHERE id = ?",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Right": 2
+    },
+    "nullable": []
+  },
+  "hash": "3085ecf50312257a817dd87b0248bf051e845abe70d81b2a53505403737a0b8b"
+}

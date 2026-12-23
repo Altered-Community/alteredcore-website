@@ -1,5 +1,6 @@
 pub mod settings;
 
+use std::borrow::Cow;
 use std::time::Duration;
 
 use anyhow::{Context, Result};
@@ -159,8 +160,8 @@ impl Database {
     }
 
     /// Rewrite `{tablename}` placeholders to `` `<prefix>tablename` ``, matching PHP `q()`.
-    pub fn q(&self, sql: &str) -> String {
-        rewrite_table_placeholders(sql, &self.prefix)
+    pub fn q(&self, sql: Sql) -> String {
+        rewrite_table_placeholders(&sql.0, &self.prefix)
     }
 
     /// Ping the database for readiness checks.
@@ -171,6 +172,33 @@ impl Database {
             .context("database ping failed")?;
         Ok(())
     }
+}
+
+/// SQL text checked against the schema at compile time. Only `sql!` builds it, so [`Database::q`] cannot run
+/// a query the compiler has not verified.
+#[derive(Debug, Clone)]
+pub struct Sql(Cow<'static, str>);
+
+impl Sql {
+    /// Called by `sql!`, not by hand.
+    #[doc(hidden)]
+    pub const fn checked(template: &'static str) -> Self {
+        Self(Cow::Borrowed(template))
+    }
+
+    /// Called by `sql!`, not by hand: fills the varying parts in order, as the macro did to check them.
+    #[doc(hidden)]
+    pub fn assembled(template: &'static str, parts: &[(&str, Cow<'static, str>)]) -> Self {
+        let sql = parts.iter().fold(template.to_string(), |sql, (name, value)| {
+            sql.replace(&format!("{{{name}}}"), value)
+        });
+        Self(Cow::Owned(sql))
+    }
+}
+
+/// `?,?,…`, the list `sql!` writes for `placeholders(n)`.
+pub fn placeholders(n: usize) -> String {
+    vec!["?"; n].join(",")
 }
 
 /// Pure SQL `{tablename}` placeholder rewriter delegating to `stack_tools::rewrite_table_placeholders`.

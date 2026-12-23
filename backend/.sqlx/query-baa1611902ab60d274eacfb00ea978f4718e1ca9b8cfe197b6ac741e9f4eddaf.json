@@ -1,0 +1,12 @@
+{
+  "db_name": "MySQL",
+  "query": "DELETE FROM `feedback_rate_limit` WHERE kc_sub = ? OR kc_sub = ?",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Right": 2
+    },
+    "nullable": []
+  },
+  "hash": "baa1611902ab60d274eacfb00ea978f4718e1ca9b8cfe197b6ac741e9f4eddaf"
+}

@@ -6,6 +6,7 @@ use chrono::{DateTime, NaiveDateTime, TimeZone, Utc};
 use cookie::{Cookie, SameSite};
 use http::HeaderMap;
 use serde::{Deserialize, Serialize};
+use sql_macros::sql;
 use sqlx::Row;
 use tokio::sync::RwLock;
 use tracing::warn;
@@ -383,9 +384,9 @@ impl SessionStore {
         let key = Self::session_key(raw_token);
         match self {
             Self::MySql(db) => {
-                let sql = db.q(
-                    "SELECT data, version FROM {sessions} WHERE id = ? AND expires_at > ? LIMIT 1",
-                );
+                let sql = db.q(sql!(
+                    "SELECT data, version FROM {sessions} WHERE id = ? AND expires_at > ? LIMIT 1"
+                ));
                 let row = match sqlx::query(&sql)
                     .bind(&key)
                     .bind(now.max(0) as u64)
@@ -444,11 +445,11 @@ impl SessionStore {
         let json = serde_json::to_string(data).context("serialize session data")?;
         match self {
             Self::MySql(db) => {
-                let sql = db.q(
+                let sql = db.q(sql!(
                     "INSERT INTO {sessions} (id, user_id, data, expires_at, version) VALUES (?, ?, ?, ?, 1) \
                      ON DUPLICATE KEY UPDATE user_id = VALUES(user_id), data = VALUES(data), \
-                     expires_at = VALUES(expires_at), version = version + 1",
-                );
+                     expires_at = VALUES(expires_at), version = version + 1"
+                ));
                 sqlx::query(&sql)
                     .bind(&key)
                     .bind(data.user_id)
@@ -496,11 +497,11 @@ impl SessionStore {
 
         match self {
             Self::MySql(db) => {
-                let update_sql = db.q(
+                let update_sql = db.q(sql!(
                     "UPDATE {sessions} \
                      SET user_id = ?, data = ?, expires_at = ?, version = version + 1 \
-                     WHERE id = ? AND version = ?",
-                );
+                     WHERE id = ? AND version = ?"
+                ));
                 for attempt in 0..SESSION_CAS_MAX_RETRIES {
                     let json = serde_json::to_string(&candidate).context("serialize session data")?;
                     let res = sqlx::query(&update_sql)
@@ -561,7 +562,7 @@ impl SessionStore {
         let key = Self::session_key(raw_token);
         match self {
             Self::MySql(db) => {
-                let sql = db.q("DELETE FROM {sessions} WHERE id = ?");
+                let sql = db.q(sql!("DELETE FROM {sessions} WHERE id = ?"));
                 sqlx::query(&sql)
                     .bind(&key)
                     .execute(db.pool())
@@ -583,7 +584,7 @@ impl SessionStore {
     pub async fn cleanup_expired(&self, now: i64) -> Result<u64> {
         match self {
             Self::MySql(db) => {
-                let sql = db.q("DELETE FROM {sessions} WHERE expires_at <= ? LIMIT 1000");
+                let sql = db.q(sql!("DELETE FROM {sessions} WHERE expires_at <= ? LIMIT 1000"));
                 let cutoff = now.max(0) as u64;
                 purge_in_batches(
                     SESSION_CLEANUP_BATCH_SIZE,

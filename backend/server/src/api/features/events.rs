@@ -9,6 +9,7 @@ use events_sync::{
     load_bga_tournaments_from_path, load_event_brands_json, load_frontier_seasons_json,
 };
 use serde_json::json;
+use sql_macros::sql;
 use sqlx::Row;
 
 use crate::api::features::MultiQuery;
@@ -83,7 +84,7 @@ async fn resolve_att_api_key(state: &HostState, settings: &HashMap<String, Strin
         return Some(k.to_string());
     }
     if let Some(ref db) = state.db {
-        let sql = db.q("SELECT `value` FROM {plugin_re_settings} WHERE `key` = 'api_key' LIMIT 1");
+        let sql = db.q(sql!("SELECT `value` FROM {plugin_re_settings} WHERE `key` = 'api_key' LIMIT 1"));
         if let Ok(Some(val)) = sqlx::query_scalar::<_, Option<String>>(&sql)
             .fetch_optional(db.pool())
             .await
@@ -109,7 +110,7 @@ async fn load_re_setting(
         return v.to_string();
     }
     if let Some(ref db) = state.db {
-        let sql = db.q("SELECT `value` FROM {plugin_re_settings} WHERE `key` = ? LIMIT 1");
+        let sql = db.q(sql!("SELECT `value` FROM {plugin_re_settings} WHERE `key` = ? LIMIT 1"));
         if let Ok(Some(row)) = sqlx::query(&sql)
             .bind(legacy_key)
             .fetch_optional(db.pool())

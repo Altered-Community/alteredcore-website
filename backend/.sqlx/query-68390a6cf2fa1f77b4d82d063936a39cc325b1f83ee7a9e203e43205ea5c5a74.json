@@ -1,0 +1,12 @@
+{
+  "db_name": "MySQL",
+  "query": "INSERT INTO `pages` (slug, type, title_en, title_fr, file_path, content_en, content_fr, is_visible, allow_scripts, sort_order) VALUES (?, 'content', ?, ?, '', ?, ?, ?, 0, ?)",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Right": 7
+    },
+    "nullable": []
+  },
+  "hash": "68390a6cf2fa1f77b4d82d063936a39cc325b1f83ee7a9e203e43205ea5c5a74"
+}

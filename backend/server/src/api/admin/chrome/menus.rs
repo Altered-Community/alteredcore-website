@@ -6,6 +6,7 @@ use axum::extract::Path;
 use axum::http::StatusCode;
 use serde::Deserialize;
 use serde_json::{Value, json};
+use sql_macros::sql;
 
 use crate::auth::extractors::SessionContext;
 use crate::db::Database;
@@ -118,7 +119,7 @@ async fn save_nav_impl(
     let payload: NavWritePayload = parse_admin_json(&body)?;
 
     let is_sidebar_toggle = if let Some(nid) = id {
-        let sel = db.q("SELECT is_sidebar_toggle FROM {nav_items} WHERE id = ? LIMIT 1");
+        let sel = db.q(sql!("SELECT is_sidebar_toggle FROM {nav_items} WHERE id = ? LIMIT 1"));
         let row = sqlx::query(&sel).bind(nid).fetch_optional(db.pool()).await?;
         match row {
             Some(r) => row_bool(&r, "is_sidebar_toggle"),
@@ -162,7 +163,7 @@ async fn save_nav_impl(
     let hide_label = !is_sep && payload.hide_label;
 
     // Validate parentId belongs to an existing top-level item and is not self
-    let top_sql = db.q("SELECT id FROM {nav_items} WHERE parent_id IS NULL");
+    let top_sql = db.q(sql!("SELECT id FROM {nav_items} WHERE parent_id IS NULL"));
     let top_ids: Vec<i64> = sqlx::query(&top_sql)
         .fetch_all(db.pool())
         .await
@@ -198,12 +199,12 @@ async fn save_nav_impl(
     }
 
     let saved_id = if let Some(nid) = id {
-        let sql = db.q(
+        let sql = db.q(sql!(
             "UPDATE {nav_items} SET parent_id = ?, label_en = ?, label_fr = ?, \
              description_en = ?, description_fr = ?, url = ?, icon = ?, sort_order = ?, \
              is_visible = ?, is_iframe = ?, is_blank = ?, is_fullwidth = ?, hide_label = ?, \
-             is_separator = ?, is_section_header = ? WHERE id = ?",
-        );
+             is_separator = ?, is_section_header = ? WHERE id = ?"
+        ));
         sqlx::query(&sql)
             .bind(parent_id)
             .bind(&label_en)
@@ -225,13 +226,13 @@ async fn save_nav_impl(
             .await?;
         nid
     } else {
-        let sql = db.q(
+        let sql = db.q(sql!(
             "INSERT INTO {nav_items} \
              (parent_id, label_en, label_fr, description_en, description_fr, url, icon, \
               sort_order, is_visible, is_iframe, is_blank, is_fullwidth, hide_label, \
               is_separator, is_section_header) \
-             VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
-        );
+             VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)"
+        ));
         sqlx::query(&sql)
             .bind(parent_id)
             .bind(&label_en)
@@ -284,7 +285,7 @@ pub(super) async fn toggle_nav(
     Path(id): Path<i64>,
 ) -> Result<Json<Value>, AppError> {
     let db = admin.db();
-    let upd = db.q("UPDATE {nav_items} SET is_visible = 1 - is_visible WHERE id = ?");
+    let upd = db.q(sql!("UPDATE {nav_items} SET is_visible = 1 - is_visible WHERE id = ?"));
     let r = sqlx::query(&upd).bind(id).execute(db.pool()).await?;
     if r.rows_affected() == 0 {
         return Err(admin_error(
@@ -293,7 +294,7 @@ pub(super) async fn toggle_nav(
             "not_found",
         ));
     }
-    let sel = db.q("SELECT is_visible FROM {nav_items} WHERE id = ?");
+    let sel = db.q(sql!("SELECT is_visible FROM {nav_items} WHERE id = ?"));
     let vis = sqlx::query_scalar::<_, i8>(&sel)
         .bind(id)
         .fetch_optional(db.pool())
@@ -314,7 +315,7 @@ pub(super) async fn move_nav(
     let req: MoveDirectionRequest = parse_admin_json(&body)?;
     let is_up = req.is_up()?;
 
-    let p_sql = db.q("SELECT parent_id FROM {nav_items} WHERE id = ? LIMIT 1");
+    let p_sql = db.q(sql!("SELECT parent_id FROM {nav_items} WHERE id = ? LIMIT 1"));
     let Some(prow) = sqlx::query(&p_sql)
         .bind(id)
         .fetch_optional(db.pool())
@@ -330,15 +331,15 @@ pub(super) async fn move_nav(
 
     let rows = match parent_id {
         None => {
-            let s = db.q(
-                "SELECT id, sort_order FROM {nav_items} WHERE parent_id IS NULL ORDER BY sort_order, id",
-            );
+            let s = db.q(sql!(
+                "SELECT id, sort_order FROM {nav_items} WHERE parent_id IS NULL ORDER BY sort_order, id"
+            ));
             sqlx::query(&s).fetch_all(db.pool()).await?
         }
         Some(pid) => {
-            let s = db.q(
-                "SELECT id, sort_order FROM {nav_items} WHERE parent_id = ? ORDER BY sort_order, id",
-            );
+            let s = db.q(sql!(
+                "SELECT id, sort_order FROM {nav_items} WHERE parent_id = ? ORDER BY sort_order, id"
+            ));
             sqlx::query(&s).bind(pid).fetch_all(db.pool()).await?
         }
     };
@@ -346,7 +347,7 @@ pub(super) async fn move_nav(
         .into_iter()
         .map(|r| (row_i64(&r, "id"), row_i64(&r, "sort_order")))
         .collect();
-    let upd = db.q("UPDATE {nav_items} SET sort_order = ? WHERE id = ?");
+    let upd = db.q(sql!("UPDATE {nav_items} SET sort_order = ? WHERE id = ?"));
     swap_sort_order(db, &upd, &list, id, is_up).await?;
     Ok(Json(json!({ "ok": true })))
 }
@@ -356,7 +357,7 @@ pub(super) async fn delete_nav(
     Path(id): Path<i64>,
 ) -> Result<Json<Value>, AppError> {
     let db = admin.db();
-    let chk = db.q("SELECT is_sidebar_toggle FROM {nav_items} WHERE id = ? LIMIT 1");
+    let chk = db.q(sql!("SELECT is_sidebar_toggle FROM {nav_items} WHERE id = ? LIMIT 1"));
     let Some(row) = sqlx::query(&chk).bind(id).fetch_optional(db.pool()).await? else {
         return Err(admin_error(
             StatusCode::NOT_FOUND,
@@ -371,7 +372,7 @@ pub(super) async fn delete_nav(
             "sidebar_toggle_protected",
         ));
     }
-    let del = db.q("DELETE FROM {nav_items} WHERE id = ?");
+    let del = db.q(sql!("DELETE FROM {nav_items} WHERE id = ?"));
     sqlx::query(&del).bind(id).execute(db.pool()).await?;
     Ok(Json(json!({ "ok": true })))
 }
@@ -466,12 +467,12 @@ async fn save_sidebar_impl(
     }
 
     let saved_id = if let Some(sid) = id {
-        let sql = db.q(
+        let sql = db.q(sql!(
             "UPDATE {sidebar_items} \
              SET label_en = ?, label_fr = ?, url = ?, icon = ?, sort_order = ?, \
                  is_visible = ?, is_separator = ?, is_section_header = ?, is_blank = ? \
-             WHERE id = ?",
-        );
+             WHERE id = ?"
+        ));
         sqlx::query(&sql)
             .bind(&label_en)
             .bind(&label_fr)
@@ -487,11 +488,11 @@ async fn save_sidebar_impl(
             .await?;
         sid
     } else {
-        let sql = db.q(
+        let sql = db.q(sql!(
             "INSERT INTO {sidebar_items} \
              (label_en, label_fr, url, icon, sort_order, is_visible, is_separator, is_section_header, is_blank) \
-             VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)",
-        );
+             VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)"
+        ));
         sqlx::query(&sql)
             .bind(&label_en)
             .bind(&label_fr)
@@ -538,7 +539,7 @@ pub(super) async fn toggle_sidebar(
     Path(id): Path<i64>,
 ) -> Result<Json<Value>, AppError> {
     let db = admin.db();
-    let upd = db.q("UPDATE {sidebar_items} SET is_visible = 1 - is_visible WHERE id = ?");
+    let upd = db.q(sql!("UPDATE {sidebar_items} SET is_visible = 1 - is_visible WHERE id = ?"));
     let r = sqlx::query(&upd).bind(id).execute(db.pool()).await?;
     if r.rows_affected() == 0 {
         return Err(admin_error(
@@ -547,7 +548,7 @@ pub(super) async fn toggle_sidebar(
             "not_found",
         ));
     }
-    let sel = db.q("SELECT is_visible FROM {sidebar_items} WHERE id = ?");
+    let sel = db.q(sql!("SELECT is_visible FROM {sidebar_items} WHERE id = ?"));
     let vis = sqlx::query_scalar::<_, i8>(&sel)
         .bind(id)
         .fetch_optional(db.pool())
@@ -569,7 +570,7 @@ pub(super) async fn move_sidebar(
     let is_up = req.is_up()?;
 
     let list = list_sidebar_sort_order(db).await?;
-    let upd = db.q("UPDATE {sidebar_items} SET sort_order = ? WHERE id = ?");
+    let upd = db.q(sql!("UPDATE {sidebar_items} SET sort_order = ? WHERE id = ?"));
     swap_sort_order(db, &upd, &list, id, is_up).await?;
     Ok(Json(json!({ "ok": true })))
 }
@@ -579,7 +580,7 @@ pub(super) async fn delete_sidebar(
     Path(id): Path<i64>,
 ) -> Result<Json<Value>, AppError> {
     let db = admin.db();
-    let del = db.q("DELETE FROM {sidebar_items} WHERE id = ?");
+    let del = db.q(sql!("DELETE FROM {sidebar_items} WHERE id = ?"));
     let r = sqlx::query(&del).bind(id).execute(db.pool()).await?;
     if r.rows_affected() > 0 {
         Ok(Json(json!({ "ok": true })))
@@ -644,7 +645,7 @@ pub(super) async fn create_user_menu(
     let payload: UserMenuWritePayload = parse_admin_json(&body)?;
 
     let kind = payload.r#type.as_deref().unwrap_or("link");
-    let max_sql = db.q("SELECT COALESCE(MAX(sort_order), 0) FROM {user_menu_items}");
+    let max_sql = db.q(sql!("SELECT COALESCE(MAX(sort_order), 0) AS max_order FROM {user_menu_items}"));
     let next_order = sqlx::query_scalar::<_, i64>(&max_sql)
         .fetch_one(db.pool())
         .await
@@ -652,7 +653,7 @@ pub(super) async fn create_user_menu(
         + 10;
 
     let saved_id = if kind == "separator" {
-        let sql = db.q("INSERT INTO {user_menu_items} (type, sort_order) VALUES ('separator', ?)");
+        let sql = db.q(sql!("INSERT INTO {user_menu_items} (type, sort_order) VALUES ('separator', ?)"));
         sqlx::query(&sql)
             .bind(clamp_sort_order(payload.sort_order.unwrap_or(next_order)))
             .execute(db.pool())
@@ -678,11 +679,11 @@ pub(super) async fn create_user_menu(
         if !errors.is_empty() {
             return Err(admin_validation_error(errors));
         }
-        let sql = db.q(
+        let sql = db.q(sql!(
             "INSERT INTO {user_menu_items} \
              (type, label_en, label_fr, url, icon, sort_order, admin_only) \
-             VALUES ('link', ?, ?, ?, ?, ?, ?)",
-        );
+             VALUES ('link', ?, ?, ?, ?, ?, ?)"
+        ));
         sqlx::query(&sql)
             .bind(&label_en)
             .bind(&label_fr)
@@ -709,7 +710,7 @@ pub(super) async fn update_user_menu(
     let db = admin.db();
     let payload: UserMenuWritePayload = parse_admin_json(&body)?;
 
-    let chk = db.q("SELECT type FROM {user_menu_items} WHERE id = ? LIMIT 1");
+    let chk = db.q(sql!("SELECT type FROM {user_menu_items} WHERE id = ? LIMIT 1"));
     let Some(existing_type) = sqlx::query_scalar::<_, String>(&chk)
         .bind(id)
         .fetch_optional(db.pool())
@@ -749,11 +750,11 @@ pub(super) async fn update_user_menu(
         return Err(admin_validation_error(errors));
     }
 
-    let upd = db.q(
+    let upd = db.q(sql!(
         "UPDATE {user_menu_items} \
          SET label_en = ?, label_fr = ?, url = ?, icon = ?, sort_order = ?, admin_only = ? \
-         WHERE id = ? AND type = 'link'",
-    );
+         WHERE id = ? AND type = 'link'"
+    ));
     sqlx::query(&upd)
         .bind(&label_en)
         .bind(&label_fr)
@@ -776,7 +777,7 @@ pub(super) async fn toggle_user_menu(
     Path(id): Path<i64>,
 ) -> Result<Json<Value>, AppError> {
     let db = admin.db();
-    let upd = db.q("UPDATE {user_menu_items} SET is_visible = 1 - is_visible WHERE id = ?");
+    let upd = db.q(sql!("UPDATE {user_menu_items} SET is_visible = 1 - is_visible WHERE id = ?"));
     let r = sqlx::query(&upd).bind(id).execute(db.pool()).await?;
     if r.rows_affected() == 0 {
         return Err(admin_error(
@@ -785,7 +786,7 @@ pub(super) async fn toggle_user_menu(
             "not_found",
         ));
     }
-    let sel = db.q("SELECT is_visible FROM {user_menu_items} WHERE id = ?");
+    let sel = db.q(sql!("SELECT is_visible FROM {user_menu_items} WHERE id = ?"));
     let vis = sqlx::query_scalar::<_, i8>(&sel)
         .bind(id)
         .fetch_optional(db.pool())
@@ -807,7 +808,7 @@ pub(super) async fn move_user_menu(
     let is_up = req.is_up()?;
 
     let list = list_user_menu_sort_order(db).await?;
-    let upd = db.q("UPDATE {user_menu_items} SET sort_order = ? WHERE id = ?");
+    let upd = db.q(sql!("UPDATE {user_menu_items} SET sort_order = ? WHERE id = ?"));
     swap_sort_order(db, &upd, &list, id, is_up).await?;
     Ok(Json(json!({ "ok": true })))
 }
@@ -817,7 +818,7 @@ pub(super) async fn delete_user_menu(
     Path(id): Path<i64>,
 ) -> Result<Json<Value>, AppError> {
     let db = admin.db();
-    let chk = db.q("SELECT type FROM {user_menu_items} WHERE id = ? LIMIT 1");
+    let chk = db.q(sql!("SELECT type FROM {user_menu_items} WHERE id = ? LIMIT 1"));
     let Some(item_type) = sqlx::query_scalar::<_, String>(&chk)
         .bind(id)
         .fetch_optional(db.pool())
@@ -836,7 +837,7 @@ pub(super) async fn delete_user_menu(
             "system_item_protected",
         ));
     }
-    let del = db.q("DELETE FROM {user_menu_items} WHERE id = ? AND type != 'system'");
+    let del = db.q(sql!("DELETE FROM {user_menu_items} WHERE id = ? AND type != 'system'"));
     sqlx::query(&del).bind(id).execute(db.pool()).await?;
     Ok(Json(json!({ "ok": true })))
 }

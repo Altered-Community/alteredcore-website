@@ -1,0 +1,12 @@
+{
+  "db_name": "MySQL",
+  "query": "UPDATE `feedback_rate_limit` SET last_at = ? WHERE kc_sub = ? AND last_at <= ?",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Right": 3
+    },
+    "nullable": []
+  },
+  "hash": "7fae8271d996ee76bb2d6733fdec8b7891555ca171597ca9b0a7aa57cc6a195b"
+}
