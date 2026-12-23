@@ -1156,4 +1156,117 @@ describe('CardForge hardening (I4, I5, I10, DestroyRef)', () => {
     expect(comp.l2Lines()[0].trigger?.id).toBe(192);
     expect(searchEffectFragments).toHaveBeenCalledTimes(2);
   });
+
+  it('locks L1/L2/L3 editing for non-publishers on published cards while keeping draft variant creation enabled (A3)', async () => {
+    const store = TestBed.inject(ReferentialStore);
+    const ctx = store.context()!;
+    store.context.set({
+      ...ctx,
+      sections: {
+        ...ctx.sections,
+        cards: { access: true, canEdit: true, canPublish: false },
+      },
+    });
+
+    const fam = makeFamily();
+    const pub = makePrint({ isPublic: true });
+    getFamily.mockResolvedValue({
+      family: fam,
+      prints: [pub],
+      statuses: { [pub.reference]: { banned: false, suspended: false, errated: false, serialized: false } },
+      uniqueCount: 0,
+    });
+    getCard.mockResolvedValue(makeDetail(pub, fam));
+
+    const fixture = await mountForge();
+    const root: HTMLElement = fixture.nativeElement;
+    expect(root.textContent).toContain('droit de publication est requis');
+    expect(root.textContent).not.toContain('Lecture seule');
+    expect(root.querySelector<HTMLInputElement>('#cr-l1-name')?.disabled).toBe(true);
+    expect(root.querySelector<HTMLInputElement>('#cr-l2-mc')?.disabled).toBe(true);
+    expect(root.querySelector<HTMLInputElement>('#cr-l3-colnum')?.disabled).toBe(true);
+    expect(root.querySelectorAll('.cr-variant-bar .ac-button').length).toBeGreaterThan(0);
+
+    const comp = fixture.componentInstance as unknown as {
+      canEditLevel1: () => boolean;
+      canEditLevel2: () => boolean;
+      canEditLevel3: () => boolean;
+      setL1Name: (loc: 'en_US', val: string) => void;
+      l2MainCost: { set: (v: string) => void };
+      l3CollectorNum: { set: (v: string) => void };
+      saveLevel1: () => Promise<void>;
+      saveLevel2: () => Promise<void>;
+      saveLevel3: () => Promise<void>;
+    };
+    expect(comp.canEditLevel1()).toBe(false);
+    expect(comp.canEditLevel2()).toBe(false);
+    expect(comp.canEditLevel3()).toBe(false);
+
+    comp.setL1Name('en_US', 'Blocked Name');
+    comp.l2MainCost.set('9');
+    comp.l3CollectorNum.set('999');
+    await comp.saveLevel1();
+    await comp.saveLevel2();
+    await comp.saveLevel3();
+    expect(patchFamily).not.toHaveBeenCalled();
+    expect(updateVariant).not.toHaveBeenCalled();
+    expect(patchPrint).not.toHaveBeenCalled();
+  });
+
+  it('allows non-publishers to edit draft prints in a mixed family while locking L1 and public sibling checkboxes (A3)', async () => {
+    const store = TestBed.inject(ReferentialStore);
+    const ctx = store.context()!;
+    store.context.set({
+      ...ctx,
+      sections: {
+        ...ctx.sections,
+        cards: { access: true, canEdit: true, canPublish: false },
+      },
+    });
+
+    const fam = makeFamily();
+    const draftC = makePrint({ id: 100, reference: 'ALT_CORE_B_AX_04_C', rarityReference: 'C', isPublic: false });
+    const pubR1 = makePrint({ id: 101, reference: 'ALT_CORE_B_AX_04_R1', rarityReference: 'R', isPublic: true });
+    getFamily.mockResolvedValue({
+      family: fam,
+      prints: [draftC, pubR1],
+      statuses: {},
+      uniqueCount: 0,
+    });
+    getCard.mockResolvedValue(makeDetail(draftC, fam));
+
+    const fixture = TestBed.createComponent(CardForge);
+    fixture.componentRef.setInput('familyId', fam.id);
+    fixture.componentRef.setInput('initialPrintRef', draftC.reference);
+    fixture.detectChanges();
+    await new Promise((r) => setTimeout(r, 0));
+    fixture.detectChanges();
+
+    const root: HTMLElement = fixture.nativeElement;
+    expect(root.querySelector<HTMLInputElement>('#cr-l1-name')?.disabled).toBe(true);
+    expect(root.querySelector<HTMLInputElement>('#cr-l2-mc')?.disabled).toBe(false);
+    expect(root.querySelector<HTMLInputElement>('#cr-l3-colnum')?.disabled).toBe(false);
+    const siblingCheckbox = root.querySelector<HTMLInputElement>('.cr-level--2 .ac-check input[type="checkbox"]');
+    expect(siblingCheckbox).not.toBeNull();
+    expect(siblingCheckbox!.disabled).toBe(true);
+  });
+
+  it('allows non-publishers to edit L1/L2/L3 on an all-draft family without publish lock notice (A3)', async () => {
+    const store = TestBed.inject(ReferentialStore);
+    const ctx = store.context()!;
+    store.context.set({
+      ...ctx,
+      sections: {
+        ...ctx.sections,
+        cards: { access: true, canEdit: true, canPublish: false },
+      },
+    });
+
+    const fixture = await mountForge();
+    const root: HTMLElement = fixture.nativeElement;
+    expect(root.textContent).not.toContain('droit de publication est requis');
+    expect(root.querySelector<HTMLInputElement>('#cr-l1-name')?.disabled).toBe(false);
+    expect(root.querySelector<HTMLInputElement>('#cr-l2-mc')?.disabled).toBe(false);
+    expect(root.querySelector<HTMLInputElement>('#cr-l3-colnum')?.disabled).toBe(false);
+  });
 });

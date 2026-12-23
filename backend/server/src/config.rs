@@ -454,7 +454,7 @@ impl AppConfig {
                 .filter(|&n| n > 0)
                 .unwrap_or(16),
             connect_timeout_secs: get_u64(&["DB_CONNECT_TIMEOUT_SECS"], 5).max(1),
-            migrate_strict: get_bool(&["AC_MIGRATE_STRICT"], false),
+            migrate_strict: get_bool(&["AC_MIGRATE_STRICT"], true),
             init_admin_password: get(&["AC_INIT_ADMIN_PASSWORD"]),
         };
 
@@ -806,5 +806,18 @@ mod tests {
         assert!(!format!("{:?}", cfg.db).contains("SECRET_DB_PASS"));
         assert!(!format!("{:?}", cfg.keycloak).contains("SECRET_KC_CLIENT"));
         assert!(!format!("{:?}", cfg.services).contains("SECRET_CARDAPI_KEY"));
+    }
+
+    #[test]
+    fn migrate_strict_defaults_to_true_and_can_be_disabled() {
+        let default_cfg = AppConfig::from_map(&HashMap::new()).unwrap();
+        assert!(default_cfg.db.migrate_strict);
+
+        let override_cfg = AppConfig::from_map(&HashMap::from([(
+            "AC_MIGRATE_STRICT".into(),
+            "0".into(),
+        )]))
+        .unwrap();
+        assert!(!override_cfg.db.migrate_strict);
     }
 }

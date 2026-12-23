@@ -165,7 +165,7 @@ fn save_tokens_on_session_only(
     if let Some(ref at) = tokens.access_token
         && !at.is_empty()
     {
-        session.kc_access_token = Some(at.clone());
+        session.set_kc_access_token(&state.cipher, Some(at));
         session.kc_access_token_exp = now + tokens.expires_in.unwrap_or(300);
     }
     let rt = tokens.refresh_token.as_deref().unwrap_or("");
@@ -191,7 +191,7 @@ pub async fn save_tokens_on_conn(
     if let Some(ref at) = tokens.access_token
         && !at.is_empty()
     {
-        session.kc_access_token = Some(at.clone());
+        session.set_kc_access_token(&state.cipher, Some(at));
         session.kc_access_token_exp = now + tokens.expires_in.unwrap_or(300);
     }
     let rt = tokens.refresh_token.as_deref().unwrap_or("");
@@ -382,11 +382,11 @@ pub async fn get_access_token(
         return None;
     }
     if !force_refresh
-        && let Some(ref at) = session.kc_access_token
+        && let Some(at) = session.kc_access_token_plain(&state.cipher)
         && !at.is_empty()
         && session.kc_access_token_exp > now + 30
     {
-        return Some(at.clone());
+        return Some(at);
     }
 
     let db = state.db.as_ref()?;
@@ -736,7 +736,7 @@ async fn restore_kc_session(
     session.kc_logged_in_at = now.max(global_logout_at + 1);
     session.user_id = Some(data.uid);
     session.kc_sub = kc_sub.clone();
-    session.kc_id_token = tokens.id_token.clone();
+    session.set_kc_id_token(&state.cipher, tokens.id_token.as_deref());
     session.kc_email = Some(email.clone());
     session.kc_username = Some(username.clone());
     *dirty = true;
@@ -1122,7 +1122,8 @@ pub async fn handle_callback(
     ctx.data.kc_sub = Some(sub);
     ctx.data.kc_email = Some(email);
     ctx.data.kc_username = Some(username);
-    ctx.data.kc_id_token = tokens.id_token;
+    ctx.data
+        .set_kc_id_token(&state.cipher, tokens.id_token.as_deref());
     ctx.dirty = true;
 
     let mut resp = redirect_302(&return_url);
@@ -1185,7 +1186,7 @@ pub async fn handle_logout(
     }
 
     let now = unix_now();
-    let id_token = ctx.data.kc_id_token.clone().unwrap_or_default();
+    let id_token = ctx.data.kc_id_token_plain(&state.cipher).unwrap_or_default();
     let mut user_id = ctx.data.user_id.unwrap_or(0);
     let mut recovered_rtf: Option<String> = None;
 

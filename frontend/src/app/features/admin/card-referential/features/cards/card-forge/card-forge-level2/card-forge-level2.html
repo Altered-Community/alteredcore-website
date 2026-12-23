@@ -72,6 +72,7 @@
             <label class="ac-check">
               <input
                 type="checkbox"
+                [disabled]="!canPublish() && groupHasPublicPrint(sg)"
                 [checked]="!!siblingChecked()[sg.key]"
                 (change)="toggleSibling.emit({ key: sg.key, checked: checkboxChecked($event) })"
               />

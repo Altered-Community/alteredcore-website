@@ -31,6 +31,7 @@ export class CardForgeLevel2 {
   readonly isHero = input(false);
   readonly isSpell = input(false);
   readonly canEdit = input(false);
+  readonly canPublish = input(false);
   readonly canViewHistory = input(false);
   readonly historyHref = input('');
   readonly saving = input(false);
@@ -57,4 +58,8 @@ export class CardForgeLevel2 {
   readonly removeReminder = output<ReminderChangeEvent>();
   readonly toggleSibling = output<{ key: string; checked: boolean }>();
   readonly save = output<void>();
+
+  protected groupHasPublicPrint(group: VariantGroup): boolean {
+    return group.prints.some((p) => p.isPublic);
+  }
 }

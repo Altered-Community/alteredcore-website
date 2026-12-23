@@ -122,6 +122,10 @@ export class CardForge {
   protected readonly canEdit = this.state.canEdit;
   protected readonly canPublish = this.state.canPublish;
   protected readonly canViewHistory = this.state.canViewHistory;
+  protected readonly canEditLevel1 = this.state.canEditLevel1;
+  protected readonly canEditLevel2 = this.state.canEditLevel2;
+  protected readonly canEditLevel3 = this.state.canEditLevel3;
+  protected readonly isLockedByPublishPermission = this.state.isLockedByPublishPermission;
   protected readonly isActivePrintUnrenderedFan = this.state.isActivePrintUnrenderedFan;
   protected readonly activePrint = this.state.activePrint;
   protected readonly activeRaritySegment = this.state.activeRaritySegment;
@@ -360,7 +364,7 @@ export class CardForge {
 
   protected async saveLevel1(): Promise<void> {
     const fam = this.family();
-    if (!fam || this.savingLevel() !== null || !this.canEdit()) return;
+    if (!fam || this.savingLevel() !== null || !this.canEditLevel1()) return;
     this.actionError.set(null);
     this.actionWarning.set(null);
 
@@ -438,7 +442,7 @@ export class CardForge {
     const fam = this.family();
     const pr = this.activePrint();
     const seg = this.activeRaritySegment();
-    if (!fam || !pr || !seg || this.savingLevel() !== null || !this.canEdit()) return;
+    if (!fam || !pr || !seg || this.savingLevel() !== null || !this.canEditLevel2()) return;
     this.actionError.set(null);
     this.actionWarning.set(null);
 
@@ -529,7 +533,7 @@ export class CardForge {
   protected async saveLevel3(): Promise<void> {
     const fam = this.family();
     const pr = this.activePrint();
-    if (!pr || this.savingLevel() !== null || !this.canEdit()) return;
+    if (!pr || this.savingLevel() !== null || !this.canEditLevel3()) return;
     this.actionError.set(null);
     this.actionWarning.set(null);
 
@@ -759,6 +763,7 @@ export class CardForge {
       this.family.set(res.family);
       this.prints.set(res.prints ?? []);
       this.familyDraftCount.set(draftCount);
+      this.state.familyUniqueCount.set(res.uniqueCount ?? 0);
 
       this.state.syncLevel1FromFamily(res.family);
 

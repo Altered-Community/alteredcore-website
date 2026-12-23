@@ -431,18 +431,20 @@ pub async fn seed_session(state: &HostState, data: SessionData) -> (String, Stri
 }
 
 pub fn kc_user_session(uid: i64, sub: &str, email: &str) -> SessionData {
-    SessionData {
+    let cipher = alteredcore_server::auth::cipher::AuthTokenCipher::new(TEST_ENC_KEY);
+    let mut session = SessionData {
         user_id: Some(uid),
         kc_logged_in: true,
         kc_logged_in_at: unix_now(),
         kc_sub: Some(sub.to_string()),
         kc_username: Some("alice".to_string()),
         kc_email: Some(email.to_string()),
-        kc_access_token: Some("mock-kc-access-token".to_string()),
         kc_access_token_exp: unix_now() + 3600,
         lang: Some("en".to_string()),
         ..SessionData::default()
-    }
+    };
+    session.set_kc_access_token(&cipher, Some("mock-kc-access-token"));
+    session
 }
 
 pub fn super_admin_session() -> SessionData {

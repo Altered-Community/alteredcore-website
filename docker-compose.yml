@@ -14,9 +14,6 @@ services:
     ports:
       - "${BIND_ADDR:-127.0.0.1}:${WEB_PORT:-8080}:8080"
     environment:
-      # Default to `web` for standalone local runs (uses UNIQUES_API_URL below);
-      # set SERVER_ROLES=all + INDEX__SOURCE/INDEX__HTTP__URL to enable embedded SearchApi.
-      SERVER_ROLES: "${SERVER_ROLES:-web}"
       BIND_ADDR: "0.0.0.0"
       PORT: "8080"
       DB_HOST: "db"
@@ -31,7 +28,11 @@ services:
       LOCAL_ALLOW_REGISTER: "true"
       CARDS_API_URL: "https://cards.alteredcore.org"
       CDN_URL: "https://cdn.alteredcore.org"
-      UNIQUES_API_URL: "${UNIQUES_API_URL:-https://search.altered.re}"
+      INDEX__SOURCE: "${INDEX__SOURCE:-http}"
+      INDEX__HTTP__URL: "${INDEX__HTTP__URL:-https://altered-reunion-formats-prod.s3.fr-par.scw.cloud/search/full_index.tar.zst}"
+      INDEX__HTTP__CACHE_DIR: "${INDEX__HTTP__CACHE_DIR:-/var/cache/search}"
+      INDEX__RELOAD__ENABLED: "${INDEX__RELOAD__ENABLED:-false}"
+      FORMATS_MANIFEST_URL: "${FORMATS_MANIFEST_URL:-https://altered-reunion-formats-prod.s3.fr-par.scw.cloud/manifest.json}"
       # Local dev only: seeds initial `admin` account when no is_admin=1 row exists (ADM-007).
       AC_INIT_ADMIN_PASSWORD: "${AC_INIT_ADMIN_PASSWORD:-admin}"
     volumes:

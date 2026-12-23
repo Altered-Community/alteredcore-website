@@ -1042,7 +1042,10 @@ pub async fn handle_source_art(
     for (k, v) in actor_headers(&ctx) {
         req = req.header(k, v);
     }
-
+    let caps = evaluate_actor_capabilities(&ctx.admin);
+    for (k, v) in format_capability_headers(&caps, false) {
+        req = req.header(k, v);
+    }
     let mut upstream = match req.send().await {
         Ok(r) => r,
         Err(err) => {
@@ -1352,6 +1355,10 @@ pub async fn handle_upload_images(
     for (k, v) in actor_headers(&ctx) {
         req = req.header(k, v);
     }
+    let caps = evaluate_actor_capabilities(&ctx.admin);
+    for (k, v) in format_capability_headers(&caps, true) {
+        req = req.header(k, v);
+    }
 
     let res = match req.send().await {
         Ok(r) => {
@@ -1598,6 +1605,10 @@ pub async fn handle_upload_logo(
         .header("X-Api-Key", state.config.services.cardapi_admin_key.trim())
         .multipart(form);
     for (k, v) in actor_headers(&ctx) {
+        req = req.header(k, v);
+    }
+    let caps = evaluate_actor_capabilities(&ctx.admin);
+    for (k, v) in format_capability_headers(&caps, true) {
         req = req.header(k, v);
     }
 

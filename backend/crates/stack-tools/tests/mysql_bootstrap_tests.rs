@@ -20,9 +20,25 @@ fn repo_root() -> PathBuf {
         .to_path_buf()
 }
 
+fn env_truthy(key: &str) -> bool {
+    std::env::var(key)
+        .map(|v| {
+            matches!(
+                v.trim().to_ascii_lowercase().as_str(),
+                "1" | "true" | "yes" | "on"
+            )
+        })
+        .unwrap_or(false)
+}
+
 fn test_database_url(test_name: &str) -> Option<String> {
     match std::env::var("TEST_DATABASE_URL") {
         Ok(val) if !val.trim().is_empty() => Some(val.trim().to_string()),
+        _ if env_truthy("CI") || env_truthy("REQUIRE_MYSQL_TESTS") => {
+            panic!(
+                "{test_name} requires TEST_DATABASE_URL in CI (or when REQUIRE_MYSQL_TESTS=1); refusing to skip silently"
+            );
+        }
         _ => {
             eprintln!("SKIPPING {test_name}: TEST_DATABASE_URL is not set");
             None

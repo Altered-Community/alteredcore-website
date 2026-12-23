@@ -77,6 +77,7 @@ export class CardForgeState {
   readonly activePrintRef = signal<string | null>(null);
   readonly cardDetail = signal<CardDetailResponse | null>(null);
   readonly familyDraftCount = signal(0);
+  readonly familyUniqueCount = signal(0);
   readonly commonCardDetail = signal<CardDetailResponse | null>(null);
 
   // Level 1 (Family) form state
@@ -129,6 +130,21 @@ export class CardForgeState {
   readonly canEdit = computed(() => !!this.store.context()?.sections.cards.canEdit);
   readonly canPublish = computed(() => !!this.store.context()?.sections.cards.canPublish);
   readonly canViewHistory = computed(() => !!this.store.context()?.sections?.history?.access);
+
+  readonly isActivePrintPublic = computed(() => !!this.activePrint()?.isPublic);
+  readonly isActiveVariantPublic = computed(() => (this.activeVariantGroup()?.prints ?? []).some((p) => p.isPublic));
+  readonly isFamilyPublic = computed(
+    () => this.prints().some((p) => p.isPublic) || this.familyUniqueCount() > 0,
+  );
+  readonly canEditLevel3 = computed(() => this.canEdit() && (this.canPublish() || !this.isActivePrintPublic()));
+  readonly canEditLevel2 = computed(() => this.canEdit() && (this.canPublish() || !this.isActiveVariantPublic()));
+  readonly canEditLevel1 = computed(() => this.canEdit() && (this.canPublish() || !this.isFamilyPublic()));
+  readonly isLockedByPublishPermission = computed(
+    () =>
+      this.canEdit() &&
+      !this.canPublish() &&
+      (this.isActivePrintPublic() || this.isActiveVariantPublic() || this.isFamilyPublic()),
+  );
 
   readonly activePrint = computed<CardPrint | null>(() => {
     const ref = this.activePrintRef();

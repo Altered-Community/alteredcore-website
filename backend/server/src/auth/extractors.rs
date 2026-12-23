@@ -425,17 +425,21 @@ impl SessionContext {
         let mut cookies_to_send = self.pending_cookies;
         if !self.destroyed && self.dirty {
             let expires_at = unix_now() + (state.config.session_lifetime_days as i64) * 86_400;
-            if state
+            match state
                 .sessions
                 .save(&self.token, &self.data, expires_at)
                 .await
-                .is_ok()
             {
-                cookies_to_send.push(build_session_set_cookie(
-                    &state.config,
-                    &self.token,
-                    self.meta.is_https,
-                ));
+                Ok(()) => {
+                    cookies_to_send.push(build_session_set_cookie(
+                        &state.config,
+                        &self.token,
+                        self.meta.is_https,
+                    ));
+                }
+                Err(err) => {
+                    tracing::warn!(error = %err, "failed to persist session");
+                }
             }
         }
         for c in cookies_to_send {

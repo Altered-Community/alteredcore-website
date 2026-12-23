@@ -12,7 +12,6 @@ services:
     # the stack without rebuilding.
     image: alteredcore-stack-web
     environment:
-      SERVER_ROLES: "${SERVER_ROLES:-web}"
       DB_HOST: "db"
       DB_PORT: "3306"
       DB_NAME: "alteredcore"
@@ -35,10 +34,15 @@ services:
       GITHUB_APP_INSTALLATION_ID: ""
       GITHUB_APP_PRIVATE_KEY: ""
       GITHUB_REPO: "Altered-Community/community-feedback"
-      # Cards, Uniques search and CDN stay on production (read-only). Decks run locally; Re:Builder
-      # SPA reaches them through the site's relay (/api/v1/services/decks), never directly.
+      # Cards and CDN stay on production (read-only). Embedded SearchApi downloads its initial
+      # snapshot from S3 into /var/cache/search. Decks run locally; Re:Builder SPA reaches them
+      # through the site's relay (/api/v1/services/decks), never directly.
       CARDS_API_URL: "https://cards.alteredcore.org"
-      UNIQUES_API_URL: "https://search.altered.re"
+      INDEX__SOURCE: "${INDEX__SOURCE:-http}"
+      INDEX__HTTP__URL: "${INDEX__HTTP__URL:-https://altered-reunion-formats-prod.s3.fr-par.scw.cloud/search/full_index.tar.zst}"
+      INDEX__HTTP__CACHE_DIR: "${INDEX__HTTP__CACHE_DIR:-/var/cache/search}"
+      INDEX__RELOAD__ENABLED: "${INDEX__RELOAD__ENABLED:-false}"
+      FORMATS_MANIFEST_URL: "${FORMATS_MANIFEST_URL:-https://altered-reunion-formats-prod.s3.fr-par.scw.cloud/manifest.json}"
       DECKS_API_URL: "http://decks-api:80"
       CDN_URL: "https://cdn.alteredcore.org"
       OWNERSHIP_API_URL: "${OWNERSHIP_API_URL:-http://ownership:8080}"
@@ -66,7 +70,8 @@ services:
       test: ["CMD", "curl", "-fsS", "http://127.0.0.1:8080/healthz/ready"]
       interval: 5s
       timeout: 5s
-      retries: 30
+      start_period: 60s
+      retries: 60
 
   # Stand-in for AlteredOwnership (alt-art families, preferences, preference mode), reached by the
   # site only (OWNERSHIP_API_URL); built on the production cards API (zero-dependency Node 22).
