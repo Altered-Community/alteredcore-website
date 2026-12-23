@@ -1,41 +1,61 @@
 import { HttpClient, HttpErrorResponse, HttpHeaders, HttpParams } from '@angular/common/http';
 import { Service, inject } from '@angular/core';
 import { Observable, catchError, finalize, forkJoin, from, map, mergeMap, of, shareReplay, switchMap, tap, throwError, toArray } from 'rxjs';
-import type { SiteLang } from '../../../core/bootstrap/site-bootstrap.models';
-import { SiteBootstrapService } from '../../../core/bootstrap/site-bootstrap.service';
-import { CommonCardBaselineService } from '../../../ui/metier/rendered-card/common-card-baseline.service';
+import { isUniqueInstanceReference } from '@ac/card-renderer/cdn';
 import { LruCache } from '../../../core/lru-cache';
+import { SiteBootstrapService } from '../../../core/bootstrap/site-bootstrap.service';
+import { cardLocale } from '../../../core/i18n/locale.service';
+import { CommonCardBaselineService } from '../../../ui/metier/rendered-card/common-card-baseline.service';
+import {
+  fromV2Text,
+  groupHeroesFromV2,
+  normalizeCollection,
+  normalizeLoreEntries,
+  normalizeSiblingPrint,
+  toAbilityRefs,
+  toCard,
+  toHeroGroup,
+  unwrapLangArray,
+  type CardGroupDetails,
+  type CardGroupPrint,
+  type CardGroupsDetailsResponse,
+  type CardV2,
+  type EffectsResponse,
+  type FrontierSeason,
+  type RawCardGroup,
+  type RawSiblingCardGroup,
+  type SearchResponse,
+  NO_CONDITION,
+} from './card-catalog-normalize';
+import {
+  buildEffectsFilteredParams,
+  buildLegacyCardsSearchParams,
+  buildUnifiedSearchParams,
+  matchesExactRefConstraints,
+  type AbilityKind,
+  type EffectSlot,
+} from './card-catalog-query';
 import type { AbilityRef } from './card-filters';
 import { type CardSuggestion, looksLikeCollectorNumber, looksLikeReference, toSuggestions } from './card-suggestions';
-import { ICONS, richText } from './card-text';
-import { printKeywordCodes } from './card-vocabulary';
 import { cardNeedsHydration, uniqueNeedsPrintedEffect } from './deck-view';
-import { cardLocale, siteLocale } from '../../../core/i18n/locale.service';
-import type {
-  Card,
-  CardCollection,
-  CardOrder,
-  CardSearchParams,
-  EffectFilterBlock,
-  Faction,
-  HeroGroup,
-  Locale,
-  Localized,
-} from './models';
-import { localizedText, rarityFromReference } from './models';
-import { isUniqueInstanceReference } from '@ac/card-renderer/cdn';
-import { factionOfReference, isOutOfFactionReference, setOfReference } from './card-art';
-import { encodeLegacyStat, encodeUnifiedStat } from './numeric-filter';
+import type { Card, CardCollection, CardSearchParams, EffectFilterBlock, HeroGroup, Locale } from './models';
+import { localizedText } from './models';
 
 export type { HeroGroup } from './models';
-
-export type AbilityKind = 'triggers' | 'conditions' | 'effects';
+export type { AbilityKind, EffectSlot } from './card-catalog-query';
+export { buildEffectsFilteredParams, buildLegacyCardsSearchParams, buildUnifiedSearchParams, effectMatchCounts } from './card-catalog-query';
+export type {
+  CardGroupDetails,
+  CardGroupLore,
+  CardGroupLoreElement,
+  CardGroupPrint,
+  CardGroupRuling,
+  FrontierSeason,
+} from './card-catalog-normalize';
+export { effectTypeRank, NO_CONDITION, toAbilityRefs, toCard } from './card-catalog-normalize';
 
 /** Level of inline rules reminders requested from CardApi (`printed` = physical card default). */
 export type ReminderMode = 'printed' | 'beginner' | 'expert';
-
-/** Where an effect block is matched: a main-effect slot (its index in `effects`) or the support line. */
-export type EffectSlot = number | 'support';
 
 /** Pages kept in memory, least recently used first out (a search page is ~90 KB of JSON). */
 const SEARCH_CACHE_SIZE = 80;
@@ -49,137 +69,6 @@ const BATCH_CONCURRENCY = 4;
 const MAX_HERO_PAGES = 20;
 /** Unified search pages are replayed for at most this long, so a (un)publication shows up within a minute. */
 const UNIFIED_CACHE_TTL_MS = 60_000;
-
-/** CardV2 of `/api/v2/search` and `/api/v2/card/{reference}`: locale maps keyed `fr_FR`, `en_US`… */
-interface CardV2 {
-  kind?: 'unique' | 'nonunique';
-  reference: string;
-  name?: Localized;
-  artist?: string;
-  set?: { reference: string; name?: string; code?: string };
-  cardType?: { reference?: string; name?: Localized };
-  rarity?: { reference?: string; name?: string };
-  cardSubTypes?: { reference?: string; name?: Localized }[];
-  mainCost?: number | null;
-  recallCost?: number | null;
-  forestPower?: number | null;
-  mountainPower?: number | null;
-  oceanPower?: number | null;
-  faction?: { code: string; name: string };
-  mainEffect?: Localized;
-  echoEffect?: Localized;
-  collectorNumber?: string;
-  product?: string;
-  isSerialized?: boolean;
-  isBanned?: boolean;
-  isErrated?: boolean;
-  isSuspended?: boolean;
-  hasCommunityImages?: boolean;
-  imageVersion?: number;
-  permanent?: number | null;
-  reserve?: number | null;
-  legalFormats?: string[];
-}
-
-interface SearchResponse {
-  iter?: { total?: number; cursor?: number | null; page?: number | null };
-  cards?: CardV2[];
-}
-
-interface AbilityV2 {
-  idGd: number;
-  text?: Localized;
-  isMain?: boolean;
-  isEcho?: boolean;
-  spellOnly?: boolean;
-  cardTypes?: string[];
-}
-
-interface EffectsResponse {
-  triggers?: AbilityV2[];
-  conditions?: AbilityV2[];
-  output?: AbilityV2[];
-}
-
-interface RawCardGroup {
-  slug: string;
-  name?: Localized | string;
-  faction?: Faction;
-  cards?: { reference: string; variation?: string }[];
-}
-
-export interface CardGroupRuling {
-  id?: string;
-  question?: Record<string, string> | string;
-  answer?: Record<string, string> | string;
-  rulingDate?: string;
-  createdAt?: string;
-}
-
-export interface CardGroupLoreElement {
-  type: 'FLAVOR_TEXT' | 'STORY' | 'NARRATOR' | 'DATE' | (string & {});
-  text: string;
-}
-
-export interface CardGroupLore {
-  id?: string;
-  flavorText?: string;
-  story?: string;
-  narrator?: string;
-  date?: string;
-  elements?: CardGroupLoreElement[];
-  title?: Record<string, string> | string;
-  body?: Record<string, string> | string;
-}
-
-export interface CardGroupPrint {
-  reference: string;
-  cardSet?: { reference?: string; name?: string; names?: Localized };
-  set?: { reference?: string; name?: string; names?: Localized };
-  rarity?: { reference?: string };
-  variation?: string;
-  collectorNumberFormatedId?: string;
-  hasCommunityImages?: boolean;
-  imageVersion?: number;
-}
-
-export interface CardGroupDetails {
-  rulings: CardGroupRuling[];
-  lore: CardGroupLore[];
-  prints: CardGroupPrint[];
-}
-
-export interface FrontierSeason {
-  code?: string;
-  label?: string;
-  current?: boolean;
-}
-
-interface RawLoreElement {
-  type?: string;
-  text?: string;
-}
-
-interface RawLoreEntry {
-  id?: string;
-  title?: Record<string, string> | string;
-  body?: Record<string, string> | string;
-  elements?: RawLoreElement[];
-}
-
-interface RawSiblingCardGroup {
-  name?: Localized | string;
-  rarity?: { reference?: string };
-  cards?: CardGroupPrint[];
-}
-
-interface CardGroupsDetailsResponse {
-  member?: {
-    cardRulings?: CardGroupRuling[] | Record<string, CardGroupRuling[]>;
-    loreEntries?: RawLoreEntry[] | Record<string, RawLoreEntry[]>;
-    cards?: CardGroupPrint[];
-  }[];
-}
 
 /**
  * Single deep card catalog boundary for Re:Builder.
@@ -640,22 +529,26 @@ export class CardCatalogService {
     );
   }
 
-  private searchBatchV2(refs: readonly string[]): Observable<Card[]> {
+  private fetchBatchedChunks(refs: readonly string[], fetchChunk: (chunk: string[]) => Observable<Card[]>): Observable<Card[]> {
+    if (!refs.length) return of([]);
     const chunks: string[][] = [];
     for (let i = 0; i < refs.length; i += BATCH_CHUNK_SIZE) chunks.push(refs.slice(i, i + BATCH_CHUNK_SIZE));
-    const headers = new HttpHeaders({ 'Content-Type': 'application/x-www-form-urlencoded', Accept: 'application/json' });
-    const fetchChunk = (chunk: string[]) => {
-      const body = [...chunk.map((r) => `ref[]=${encodeURIComponent(r)}`), `limit=${chunk.length}`].join('&');
-      return this.http.post<SearchResponse>(`${this.baseUrl}/api/v2/search`, body, { headers }).pipe(
-        map((res) => (res.cards ?? []).map(toCard)),
-      );
-    };
     if (chunks.length === 1) return fetchChunk(chunks[0]);
     return from(chunks).pipe(
       mergeMap(fetchChunk, BATCH_CONCURRENCY),
       toArray(),
       map((pages) => pages.flat()),
     );
+  }
+
+  private searchBatchV2(refs: readonly string[]): Observable<Card[]> {
+    const headers = new HttpHeaders({ 'Content-Type': 'application/x-www-form-urlencoded', Accept: 'application/json' });
+    return this.fetchBatchedChunks(refs, (chunk) => {
+      const body = [...chunk.map((r) => `ref[]=${encodeURIComponent(r)}`), `limit=${chunk.length}`].join('&');
+      return this.http.post<SearchResponse>(`${this.baseUrl}/api/v2/search`, body, { headers }).pipe(
+        map((res) => (res.cards ?? []).map(toCard)),
+      );
+    });
   }
 
   private heroesFromV2(): Observable<HeroGroup[]> {
@@ -706,569 +599,12 @@ export class CardCatalogService {
   }
 
   private batchFromLegacy(refs: readonly string[], locale: string): Observable<Card[]> {
-    if (!refs.length) return of([]);
-    const chunks: string[][] = [];
-    for (let i = 0; i < refs.length; i += BATCH_CHUNK_SIZE) chunks.push(refs.slice(i, i + BATCH_CHUNK_SIZE));
-    const fetchChunk = (chunk: string[]) =>
+    return this.fetchBatchedChunks(refs, (chunk) =>
       this.http
         .post<Card[] | { member: Card[] }>(`${this.cardApiBaseUrl}/api/cards/batch`, { references: chunk }, {
           params: { locale, reminders: 'expert' },
         })
-        .pipe(map((body) => (Array.isArray(body) ? body : body.member ?? [])));
-    if (chunks.length === 1) return fetchChunk(chunks[0]);
-    return from(chunks).pipe(
-      mergeMap(fetchChunk, BATCH_CONCURRENCY),
-      toArray(),
-      map((pages) => pages.flat()),
+        .pipe(map((body) => (Array.isArray(body) ? body : body.member ?? []))),
     );
   }
-}
-
-/** Enforces active faction and card-type constraints (including locked editor faction and HERO/TOKEN exclusions) on exact-reference lookups. */
-function matchesExactRefConstraints(card: Card, params: CardSearchParams): boolean {
-  if (params.factions?.length) {
-    const code = card.faction?.code?.toUpperCase();
-    if (!code || !params.factions.some((f) => f.toUpperCase() === code)) return false;
-  }
-  if (params.types?.length) {
-    const cardType = card.cardType?.reference?.toUpperCase();
-    if (!cardType || !params.types.some((t) => t.toUpperCase() === cardType)) return false;
-  }
-  return true;
-}
-
-// ── Unified query builders ───────────────────────────────────────────────────
-
-const V2_LOCALE: Record<SiteLang, string> = {
-  en: 'en_US',
-  fr: 'fr_FR',
-  de: 'de_DE',
-  es: 'es_ES',
-  it: 'it_IT',
-};
-
-const SORT_PARAM: Record<Exclude<CardOrder, 'random' | 'name-asc' | 'name-desc'>, string> = {
-  'setDate-desc': 'setDate:desc',
-  'setDate-asc': 'setDate:asc',
-  'number-asc': 'reference:asc',
-  'number-desc': 'reference:desc',
-  'collector-asc': 'collector:asc',
-  'collector-desc': 'collector:desc',
-  'mainCost-asc': 'mainCost:asc',
-  'mainCost-desc': 'mainCost:desc',
-  'recallCost-asc': 'recallCost:asc',
-  'recallCost-desc': 'recallCost:desc',
-  'forestPower-asc': 'forestPower:asc',
-  'forestPower-desc': 'forestPower:desc',
-  'mountainPower-asc': 'mountainPower:asc',
-  'mountainPower-desc': 'mountainPower:desc',
-  'oceanPower-asc': 'oceanPower:asc',
-  'oceanPower-desc': 'oceanPower:desc',
-};
-
-function sortParam(order: CardOrder | undefined, locale: SiteLang = siteLocale()): string | null {
-  if (!order || order === 'random') return null;
-  const v2 = V2_LOCALE[locale] ?? 'en_US';
-  if (order === 'name-asc') return `name:${v2}:asc`;
-  if (order === 'name-desc') return `name:${v2}:desc`;
-  return SORT_PARAM[order];
-}
-
-function normalizeCostRelationParam(value: CardSearchParams['costRelation']): string | null {
-  switch (value) {
-    case 'eq':
-    case 'equal':
-      return 'equal';
-    case 'main_gt':
-    case 'mainHigher':
-      return 'mainHigher';
-    case 'recall_gt':
-    case 'recallHigher':
-      return 'recallHigher';
-    default:
-      return null;
-  }
-}
-
-function appendUnifiedCriteria(hp: HttpParams, params: CardSearchParams): HttpParams {
-  const q = params.q?.trim();
-  if (q && looksLikeCollectorNumber(q)) {
-    // Collector number lookup bypasses rarity/set/variation/stat defaults (mirroring exact ALT_
-    // reference lookups and classic card-search.js), while preserving faction, cardType, and format.
-    hp = hp.append('collectorNumber[]', q.toUpperCase());
-    for (const f of params.factions ?? []) hp = hp.append('faction[]', f);
-    for (const t of params.types ?? []) hp = hp.append('cardType[]', t);
-    if (params.format) hp = hp.set('format', params.format);
-    return hp;
-  }
-  if (q) hp = hp.set('q', q);
-  const effectText = params.effectText?.trim();
-  if (effectText) hp = hp.set('effectText', effectText);
-  for (const f of params.factions ?? []) hp = hp.append('faction[]', f);
-  for (const t of params.types ?? []) hp = hp.append('cardType[]', t);
-  for (const r of params.rarities ?? []) hp = hp.append('rarity[]', r);
-  for (const s of params.sets ?? []) hp = hp.append('set[]', s);
-  for (const v of params.variations ?? []) if (v !== 'kickstarter') hp = hp.append('variation[]', v);
-  for (const st of params.subtypes ?? []) hp = hp.append('subTypes[]', st);
-  const costRel = normalizeCostRelationParam(params.costRelation);
-  if (costRel) hp = hp.set('costRelation', costRel);
-  if (params.hasNoEffect) hp = hp.set('hasNoEffect', 'true');
-  if (params.hasZeroPower) hp = hp.set('hasZeroPower', 'true');
-  if (params.outOfFaction !== undefined) hp = hp.set('outOfFaction', String(params.outOfFaction));
-  if (params.isErrated !== undefined) hp = hp.set('isErrated', String(params.isErrated));
-  for (const a of params.artists ?? []) hp = hp.append('artist[]', a);
-  if (params.format) hp = hp.set('format', params.format);
-  hp = encodeUnifiedStat(hp, 'mainCost', params.mainCosts);
-  hp = encodeUnifiedStat(hp, 'recallCost', params.recallCosts);
-  hp = encodeUnifiedStat(hp, 'forestPower', params.forestPowers);
-  hp = encodeUnifiedStat(hp, 'mountainPower', params.mountainPowers);
-  hp = encodeUnifiedStat(hp, 'oceanPower', params.oceanPowers);
-  return hp;
-}
-
-/** Query string of `GET /api/v2/search` for unified card search (both uniques and non-uniques). */
-export function buildUnifiedSearchParams(params: CardSearchParams): HttpParams {
-  let hp = new HttpParams()
-    .set('page', String(params.page ?? 1))
-    .set('limit', String(params.itemsPerPage ?? 36));
-  const sort = sortParam(params.order, params.locale ?? siteLocale());
-  if (sort) hp = hp.set('sort', sort);
-  hp = appendUnifiedCriteria(hp, params);
-  const q = params.q?.trim();
-  if (q && looksLikeCollectorNumber(q)) return hp;
-  const effects = (params.effects ?? []).filter(hasCriteria);
-  return appendSupport(appendEffects(hp, effects, effectMatchCounts(effects)), params.support);
-}
-
-const EDITING_PART: Record<AbilityKind, string> = { triggers: 'trigger', conditions: 'condition', effects: 'output' };
-
-/**
- * Query string of `GET /api/v2/effects/filtered` using unified `CardSearchParams`:
- * keeps rarities, cardTypes, format, effectText, and all other active filters in sync.
- */
-export function buildEffectsFilteredParams(
-  params: CardSearchParams,
-  slot: EffectSlot,
-  block: EffectFilterBlock,
-  kind: AbilityKind,
-): HttpParams {
-  let hp = appendUnifiedCriteria(new HttpParams(), params);
-  const allEffects = params.effects ?? [];
-  if (slot === 'support') {
-    const effects = allEffects.filter(hasCriteria);
-    hp = appendSupport(appendEffects(hp, effects, effectMatchCounts(effects)), block, true);
-    return hp.set('editing', `${EDITING_PART[kind]}:support`);
-  }
-  const others = allEffects.filter((e, i) => i !== slot && hasCriteria(e));
-  // Co-constraints currently fixed on the edited block (excluding the criterion being narrowed).
-  const fixedBlock: EffectFilterBlock = {
-    triggers: kind === 'triggers' ? [] : block.triggers,
-    conditions: kind === 'conditions' ? [] : block.conditions,
-    effects: kind === 'effects' ? [] : block.effects,
-  };
-  const othersCounts = hasCriteria(fixedBlock)
-    ? effectMatchCounts([...others, fixedBlock]).slice(0, others.length)
-    : effectMatchCounts(others);
-  hp = appendEffects(hp, [...others, block], [...othersCounts, 1]);
-  hp = appendSupport(hp, params.support);
-  return hp.set('editing', `${EDITING_PART[kind]}:${others.length}`);
-}
-
-function appendSupport(hp: HttpParams, support: EffectFilterBlock | undefined, always = false): HttpParams {
-  if (!support || (!always && !hasCriteria(support))) return hp;
-  if (support.triggers.length) hp = hp.set('support[t]', support.triggers.join(','));
-  if (support.conditions.length) hp = hp.set('support[c]', support.conditions.join(','));
-  if (support.effects.length) hp = hp.set('support[o]', support.effects.join(','));
-  return hp;
-}
-
-function hasCriteria(e: EffectFilterBlock): boolean {
-  return e.triggers.length > 0 || e.conditions.length > 0 || e.effects.length > 0;
-}
-
-function appendEffects(hp: HttpParams, effects: EffectFilterBlock[], counts: number[]): HttpParams {
-  effects.forEach((e, i) => {
-    if (e.triggers.length) hp = hp.set(`effect[${i}][t]`, e.triggers.join(','));
-    if (e.conditions.length) hp = hp.set(`effect[${i}][c]`, e.conditions.join(','));
-    if (e.effects.length) hp = hp.set(`effect[${i}][o]`, e.effects.join(','));
-    if (counts[i] > 1) hp = hp.set(`effect[${i}][matchCount]`, String(counts[i]));
-  });
-  if (effects.length > 1) hp = hp.set('effectMode', 'and');
-  return hp;
-}
-
-const MAX_MATCH_COUNT = 4;
-
-function covers(a: EffectFilterBlock, b: EffectFilterBlock): boolean {
-  const part = (x: number[], y: number[]) => !x.length || (y.length > 0 && y.every((id) => x.includes(id)));
-  return part(a.triggers, b.triggers) && part(a.conditions, b.conditions) && part(a.effects, b.effects);
-}
-
-/** `matchCount` of each effect block when nested/identical blocks require distinct matching abilities. */
-export function effectMatchCounts(effects: readonly EffectFilterBlock[]): number[] {
-  return effects.map((e, i) => Math.min(MAX_MATCH_COUNT, 1 + effects.filter((o, j) => j !== i && covers(e, o)).length));
-}
-
-// ── Legacy `/api/cards` fallback helpers ─────────────────────────────────────
-
-const LEGACY_TIE_BREAK: [string, string][] = [['order[setDate]', 'desc'], ['order[collectorNumberFormatedId]', 'asc']];
-
-const LEGACY_ORDER_PARAM: Record<string, [string, string][]> = {
-  'setDate-desc': [['order[setDate]', 'desc'], ['order[cardNumber]', 'asc'], ['order[collectorNumberFormatedId]', 'asc']],
-  'setDate-asc': [['order[setDate]', 'asc'], ['order[cardNumber]', 'asc'], ['order[collectorNumberFormatedId]', 'asc']],
-  'name-asc': [['order[name]', 'asc'], ...LEGACY_TIE_BREAK],
-  'name-desc': [['order[name]', 'desc'], ...LEGACY_TIE_BREAK],
-  'number-asc': [['order[cardNumber]', 'asc'], ['order[collectorNumberFormatedId]', 'asc']],
-  'number-desc': [['order[cardNumber]', 'desc'], ['order[collectorNumberFormatedId]', 'asc']],
-  'collector-asc': [['order[collectorNumberFormatedId]', 'asc']],
-  'collector-desc': [['order[collectorNumberFormatedId]', 'desc']],
-  ...Object.fromEntries(
-    ['mainCost', 'recallCost', 'forestPower', 'mountainPower', 'oceanPower'].flatMap((field) =>
-      (['asc', 'desc'] as const).map((dir) => [`${field}-${dir}`, [[`order[${field}]`, dir], ...LEGACY_TIE_BREAK]]),
-    ),
-  ),
-};
-
-export function buildLegacyCardsSearchParams(params: CardSearchParams): HttpParams {
-  let hp = new HttpParams()
-    .set('page', String(params.page ?? 1))
-    .set('itemsPerPage', String(params.itemsPerPage ?? 24));
-
-  if (params.locale) hp = hp.set('locale', params.locale);
-
-  const q = params.q?.trim();
-  if (q) {
-    hp = /^(?:ALT|FAN)_[A-Z0-9_]+$/i.test(q) ? hp.set('reference', q.toUpperCase()) : hp.set('name', q);
-  }
-
-  const factions = params.factions ?? [];
-  if (factions.length === 1) hp = hp.set('faction.code', factions[0]);
-  else for (const code of factions) hp = hp.append('faction.code[]', code);
-
-  for (const t of params.types ?? []) hp = hp.append('cardType[]', t);
-  for (const r of params.rarities ?? []) hp = hp.append('rarity[]', r);
-  for (const s of params.sets ?? []) hp = hp.append('set.reference[]', s);
-  for (const v of params.variations ?? ['standard']) hp = hp.append('variation[]', v);
-  hp = encodeLegacyStat(hp, 'mainCost', params.mainCosts);
-  hp = encodeLegacyStat(hp, 'recallCost', params.recallCosts);
-  hp = encodeLegacyStat(hp, 'forestPower', params.forestPowers);
-  hp = encodeLegacyStat(hp, 'mountainPower', params.mountainPowers);
-  hp = encodeLegacyStat(hp, 'oceanPower', params.oceanPowers);
-  for (const t of params.subtypes ?? []) hp = hp.append('subTypes[]', t);
-  const costRel = normalizeCostRelationParam(params.costRelation);
-  if (costRel) hp = hp.set('costRelation', costRel);
-  if (params.hasNoEffect) hp = hp.set('hasNoEffect', 'true');
-  if (params.isErrated !== undefined) hp = hp.set('isErrated', String(params.isErrated));
-
-  const order = params.order;
-  if (order === 'random') {
-    hp = hp.set('random', 'true');
-  } else if (order) {
-    for (const [key, dir] of LEGACY_ORDER_PARAM[order] ?? []) hp = hp.set(key, dir);
-  }
-  return hp;
-}
-
-function unwrapLangArray<T>(raw: T[] | Record<string, T[]> | null | undefined, lang: string): T[] {
-  if (!raw) return [];
-  if (Array.isArray(raw)) return raw;
-  if (typeof raw !== 'object') return [];
-  const byLang = raw[lang];
-  if (Array.isArray(byLang) && byLang.length > 0) return byLang;
-  const en = raw['en'];
-  if (Array.isArray(en)) return en;
-  return Array.isArray(byLang) ? byLang : [];
-}
-
-function isValidLoreText(text: string | undefined): text is string {
-  if (!text) return false;
-  const trimmed = text.trim();
-  return trimmed !== '' && trimmed !== '#N/A' && trimmed !== 'N/A';
-}
-
-function normalizeLoreEntries(rawEntries: readonly RawLoreEntry[]): CardGroupLore[] {
-  const parsed: CardGroupLore[] = [];
-  for (const entry of rawEntries) {
-    const validElements: CardGroupLoreElement[] = (entry.elements ?? [])
-      .filter((el): el is { type: string; text: string } => typeof el?.type === 'string' && isValidLoreText(el.text))
-      .map((el) => ({ type: el.type, text: el.text.trim() }));
-
-    const flavorParts = validElements.filter((el) => el.type === 'FLAVOR_TEXT').map((el) => el.text);
-    const storyParts = validElements.filter((el) => el.type === 'STORY').map((el) => el.text);
-    const narrator = validElements.find((el) => el.type === 'NARRATOR')?.text;
-    const date = validElements.find((el) => el.type === 'DATE')?.text;
-
-    const flavorText = flavorParts.length ? flavorParts.join('\n\n') : undefined;
-    const story = storyParts.length ? storyParts.join('\n\n') : undefined;
-
-    if (!flavorText && !story && !entry.title && !entry.body) continue;
-
-    parsed.push({
-      ...(entry.id !== undefined ? { id: entry.id } : {}),
-      ...(flavorText !== undefined ? { flavorText } : {}),
-      ...(story !== undefined ? { story } : {}),
-      ...(narrator !== undefined ? { narrator } : {}),
-      ...(date !== undefined ? { date } : {}),
-      ...(validElements.length ? { elements: validElements } : {}),
-      ...(entry.title !== undefined ? { title: entry.title } : {}),
-      ...(entry.body !== undefined ? { body: entry.body } : {}),
-    });
-  }
-
-  // Deduplicate duplicate API entries sharing the same flavorText+story, keeping the one with narrator/date populated.
-  const out: CardGroupLore[] = [];
-  const byContent = new Map<string, number>();
-  const completeness = (e: CardGroupLore) => (e.narrator ? 1 : 0) + (e.date ? 1 : 0);
-  for (const item of parsed) {
-    if (item.flavorText !== undefined || item.story !== undefined) {
-      const key = `${item.flavorText ?? ''}\u0000${item.story ?? ''}`;
-      const existingIdx = byContent.get(key);
-      if (existingIdx !== undefined) {
-        if (completeness(item) > completeness(out[existingIdx])) {
-          out[existingIdx] = item;
-        }
-        continue;
-      }
-      byContent.set(key, out.length);
-    }
-    out.push(item);
-  }
-  return out;
-}
-
-function inferPrintVariation(reference: string): string {
-  const parts = reference.toUpperCase().split('_');
-  if (parts[2] === 'P') return 'promo';
-  if (parts[2] === 'A') return 'alt-art';
-  if (parts[1] === 'COREKS') return 'kickstarter';
-  return 'standard';
-}
-
-function normalizeSiblingPrint(c: CardGroupPrint, groupRarity?: { reference?: string }): CardGroupPrint {
-  const setFromRef = setOfReference(c.reference);
-  const setObj = c.cardSet ?? c.set ?? (setFromRef ? { reference: setFromRef } : undefined);
-  const rarity = c.rarity ?? groupRarity ?? { reference: rarityFromReference(c.reference) };
-  return {
-    reference: c.reference,
-    ...(setObj ? { cardSet: setObj, set: setObj } : {}),
-    rarity,
-    variation: c.variation || inferPrintVariation(c.reference),
-    ...(c.collectorNumberFormatedId ? { collectorNumberFormatedId: c.collectorNumberFormatedId } : {}),
-    ...(typeof c.hasCommunityImages === 'boolean' ? { hasCommunityImages: c.hasCommunityImages } : {}),
-    ...(c.imageVersion && c.imageVersion > 0 ? { imageVersion: c.imageVersion } : {}),
-  };
-}
-
-function normalizeCollection(body: CardCollection | Card[]): CardCollection {
-  if (Array.isArray(body)) {
-    return { member: body, totalItems: body.length, currentPage: 1, itemsPerPage: body.length, lastPage: 1 };
-  }
-  const member = body.member ?? [];
-  const totalItems = body.totalItems ?? member.length;
-  const itemsPerPage = body.itemsPerPage ?? 24;
-  const lastPage = body.lastPage ?? Math.max(1, Math.ceil(totalItems / Math.max(1, itemsPerPage)));
-  return { member, totalItems, currentPage: body.currentPage ?? 1, itemsPerPage, lastPage };
-}
-
-function toHeroGroup(g: RawCardGroup): HeroGroup | null {
-  const faction = g.faction?.code;
-  const standard = (g.cards ?? []).filter((c) => c.variation === 'standard' && /_B_/.test(c.reference));
-  const reference = standard[0]?.reference ?? g.cards?.[0]?.reference;
-  if (!faction || !reference) return null;
-  const prints = (g.cards ?? []).map((c) => ({ reference: c.reference, variation: c.variation ?? '' }));
-  return { slug: g.slug, name: localizedText(g.name, cardLocale()) || reference, faction, reference, prints };
-}
-
-// ── CardV2 & AbilityV2 adaptation ────────────────────────────────────────────
-
-function fromV2Locales(value: Localized | undefined): Localized | undefined {
-  if (!value) return undefined;
-  const out: Localized = {};
-  for (const [key, text] of Object.entries(value)) if (text) out[key.slice(0, 2)] = text;
-  return Object.keys(out).length ? out : undefined;
-}
-
-function fromV2Text(value: Localized | undefined): Localized | undefined {
-  const out = fromV2Locales(value);
-  if (out) for (const [key, text] of Object.entries(out)) if (text) out[key] = printKeywordCodes(text, key);
-  return out;
-}
-
-const CHARACTER = {
-  reference: 'CHARACTER',
-  name: { fr: 'Personnage', en: 'Character', de: 'Charakter', es: 'Personaje', it: 'Personaggio' },
-};
-
-function heroVariation(c: CardV2): string {
-  if (c.isSerialized) return 'serialized';
-  if (c.product === 'P') return 'promo';
-  if (c.product === 'A') return 'alt-art';
-  if (c.set?.reference === 'COREKS' || setOfReference(c.reference) === 'COREKS') return 'kickstarter';
-  return 'standard';
-}
-
-function groupHeroesFromV2(cards: readonly CardV2[]): HeroGroup[] {
-  const byKey = new Map<string, { faction: string; name: string; prints: { reference: string; variation: string }[] }>();
-  for (const c of cards) {
-    const faction = c.faction?.code;
-    if (!faction || !c.reference) continue;
-    const names = fromV2Locales(c.name);
-    const keyName = (c.name?.['en_US'] || c.name?.['en'] || Object.values(names ?? {})[0] || c.reference).toLowerCase();
-    const key = `${faction}:${keyName}`;
-    let entry = byKey.get(key);
-    if (!entry) {
-      entry = { faction, name: localizedText(names, cardLocale()) || c.reference, prints: [] };
-      byKey.set(key, entry);
-    }
-    entry.prints.push({ reference: c.reference, variation: heroVariation(c) });
-  }
-  const groups: HeroGroup[] = [];
-  for (const [slug, entry] of byKey) {
-    const standard = entry.prints.filter((p) => p.variation === 'standard' && /_B_/.test(p.reference));
-    const reference = standard[0]?.reference ?? entry.prints[0]?.reference;
-    if (reference) groups.push({ slug, name: entry.name, faction: entry.faction, reference, prints: entry.prints });
-  }
-  return groups;
-}
-
-function isOutOfFactionV2(c: CardV2): boolean {
-  if (isOutOfFactionReference(c.reference)) return true;
-  const factionCode = c.faction?.code?.trim().toUpperCase();
-  const refFaction = factionOfReference(c.reference.trim().toUpperCase()).toUpperCase();
-  return !!(factionCode && refFaction && factionCode !== refFaction);
-}
-
-/** CardV2 → the app's Card (preserves rich non-unique metadata; defaults missing fields to Character/Unique). */
-export function toCard(c: CardV2): Card {
-  const cardType = c.cardType?.reference
-    ? { reference: c.cardType.reference, name: fromV2Locales(c.cardType.name) }
-    : CHARACTER;
-  const transfuge = isOutOfFactionV2(c);
-  return {
-    reference: c.reference,
-    name: fromV2Locales(c.name),
-    rarity: { reference: c.rarity?.reference ?? 'UNIQUE', ...(c.rarity?.name ? { name: c.rarity.name } : {}) },
-    faction: c.faction,
-    cardType,
-    cardSubTypes: (c.cardSubTypes ?? []).map((s) => ({ reference: s.reference, name: fromV2Locales(s.name) })),
-    mainCost: c.mainCost,
-    recallCost: c.recallCost,
-    forestPower: c.forestPower,
-    mountainPower: c.mountainPower,
-    oceanPower: c.oceanPower,
-    mainEffect: fromV2Text(c.mainEffect) ?? null,
-    echoEffect: fromV2Text(c.echoEffect) ?? null,
-    ...(c.collectorNumber ? { collectorNumberFormatedId: c.collectorNumber } : {}),
-    ...(transfuge ? { transfuge: true } : {}),
-    ...(c.reserve !== undefined ? { reserve: c.reserve } : {}),
-    ...(c.permanent !== undefined ? { permanent: c.permanent } : {}),
-    artists: c.artist ? [{ name: c.artist }] : [],
-    set: c.set ? { reference: c.set.reference, name: c.set.name, code: c.set.code, englishOnly: true } : undefined,
-    isBanned: c.isBanned,
-    isErrated: c.isErrated,
-    isSuspended: c.isSuspended,
-    ...(typeof c.hasCommunityImages === 'boolean' ? { hasCommunityImages: c.hasCommunityImages } : {}),
-    ...(c.imageVersion && c.imageVersion > 0 ? { imageVersion: c.imageVersion } : {}),
-    gameplayFormat: c.legalFormats?.map((f) => f.toUpperCase()),
-  };
-}
-
-/** Label of the conditions' `[]` row: the API matches it on abilities printed without a condition. */
-export const NO_CONDITION = $localize`:@@rules.ability.noCondition:Sans condition`;
-
-const PLAY_TRIGGERS = ['H', 'R', 'J'];
-
-/**
- * Ordering tier for effect dropdown items (shared rule with `card-search-effects.js`):
- *   0 = present on at least one Character (including Uniques)
- *   1 = present on at least one Spell (and not on Characters)
- *   2 = rest (Permanents, Heroes, Tokens…)
- * Falls back to `spellOnly` when `cardTypes` is absent (older API responses).
- */
-export function effectTypeRank(row: { cardTypes?: readonly string[]; spellOnly?: boolean }): 0 | 1 | 2 {
-  const types = row.cardTypes;
-  if (types && types.length) {
-    if (types.includes('CHARACTER')) return 0;
-    if (types.includes('SPELL')) return 1;
-    return 2;
-  }
-  return row.spellOnly ? 1 : 0;
-}
-
-/**
- * Labels in the content language, sorted (Character → Spell → rest, then alphabetical), duplicates
- * merged via `extraIds` and placeholders dropped. With `emptyLabel`, the `[]` row stays first.
- */
-export function toAbilityRefs(
-  rows: { alteredId: number; text: Localized; spellOnly?: boolean; cardTypes?: readonly string[] }[],
-  emptyLabel?: string,
-): AbilityRef[] {
-  const seen = new Map<string, AbilityRef>();
-  const out: AbilityRef[] = [];
-  let empty: AbilityRef | undefined;
-  const loc = siteLocale();
-  for (const row of rows) {
-    const raw = localizedText(row.text, loc).trim();
-    if (raw === '[]') {
-      if (emptyLabel) {
-        if (!empty) empty = { id: row.alteredId, text: emptyLabel };
-        else if (row.alteredId !== empty.id && !empty.extraIds?.includes(row.alteredId)) {
-          empty.extraIds = [...(empty.extraIds ?? []), row.alteredId];
-        }
-      }
-      continue;
-    }
-    const rank = effectTypeRank(row);
-    const code = /^\{([A-Z])\}[\s\u00a0]*:?$/.exec(raw)?.[1];
-    if (code && (PLAY_TRIGGERS.includes(code) || code === 'T' || code === 'D' || code === 'I')) {
-      const icon = ICONS[code];
-      const existingIcon = seen.get(icon.title);
-      if (!existingIcon) {
-        const ref: AbilityRef = { id: row.alteredId, text: icon.title, glyph: icon.glyph };
-        if (row.spellOnly) ref.spellOnly = true;
-        if (rank > 0) ref.typeRank = rank;
-        out.push(ref);
-        seen.set(icon.title, ref);
-      } else {
-        if (row.alteredId !== existingIcon.id && !existingIcon.extraIds?.includes(row.alteredId)) {
-          existingIcon.extraIds = [...(existingIcon.extraIds ?? []), row.alteredId];
-        }
-        if (!row.spellOnly) delete existingIcon.spellOnly;
-        const merged = Math.min(existingIcon.typeRank ?? 0, rank) as 0 | 1 | 2;
-        if (merged === 0) delete existingIcon.typeRank;
-        else existingIcon.typeRank = merged;
-      }
-      continue;
-    }
-    const cleaned = cleanAbilityText(raw);
-    if (!cleaned || cleaned === '•' || /^\{[A-Z]\}$/.test(cleaned)) continue;
-    const { rich, plain: text } = richText(cleaned);
-    if (!text) continue;
-    const existing = seen.get(text);
-    if (existing) {
-      if (row.alteredId !== existing.id && !existing.extraIds?.includes(row.alteredId)) {
-        existing.extraIds = [...(existing.extraIds ?? []), row.alteredId];
-      }
-      if (!row.spellOnly) delete existing.spellOnly;
-      const merged = Math.min(existing.typeRank ?? 0, rank) as 0 | 1 | 2;
-      if (merged === 0) delete existing.typeRank;
-      else existing.typeRank = merged;
-      continue;
-    }
-    const ref: AbilityRef = rich ? { id: row.alteredId, text, rich } : { id: row.alteredId, text };
-    if (row.spellOnly) ref.spellOnly = true;
-    if (rank > 0) ref.typeRank = rank;
-    seen.set(text, ref);
-    out.push(ref);
-  }
-  out.sort((a, b) => (a.typeRank ?? (a.spellOnly ? 1 : 0)) - (b.typeRank ?? (b.spellOnly ? 1 : 0)) || a.text.localeCompare(b.text, loc));
-  return empty ? [empty, ...out] : out;
-}
-
-function cleanAbilityText(text: string): string {
-  return text
-    .replace(/^\{I\}[\s\u00a0]*/, '')
-    .replace(/[\s\u00a0:\u2014\u2013]+$/g, '')
-    .replace(/[\s\u00a0]+/g, ' ')
-    .trim();
 }

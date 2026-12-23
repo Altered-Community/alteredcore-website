@@ -3,7 +3,7 @@ import { Component, DestroyRef, computed, effect, inject, signal, untracked, vie
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { ActivatedRoute, Router, RouterLink } from '@angular/router';
 import { firstValueFrom } from 'rxjs';
-import { isCardReference, isUniqueInstanceReference } from '@ac/card-renderer/cdn';
+import { isCardReference } from '@ac/card-renderer/cdn';
 import { biomeIconSrc, factionSrc, flagIconSrc, gemSrc, setIconClass } from '../../../core/assets';
 import { AuthService } from '../../../core/auth/auth.service';
 import { SiteBootstrapService } from '../../../core/bootstrap/site-bootstrap.service';
@@ -13,7 +13,6 @@ import {
   cardImageSources,
   factionOfReference,
   isOutOfFactionReference,
-  rarityOfReference,
   setOfReference,
   uniqueCardId,
 } from '../../shared/domain/card-art';
@@ -25,9 +24,8 @@ import {
   type FrontierSeason,
   type ReminderMode,
 } from '../../shared/domain/card-catalog.service';
-import { CARD_SETS, rarityOptionsFor, typeOptionOf } from '../../shared/domain/card-filters';
+import { rarityOptionsFor, typeOptionOf } from '../../shared/domain/card-filters';
 import { effectLines } from '../../shared/domain/card-text';
-import { PROMO_SETS, VARIATIONS, termLabel } from '../../shared/domain/card-vocabulary';
 import { CollectionService } from '../../shared/domain/collection.service';
 import { DecksApiService } from '../../shared/domain/decks-api.service';
 import { FavoritesService } from '../../shared/domain/favorites.service';
@@ -37,7 +35,6 @@ import { FormatsService } from '../../shared/domain/formats.service';
 import { siteLocale, uiLocale } from '../../../core/i18n/locale.service';
 import {
   NON_DECKABLE_TYPES,
-  THREE_LANDMARK_HERO_RE,
   localizedText,
   rarityFromReference,
   type Card,
@@ -72,10 +69,27 @@ import {
   isRareCard,
   toCardRenderData,
 } from '../../../ui/metier';
-import { normalizeRarityRef, rarityOf } from '../../../ui/metier/card-models';
+import { normalizeRarityRef } from '../../../ui/metier/card-models';
 import { canCopyImageToClipboard, copyPngBlobToClipboard } from '../../../ui/metier/rendered-card/card-snapshot.service';
 import { AcTabs, type AcTab } from '../../../ui/nav';
-import { parseReminderMode, readStoredReminderMode, writeStoredReminderMode } from './card-detail-format';
+import {
+  canSearchUniques,
+  deckFactionCodeOf,
+  formatBiomeStat,
+  formatCollectorNumber,
+  formatLoreAttribution,
+  formatRulingDate,
+  hasTokenRecallCost,
+  heroLandmarkLimitOf,
+  heroReserveLimitOf,
+  isUniqueCardRef,
+  parseReminderMode,
+  readStoredReminderMode,
+  resolveSetLabel,
+  resolveVariationLabel,
+  splitLoreParagraphs,
+  writeStoredReminderMode,
+} from './card-detail-format';
 
 @Component({
   selector: 'app-card-detail-page',
@@ -514,34 +528,11 @@ export class CardDetailPage {
         Boolean(r) && !this.isUniqueRef(r) && this.printedImages.status(r, chosen, knownOpts) === 'missing',
       );
       if (r !== this.ref()) {
-        this.ref.set(r);
-        this.refHasEffects.set(false);
-        this.lastLoadedLang = '';
-        this.showArt.set(false);
-        this.rulings.set([]);
-        this.lore.set([]);
-        this.prints.set([]);
-        this.siblingMissing.set(new Set());
-        this.siblingExpertCards.set(new Map());
-        this.siblingExpertInFlight.clear();
-        this.frontierSeasons.set(null);
-        this.deckAddedIds.set(new Set());
-        this.deckError.set(null);
-        this.deckFilter.set('');
-        this.deckFaction.set('');
-        if (this.isUniqueRef(r) && this.activeTab() === 'prints') {
-          this.activeTab.set('general');
-        }
+        this.resetForNewRef(r);
         if (r) {
-          this.card.set(null);
           void this.loadCard(r, chosen, true);
         } else {
-          this.loadToken++;
-          this.groupDetailsToken++;
-          this.card.set(null);
-          this.loading.set(false);
-          this.loadError.set(false);
-          this.notFound.set(true);
+          this.clearForEmptyRef();
         }
       } else if (r) {
         const langChanged = chosen !== this.lastLoadedLang;
@@ -550,12 +541,7 @@ export class CardDetailPage {
           void this.loadCard(r, chosen, false, langChanged || !this.card());
         }
       } else {
-        this.loadToken++;
-        this.groupDetailsToken++;
-        this.card.set(null);
-        this.loading.set(false);
-        this.loadError.set(false);
-        this.notFound.set(true);
+        this.clearForEmptyRef();
       }
     });
   }
@@ -564,8 +550,68 @@ export class CardDetailPage {
   private groupDetailsToken = 0;
   private decksToken = 0;
 
+  private clearForEmptyRef(): void {
+    this.loadToken++;
+    this.groupDetailsToken++;
+    this.card.set(null);
+    this.loading.set(false);
+    this.loadError.set(false);
+    this.notFound.set(true);
+  }
+
+  private resetForNewRef(r: string): void {
+    this.ref.set(r);
+    this.refHasEffects.set(false);
+    this.lastLoadedLang = '';
+    this.showArt.set(false);
+    this.rulings.set([]);
+    this.lore.set([]);
+    this.prints.set([]);
+    this.siblingMissing.set(new Set());
+    this.siblingExpertCards.set(new Map());
+    this.siblingExpertInFlight.clear();
+    this.frontierSeasons.set(null);
+    this.deckAddedIds.set(new Set());
+    this.deckError.set(null);
+    this.deckFilter.set('');
+    this.deckFaction.set('');
+    if (this.isUniqueRef(r) && this.activeTab() === 'prints') {
+      this.activeTab.set('general');
+    }
+    this.card.set(null);
+  }
+
+  private revertFailedReload(): void {
+    const queryParams: Record<string, string> = {};
+    if (this.lastLoadedLang) {
+      this.cardLang.set(this.lastLoadedLang);
+      if ((this.route.snapshot?.queryParamMap?.get('card_lang') ?? '') !== this.lastLoadedLang) {
+        queryParams['card_lang'] = this.lastLoadedLang;
+      }
+    }
+    if (this.preferredReminderMode() !== this.lastLoadedPreferredReminders) {
+      this.preferredReminderMode.set(this.lastLoadedPreferredReminders);
+      writeStoredReminderMode(this.doc.defaultView?.localStorage, this.lastLoadedPreferredReminders);
+    }
+    if (
+      this.route.snapshot?.queryParamMap?.has('reminders') &&
+      this.route.snapshot.queryParamMap.get('reminders') !== this.lastLoadedPreferredReminders
+    ) {
+      queryParams['reminders'] = this.lastLoadedPreferredReminders;
+    }
+    if (Object.keys(queryParams).length > 0) {
+      void this.router.navigate([], {
+        relativeTo: this.route,
+        queryParams,
+        queryParamsHandling: 'merge',
+        replaceUrl: true,
+      });
+    }
+    this.showToast($localize`:@@common.error:Une erreur est survenue.`);
+  }
+
   private isUniqueRef(reference: string): boolean {
-    return isUniqueInstanceReference(reference) || rarityOfReference(reference).toUpperCase().startsWith('U');
+    return isUniqueCardRef(reference);
   }
 
   /** Resolves `false` only when the fetch failed (and kept the previous card, if any); a superseded load resolves `true`. */
@@ -654,32 +700,7 @@ export class CardDetailPage {
         return false;
       }
       if (!isNewRef && this.card()) {
-        const queryParams: Record<string, string> = {};
-        if (this.lastLoadedLang) {
-          this.cardLang.set(this.lastLoadedLang);
-          if ((this.route.snapshot?.queryParamMap?.get('card_lang') ?? '') !== this.lastLoadedLang) {
-            queryParams['card_lang'] = this.lastLoadedLang;
-          }
-        }
-        if (this.preferredReminderMode() !== this.lastLoadedPreferredReminders) {
-          this.preferredReminderMode.set(this.lastLoadedPreferredReminders);
-          writeStoredReminderMode(this.doc.defaultView?.localStorage, this.lastLoadedPreferredReminders);
-        }
-        if (
-          this.route.snapshot?.queryParamMap?.has('reminders') &&
-          this.route.snapshot.queryParamMap.get('reminders') !== this.lastLoadedPreferredReminders
-        ) {
-          queryParams['reminders'] = this.lastLoadedPreferredReminders;
-        }
-        if (Object.keys(queryParams).length > 0) {
-          void this.router.navigate([], {
-            relativeTo: this.route,
-            queryParams,
-            queryParamsHandling: 'merge',
-            replaceUrl: true,
-          });
-        }
-        this.showToast($localize`:@@common.error:Une erreur est survenue.`);
+        this.revertFailedReload();
         return false;
       }
       if (isNewRef) this.card.set(null);
@@ -904,13 +925,7 @@ export class CardDetailPage {
   }
 
   protected displayCollectorNumber(c: Card): string | null {
-    const raw = c.collectorNumberFormatedId?.trim();
-    if (!raw) return null;
-    const loc = this.cardLang().trim().toUpperCase().slice(0, 2);
-    if (/^(EN|FR|ES|DE|IT)$/.test(loc) && /-(?:EN|FR|ES|DE|IT)$/i.test(raw)) {
-      return raw.replace(/-(?:EN|FR|ES|DE|IT)$/i, `-${loc}`);
-    }
-    return raw;
+    return formatCollectorNumber(c.collectorNumberFormatedId, this.cardLang());
   }
 
   protected setLabelByCode(
@@ -919,24 +934,7 @@ export class CardDetailPage {
     localizedNames?: Localized,
     englishOnly = false,
   ): string {
-    const lang = this.cardLang().trim().toLowerCase().slice(0, 2) || 'en';
-    const fromMap = localizedNames?.[lang]?.trim();
-    const fallback = fallbackName?.trim();
-    const localizedApiName = localizedNames
-      ? fromMap
-      : !englishOnly || lang === 'en'
-        ? fallback
-        : undefined;
-    if (localizedApiName && (!ref || localizedApiName.toLowerCase() !== ref.toLowerCase())) {
-      return localizedApiName;
-    }
-    if (ref) {
-      const mainSet = CARD_SETS.find((s) => s.reference === ref);
-      if (mainSet) return mainSet.name;
-      const promoSet = PROMO_SETS.find((s) => s.code === ref);
-      if (promoSet) return termLabel(promoSet);
-    }
-    return fromMap || fallback || ref || '';
+    return resolveSetLabel(this.cardLang(), ref, fallbackName, localizedNames, englishOnly);
   }
 
   protected setLabel(c: Card): string {
@@ -964,35 +962,23 @@ export class CardDetailPage {
   }
 
   protected printVariationLabel(pr: CardGroupPrint): string {
-    if (!pr.variation || pr.variation === 'standard') return '';
-    const v = VARIATIONS.find((item) => item.code === pr.variation);
-    return v ? termLabel(v) : pr.variation;
+    return resolveVariationLabel(pr.variation);
   }
 
   protected rulingDate(rule: CardGroupRuling): string {
-    const raw = rule.rulingDate || rule.createdAt || '';
-    return raw ? String(raw).slice(0, 10) : '';
+    return formatRulingDate(rule);
   }
 
   protected loreStoryParagraphs(entry: CardGroupLore): string[] {
-    if (!entry.story) return [];
-    return entry.story
-      .split(/\n{2,}/)
-      .map((p) => p.trim())
-      .filter(Boolean);
+    return splitLoreParagraphs(entry);
   }
 
   protected loreAttribution(entry: CardGroupLore): string {
-    return [entry.narrator, entry.date].filter(Boolean).join(', ');
+    return formatLoreAttribution(entry);
   }
 
   protected biomeStat(c: Card, key: 'forest' | 'mountain' | 'ocean'): string | null {
-    const dp = c.displayPowers?.[key];
-    if (dp !== undefined && dp !== null) {
-      return String(dp).replace(/^#(.+)#$/, '$1');
-    }
-    const raw = key === 'forest' ? c.forestPower : key === 'mountain' ? c.mountainPower : c.oceanPower;
-    return raw !== undefined && raw !== null ? String(raw) : null;
+    return formatBiomeStat(c, key);
   }
 
   protected factionIconUrl(code: string | undefined): string | null {
@@ -1013,18 +999,12 @@ export class CardDetailPage {
 
   /** FUGUE Signature Tokens carry a positive Reserve cost (`MAIN_COST = null, RECALL_COST = 1|2`). */
   protected hasTokenRecallCost(c: Card): boolean {
-    return (
-      c.cardType?.reference?.toUpperCase() === 'TOKEN'
-      && typeof c.recallCost === 'number'
-      && Number.isFinite(c.recallCost)
-      && c.recallCost > 0
-    );
+    return hasTokenRecallCost(c);
   }
 
   /** Only non-Exalted Characters have Unique variants in Altered. */
   protected canSearchUniques(c: Card): boolean {
-    const type = c.cardType?.reference?.toUpperCase() ?? '';
-    return type === 'CHARACTER' && rarityOf(c) !== 'EXALTED';
+    return canSearchUniques(c);
   }
 
   /** Whether a card type code maps to a valid `/pages/cards` filter option (e.g. excludes `FOILER`). */
@@ -1033,13 +1013,11 @@ export class CardDetailPage {
   }
 
   protected heroReserveLimit(c: Card): number {
-    return typeof c.reserve === 'number' && Number.isFinite(c.reserve) && c.reserve > 0 ? c.reserve : 2;
+    return heroReserveLimitOf(c);
   }
 
   protected heroLandmarkLimit(c?: Card): number {
-    if (typeof c?.permanent === 'number' && Number.isFinite(c.permanent) && c.permanent > 0) return c.permanent;
-    const ref = c?.reference || this.ref();
-    return THREE_LANDMARK_HERO_RE.test(ref) ? 3 : 2;
+    return heroLandmarkLimitOf(c, this.ref());
   }
 
   protected async copyCardImage(): Promise<void> {
@@ -1096,9 +1074,7 @@ export class CardDetailPage {
   }
 
   protected deckFactionCode(d: Deck): string {
-    if (d.hero?.faction) return d.hero.faction;
-    const heroRef = d.stats?.hero?.reference ?? d.hero?.reference ?? '';
-    return heroRef ? factionOfReference(heroRef) : '';
+    return deckFactionCodeOf(d);
   }
 
   protected deckHeroName(d: Deck): string {

@@ -256,9 +256,7 @@ export class CardForge {
         this.loadPrintDetail(ref, seq),
         needCommonRefresh
           ? this.api.getCard(canonicalCommon.reference).catch((err) => {
-              this.actionWarning.set(
-                $localize`:@@cardref.forge.commonBaselineFailed:Impossible de charger la commune de référence pour la comparaison (${canonicalCommon.reference}:ref:) : ${errorMessage(err)}:err:.`,
-              );
+              this.actionWarning.set(this.commonBaselineWarning(canonicalCommon.reference, err));
               return null;
             })
           : Promise.resolve(null),
@@ -412,11 +410,7 @@ export class CardForge {
               printHint: pr,
               commonDetail: this.state.commonCardDetail(),
               familyPrints: this.prints(),
-              onCommonRefreshError: (ref, err) => {
-                warnings.push(
-                  $localize`:@@cardref.forge.commonBaselineFailed:Impossible de charger la commune de référence pour la comparaison (${ref}:ref:) : ${errorMessage(err)}:err:.`,
-                );
-              },
+              onCommonRefreshError: (ref, err) => warnings.push(this.commonBaselineWarning(ref, err)),
             })
           : 'skipped';
 
@@ -424,15 +418,7 @@ export class CardForge {
       this.staleChanged.emit();
       this.notifyPostSaveResult(renderResult, l1ContentDirty ? otherImpactedCount : 0, warnings);
     } catch (err) {
-      if (metaSaved) {
-        this.actionWarning.set(
-          $localize`:@@cardref.forge.savedRefreshFailed:Modifications enregistrées, mais l’actualisation ou la génération du visuel a échoué : ${errorMessage(err)}:err:.`,
-        );
-        await this.state.refreshPrintsAndDraftCount(fam.id, true);
-        this.staleChanged.emit();
-      } else {
-        this.actionError.set(errorMessage(err));
-      }
+      await this.handleSaveError(fam.id, metaSaved, err);
     } finally {
       this.savingLevel.set(null);
     }
@@ -501,11 +487,7 @@ export class CardForge {
             commonDetail: this.state.commonCardDetail(),
             familyPrints: this.prints(),
             refreshCommonBaseline: alsoApplyTo.length > 0,
-            onCommonRefreshError: (ref, err) => {
-              warnings.push(
-                $localize`:@@cardref.forge.commonBaselineFailed:Impossible de charger la commune de référence pour la comparaison (${ref}:ref:) : ${errorMessage(err)}:err:.`,
-              );
-            },
+            onCommonRefreshError: (ref, err) => warnings.push(this.commonBaselineWarning(ref, err)),
           })
         : 'skipped';
 
@@ -516,15 +498,7 @@ export class CardForge {
       this.staleChanged.emit();
       this.notifyPostSaveResult(renderResult, l2ContentDirty ? otherImpactedCount : 0, warnings);
     } catch (err) {
-      if (metaSaved) {
-        this.actionWarning.set(
-          $localize`:@@cardref.forge.savedRefreshFailed:Modifications enregistrées, mais l’actualisation ou la génération du visuel a échoué : ${errorMessage(err)}:err:.`,
-        );
-        await this.state.refreshPrintsAndDraftCount(fam.id, true);
-        this.staleChanged.emit();
-      } else {
-        this.actionError.set(errorMessage(err));
-      }
+      await this.handleSaveError(fam.id, metaSaved, err);
     } finally {
       this.savingLevel.set(null);
     }
@@ -582,11 +556,7 @@ export class CardForge {
           printHint: pr,
           commonDetail: this.state.commonCardDetail(),
           familyPrints: this.prints(),
-          onCommonRefreshError: (ref, err) => {
-            warnings.push(
-              $localize`:@@cardref.forge.commonBaselineFailed:Impossible de charger la commune de référence pour la comparaison (${ref}:ref:) : ${errorMessage(err)}:err:.`,
-            );
-          },
+          onCommonRefreshError: (ref, err) => warnings.push(this.commonBaselineWarning(ref, err)),
         });
       }
 
@@ -599,15 +569,7 @@ export class CardForge {
       this.staleChanged.emit();
       this.notifyPostSaveResult(renderResult, 0, warnings);
     } catch (err) {
-      if (metaSaved) {
-        this.actionWarning.set(
-          $localize`:@@cardref.forge.savedRefreshFailed:Modifications enregistrées, mais l’actualisation ou la génération du visuel a échoué : ${errorMessage(err)}:err:.`,
-        );
-        if (fam) await this.state.refreshPrintsAndDraftCount(fam.id, true);
-        this.staleChanged.emit();
-      } else {
-        this.actionError.set(errorMessage(err));
-      }
+      await this.handleSaveError(fam?.id ?? null, metaSaved, err);
     } finally {
       this.savingLevel.set(null);
     }
@@ -701,6 +663,22 @@ export class CardForge {
     });
   }
 
+  private commonBaselineWarning(ref: string, err: unknown): string {
+    return $localize`:@@cardref.forge.commonBaselineFailed:Impossible de charger la commune de référence pour la comparaison (${ref}:ref:) : ${errorMessage(err)}:err:.`;
+  }
+
+  private async handleSaveError(familyId: number | null, metaSaved: boolean, err: unknown): Promise<void> {
+    if (metaSaved) {
+      this.actionWarning.set(
+        $localize`:@@cardref.forge.savedRefreshFailed:Modifications enregistrées, mais l’actualisation ou la génération du visuel a échoué : ${errorMessage(err)}:err:.`,
+      );
+      if (familyId !== null) await this.state.refreshPrintsAndDraftCount(familyId, true);
+      this.staleChanged.emit();
+    } else {
+      this.actionError.set(errorMessage(err));
+    }
+  }
+
   private notifyPostSaveResult(
     renderResult: RenderAndUploadResult,
     otherStaleCount: number,
@@ -786,9 +764,7 @@ export class CardForge {
       const commonPromise =
         commonPrint && commonPrint.reference !== chosenRef
           ? this.api.getCard(commonPrint.reference).catch((err) => {
-              this.actionWarning.set(
-                $localize`:@@cardref.forge.commonBaselineFailed:Impossible de charger la commune de référence pour la comparaison (${commonPrint.reference}:ref:) : ${errorMessage(err)}:err:.`,
-              );
+              this.actionWarning.set(this.commonBaselineWarning(commonPrint.reference, err));
               return null;
             })
           : Promise.resolve(null);
