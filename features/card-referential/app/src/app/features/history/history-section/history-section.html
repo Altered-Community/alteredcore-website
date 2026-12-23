@@ -113,7 +113,7 @@
             {{ filters().entityType }} · {{ filters().entityKey }}
           }
         </span>
-        @if (filters().familyId) {
+        @if (filters().familyId && store.context()?.sections?.cards?.access) {
           <a
             class="ac-button ac-button--ghost ac-button--sm"
             [href]="nav.phpSectionUrl('cardref-cards', { family: filters().familyId, print: filters().printRef })"
@@ -271,13 +271,6 @@
                     }
                     @if (item.isReverted) {
                       <span class="ac-tag" i18n="@@history.badgeReverted">Annulée</span>
-                    }
-                    @if (item.errataImpact; as err) {
-                      @if (err.newValue) {
-                        <span class="ac-badge ac-badge--orange" i18n="@@history.badgeErrataShort">Erratée</span>
-                      } @else {
-                        <span class="ac-badge ac-badge--blue" i18n="@@history.badgeErrataRestoredShort">Erratée restaurée</span>
-                      }
                     }
                   </div>
 
