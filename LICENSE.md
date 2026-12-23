@@ -18,9 +18,9 @@ The credit must link to the original repository and must not be removed, hidden,
 
 ---
 
-## Additional Permission — Deck builder (GPL-3.0 §7)
+## Deck builder — MIT
 
-The deck builder may be included in the Altered Re:Union applications under the conditions of [LICENSE-EXCEPTION.md](LICENSE-EXCEPTION.md).
+The deck builder is also available on its own under the MIT license: see [LICENSE-DECK-BUILDER.md](LICENSE-DECK-BUILDER.md).
 
 ---
 
