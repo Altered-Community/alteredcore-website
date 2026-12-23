@@ -73,10 +73,11 @@ async fn drop_prefixed_tables(pool: &MySqlPool, db_name: &str, prefix: &str) {
     validate_table_prefix(prefix).expect("valid test prefix");
     let rows = sqlx::query(
         "SELECT CAST(table_name AS CHAR) FROM information_schema.tables \
-         WHERE table_schema = ? AND table_name LIKE ?",
+         WHERE table_schema = ? AND LEFT(table_name, CHAR_LENGTH(?)) = ?",
     )
     .bind(db_name)
-    .bind(format!("{prefix}%"))
+    .bind(prefix)
+    .bind(prefix)
     .fetch_all(pool)
     .await
     .expect("list prefixed tables");
