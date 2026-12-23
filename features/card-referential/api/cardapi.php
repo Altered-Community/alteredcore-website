@@ -38,7 +38,12 @@ if ($rule['write']) {
     }
 }
 
+$extraHeaders = [];
+if ($method === 'GET' && str_starts_with($path, '/api/admin/history')) {
+    $extraHeaders = crProxyCapabilityHeaders(includeEditable: false);
+}
+
 $query = $_GET;
 unset($query['_domain'], $query['_plugin'], $query['_endpoint'], $query['path']);
 
-crProxyForwardJson($method, $path, $query, $rawBody);
+crProxyForwardJson($method, $path, $query, $rawBody, $extraHeaders);

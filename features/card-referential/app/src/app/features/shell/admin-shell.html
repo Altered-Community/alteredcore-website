@@ -24,15 +24,27 @@
       </div>
     </div>
   } @else {
-    @switch (section()) {
+    @switch (resolvedSection()) {
+      @case ('cardref-cards') {
+        <ac-cards-section />
+      }
       @case ('cardref-effects') {
         <ac-effects-section />
       }
       @case ('cardref-catalog') {
         <ac-catalog-section />
       }
+      @case ('cardref-history') {
+        <ac-history-section />
+      }
       @default {
-        <ac-cards-section />
+        <div class="ac-notice ac-notice--warning" role="alert">
+          <ac-icon name="lock" />
+          <div>
+            <p class="ac-notice__title" i18n="@@shell.noAccessTitle">Accès refusé</p>
+            <p i18n="@@shell.noAccessText">Vous n’avez accès à aucune section du référentiel cartes.</p>
+          </div>
+        </div>
       }
     }
   }

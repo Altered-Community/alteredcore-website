@@ -60,7 +60,10 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && crConfigured() && $action === 'acti
     }
 }
 
-if (!crPageStart(crT('formats_title'), 'list-checks', crT('formats_subtitle'))) return;
+$formatsActions = adminHasSection('cardref-history')
+    ? '<a class="ac-button ac-button--secondary ac-button--sm" href="' . h(crAdminUrl('cardref-history', ['domain' => 'formats_banlists'])) . '">' . ac_icon('history', 'ac-icon--14') . ' ' . h(crT('tab_history')) . '</a>'
+    : '';
+if (!crPageStart(crT('formats_title'), 'list-checks', crT('formats_subtitle'), $formatsActions)) return;
 
 $outcome = crSessionPull(CR_FORMATS_OUTCOME);
 

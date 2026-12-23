@@ -233,14 +233,15 @@ function crLocaleChanges(array $current, array $posted): array {
     return $changes;
 }
 
-/** The only flags stored on a print, hence editable. The rest of its status is derived by CardApi. */
+/** Flags stored on a print directly (isPublic, isOwnerless, and stored/editable isErrated). */
 const CR_PRINT_FLAGS = ['isPublic', 'isOwnerless'];
 
 /**
  * Badges of a print's notable flags and derived status (a public, plain print has none). $status is CardApi's derived
  * status (`status` of /api/cards/{ref}, `statuses[ref]` of /api/families/{id}): suspended / banned when in the list of a
  * group of formats (a hint: legality depends on the format, see Referential · Ban lists),
- * errated from the history, serialized from the reference. Without it (the uniques list), only the stored flags.
+ * errated from stored `isErrated` (maintained automatically on correction/balancing edits and editable directly),
+ * serialized from the reference. Without it (the uniques list), only the stored flags.
  */
 function crFlagBadges(array $print, ?array $status = null): string {
     $badges = [];
