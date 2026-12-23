@@ -112,10 +112,18 @@
         @if (canEdit()) {
           <div class="ac-row ac-row--between">
             <button type="button" class="ac-button ac-button--ghost" [disabled]="saving()" (click)="cancelEdit()" i18n="@@cardref.common.cancel">Annuler</button>
-            <button type="button" class="ac-button" [disabled]="saving()" (click)="saveArtist()">
-              <ac-icon [name]="saving() ? 'loader-circle' : 'save'" [spin]="saving()" />
-              <ng-container i18n="@@cardref.common.save">Enregistrer</ng-container>
-            </button>
+            <div class="ac-row">
+              @if (canDelete() && editingArtist()) {
+                <button type="button" class="ac-button ac-button--danger" [disabled]="saving()" (click)="deleteArtist()">
+                  <ac-icon name="trash-2" />
+                  <ng-container i18n="@@cardref.common.delete">Supprimer</ng-container>
+                </button>
+              }
+              <button type="button" class="ac-button" [disabled]="saving()" (click)="saveArtist()">
+                <ac-icon [name]="saving() ? 'loader-circle' : 'save'" [spin]="saving()" />
+                <ng-container i18n="@@cardref.common.save">Enregistrer</ng-container>
+              </button>
+            </div>
           </div>
         }
       </section>

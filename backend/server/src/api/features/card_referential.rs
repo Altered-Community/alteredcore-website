@@ -26,7 +26,7 @@ use crate::state::HostState;
 use policy::{
     HISTORY_READ_SECTIONS, can_edit_any_domain, evaluate_write_perm, is_frontier_activate_path,
     is_valid_change_id, is_valid_print_ref, is_valid_set_ref, is_valid_uniques_format_id,
-    is_valid_uuid, write_requires_publish,
+    is_valid_uuid, write_denial, write_requires_publish,
 };
 use upstream::{
     build_cardapi_request, call_cardapi_json, cr_header_value, detect_image_magic_mime,
@@ -103,17 +103,8 @@ pub async fn handle_cardapi(
         if !ctx.data.csrf_valid(csrf.as_deref()) {
             return cr_error_response(StatusCode::FORBIDDEN, "csrf", "Invalid CSRF token.");
         }
-        if !evaluate_write_perm(
-            ctx.admin.effective_group.as_ref(),
-            is_true_super,
-            rule.section,
-            false,
-        ) {
-            return cr_error_response(
-                StatusCode::FORBIDDEN,
-                "forbidden",
-                "You do not have permission to edit this section.",
-            );
+        if let Some(detail) = write_denial(&rule, &ctx.admin) {
+            return cr_error_response(StatusCode::FORBIDDEN, "forbidden", detail);
         }
         if !body.is_empty() {
             let decoded: Value = match serde_json::from_slice::<Value>(body) {
@@ -250,6 +241,10 @@ pub async fn handle_context(state: &Arc<HostState>, ctx: &SessionContext) -> Res
                     true,
                 );
             entry.insert("canPublish".to_string(), Value::Bool(can_publish));
+        }
+        if matches!(key, "cards" | "catalog") {
+            let can_delete = can_edit && ctx.admin.can_delete(slug);
+            entry.insert("canDelete".to_string(), Value::Bool(can_delete));
         }
         sections.insert(key.to_string(), Value::Object(entry));
     }
@@ -926,9 +921,41 @@ mod tests {
         assert!(
             match_cardapi_route(&Method::PATCH, "/api/admin/prints/ALT_CORE_B_AX_01_C").is_some()
         );
-        assert!(
-            match_cardapi_route(&Method::DELETE, "/api/admin/prints/ALT_CORE_B_AX_01_C").is_none()
-        );
+        // Deleting a card or a catalog entry takes the delete right; lore and rulings only editing.
+        for (path, needs_delete) in [
+            ("/api/admin/prints/ALT_CORE_B_AX_01_C", true),
+            ("/api/admin/families/302", true),
+            ("/api/admin/sets/CORE", true),
+            ("/api/admin/artists/2", true),
+            ("/api/admin/organizations/EQUINOX", true),
+            ("/api/admin/lore/01a2a358-958f-7839-8803-cd3a46096de3", false),
+        ] {
+            let rule = match_cardapi_route(&Method::DELETE, path).expect(path);
+            assert!(rule.write);
+            assert_eq!(rule.needs_delete, needs_delete, "{path}");
+        }
+        let admin = |can_edit, can_delete| {
+            let group = crate::auth::rbac::UserGroup {
+                can_access_admin: true,
+                can_edit,
+                can_delete,
+                sections: vec!["cardref-cards".into(), "cardref-lore".into()],
+                ..Default::default()
+            };
+            crate::auth::rbac::AdminAccess::resolve(false, Some(group), None)
+        };
+        let denied = |path, admin| {
+            let rule = match_cardapi_route(&Method::DELETE, path).expect(path);
+            write_denial(&rule, &admin).is_some()
+        };
+        let lore = "/api/admin/lore/01a2a358-958f-7839-8803-cd3a46096de3";
+        assert!(!denied("/api/admin/families/302", admin(true, true)));
+        assert!(denied("/api/admin/families/302", admin(true, false)));
+        assert!(denied("/api/admin/families/302", admin(false, true)));
+        assert!(denied("/api/admin/sets/CORE", admin(true, true)), "section not granted");
+        assert!(!denied(lore, admin(true, false)));
+        assert!(match_cardapi_route(&Method::DELETE, "/api/admin/effect-fragments/1").is_none());
+        assert!(match_cardapi_route(&Method::DELETE, "/api/admin/families/302/variants/C").is_none());
         assert!(match_cardapi_route(&Method::GET, "/api/admin/secret").is_none());
 
         // Capability header formatter must emit 'none' sentinel when empty (never omit/empty string).

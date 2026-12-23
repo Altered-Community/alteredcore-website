@@ -49,6 +49,17 @@
             <ng-container i18n="@@cardref.links.rulings">Q&amp;R</ng-container>
           </a>
         }
+        @if (canDeleteFamily()) {
+          <button
+            type="button"
+            class="ac-button ac-button--danger ac-button--sm"
+            [disabled]="deleting() || creatingVariant() || savingLevel() !== null"
+            (click)="deleteFamily()"
+          >
+            <ac-icon name="trash-2" [size]="14" />
+            <ng-container i18n="@@cardref.forge.deleteFamily">Supprimer la carte</ng-container>
+          </button>
+        }
       </ac-referential-header-actions>
     </div>
 
@@ -69,8 +80,9 @@
       [prints]="prints()"
       [activePrint]="activePrint()"
       [canEdit]="canEdit()"
-      [disableSelect]="savingLevel() !== null"
-      [creatingVariant]="creatingVariant()"
+      [canDelete]="canDeletePrint()"
+      [disableSelect]="savingLevel() !== null || deleting()"
+      [creatingVariant]="creatingVariant() || deleting()"
       [(showR2Picker)]="showR2Picker"
       [(showAltArtForm)]="showAltArtForm"
       [(altSetRef)]="altSetRef"
@@ -80,6 +92,7 @@
       (quickAdd)="onQuickAddVariant($event)"
       (openAltArt)="openAltArtDrawer()"
       (submitAltArt)="submitAltArt()"
+      (deletePrint)="deletePrint()"
     />
 
     <div class="cr-forge-layout">

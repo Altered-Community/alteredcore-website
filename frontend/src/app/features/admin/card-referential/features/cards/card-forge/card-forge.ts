@@ -13,6 +13,7 @@ import {
   type CardLocale,
   type ReminderMode,
 } from '../../../core/models';
+import { EntityDeletionService } from '../../../core/entity-deletion.service';
 import { ReferentialStore } from '../../../core/referential.store';
 import { diffLocaleMap, errorMessage } from '../../../core/utils';
 import { ConfirmService } from '../../../ui/confirm-dialog/confirm.service';
@@ -52,6 +53,7 @@ export class CardForge {
   protected readonly store = inject(ReferentialStore);
   protected readonly nav = inject(AdminNavService);
   private readonly toast = inject(ToastService);
+  private readonly deletion = inject(EntityDeletionService);
   protected readonly state = inject(CardForgeState);
 
   readonly familyId = input<number | null>(null);
@@ -71,6 +73,7 @@ export class CardForge {
   protected readonly altProductRef = signal('A');
   protected readonly altArtistId = signal('');
   protected readonly creatingVariant = signal(false);
+  protected readonly deleting = signal(false);
 
   private loadSeq = 0;
   private detailSeq = 0;
@@ -123,6 +126,8 @@ export class CardForge {
   protected readonly canEdit = this.state.canEdit;
   protected readonly canPublish = this.state.canPublish;
   protected readonly canViewHistory = this.state.canViewHistory;
+  protected readonly canDeletePrint = this.state.canDeletePrint;
+  protected readonly canDeleteFamily = this.state.canDeleteFamily;
   protected readonly canEditLevel1 = this.state.canEditLevel1;
   protected readonly canEditLevel2 = this.state.canEditLevel2;
   protected readonly canEditLevel3 = this.state.canEditLevel3;
@@ -657,6 +662,47 @@ export class CardForge {
       this.actionError.set(errorMessage(err));
     } finally {
       this.creatingVariant.set(false);
+    }
+  }
+
+  /** Deletes the active print and shows another one of the card. */
+  protected async deletePrint(): Promise<void> {
+    const fam = this.family();
+    const print = this.activePrint();
+    if (!fam || !print || !this.canDeletePrint() || !(await this.canStartDeletion())) return;
+    const next = this.prints().find((p) => p.reference !== print.reference);
+    if (!next || !(await this.runDeletion('prints', print.reference, print.reference))) return;
+    this.toast.show($localize`:@@cardref.forge.printDeleted:Édition supprimée : ${print.reference}:ref:.`);
+    this.lastLoadedTargetKey = `${fam.id}|${next.reference}`;
+    this.nav.syncPrintUrl(fam.id, next.reference);
+    await this.loadFamily(fam.id, next.reference);
+    this.staleChanged.emit();
+  }
+
+  /** Deletes the whole card (every print) and goes back to the search. */
+  protected async deleteFamily(): Promise<void> {
+    const fam = this.family();
+    if (!fam || !this.canDeleteFamily() || !(await this.canStartDeletion())) return;
+    if (!(await this.runDeletion('families', fam.id, this.familyDisplayName()))) return;
+    this.toast.show($localize`:@@cardref.forge.familyDeleted:Carte supprimée.`);
+    this.nav.runWithoutGuard(() => this.backToList.emit());
+  }
+
+  private async canStartDeletion(): Promise<boolean> {
+    if (this.deleting() || this.creatingVariant() || this.savingLevel() !== null) return false;
+    return !this.hasUnsavedChanges() || this.askDiscardChanges();
+  }
+
+  private async runDeletion(resource: 'prints' | 'families', key: string | number, label: string): Promise<boolean> {
+    this.deleting.set(true);
+    this.actionError.set(null);
+    this.actionWarning.set(null);
+    try {
+      const outcome = await this.deletion.run({ resource, key, label });
+      if (outcome.status === 'refused') this.actionError.set(outcome.message);
+      return outcome.status === 'deleted';
+    } finally {
+      this.deleting.set(false);
     }
   }
 

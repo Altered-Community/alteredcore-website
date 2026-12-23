@@ -28,6 +28,25 @@ export interface SectionPerm {
   access: boolean;
   canEdit?: boolean;
   canPublish?: boolean;
+  canDelete?: boolean;
+}
+
+/** CardApi's `DELETE /api/admin/{resource}/{key}` routes. */
+export type DeletableResource = 'prints' | 'families' | 'sets' | 'artists' | 'organizations';
+
+export interface DeletionResult {
+  entityType: string;
+  entityKey: string;
+  dryRun: boolean;
+  prints: string[];
+  hasPublicPrints: boolean;
+  batchId: string | null;
+}
+
+export interface DeletionDependency {
+  entityType: string;
+  entityKey: string;
+  detail: string;
 }
 
 export interface AdminContext {

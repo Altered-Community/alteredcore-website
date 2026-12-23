@@ -68,6 +68,17 @@
             <ng-container i18n="@@cardref.forge.addAltArt">Alt-Art (A/P)</ng-container>
           </button>
         }
+        @if (canDelete() && activePrint()) {
+          <button
+            type="button"
+            class="ac-button ac-button--danger ac-button--sm"
+            [disabled]="disableSelect() || creatingVariant()"
+            (click)="deletePrint.emit()"
+          >
+            <ac-icon name="trash-2" [size]="14" />
+            <ng-container i18n="@@cardref.forge.deletePrint">Supprimer cette édition</ng-container>
+          </button>
+        }
       </div>
     }
   </div>

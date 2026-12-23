@@ -31,6 +31,7 @@
     @case ('sets') {
       <ac-catalog-sets-tab
         [canEdit]="canEdit()"
+        [canDelete]="canDelete()"
         [initialRef]="selectedItem()"
         (selectedRefChange)="onSelectedItemChange($event)"
       />
@@ -38,6 +39,7 @@
     @case ('orgs') {
       <ac-catalog-orgs-tab
         [canEdit]="canEdit()"
+        [canDelete]="canDelete()"
         [initialRef]="selectedItem()"
         (selectedRefChange)="onSelectedItemChange($event)"
       />
@@ -45,6 +47,7 @@
     @case ('artists') {
       <ac-catalog-artists-tab
         [canEdit]="canEdit()"
+        [canDelete]="canDelete()"
         [initialId]="selectedItem()"
         [query]="artistQuery()"
         (queryChange)="onArtistQueryChange($event)"

@@ -6,6 +6,7 @@ import {
   type CardLocale,
   type CardSet,
 } from '../../../core/models';
+import { EntityDeletionService } from '../../../core/entity-deletion.service';
 import { ReferentialStore } from '../../../core/referential.store';
 import { ReleaseStatusService } from '../../../core/release-status.service';
 import { checkboxChecked, cleanDict, diffLocaleMap, errorMessage, inputValue, normalizeText, selectValue } from '../../../core/utils';
@@ -35,11 +36,13 @@ export class CatalogSetsTab {
   private readonly releaseStatus = inject(ReleaseStatusService);
   private readonly confirm = inject(ConfirmService);
   private readonly toast = inject(ToastService);
+  private readonly deletion = inject(EntityDeletionService);
   protected readonly inputValue = inputValue;
   protected readonly selectValue = selectValue;
   protected readonly checkboxChecked = checkboxChecked;
 
   readonly canEdit = input<boolean>(false);
+  readonly canDelete = input<boolean>(false);
   readonly initialRef = input<string>('');
   readonly selectedRefChange = output<string>();
 
@@ -296,6 +299,37 @@ export class CatalogSetsTab {
   private defaultOrgForOrigin(origin: 'Official' | 'FanContent'): string {
     if (origin === 'Official') return 'EQUINOX';
     return this.store.sortedOrganizations().find((o) => o.reference !== 'EQUINOX')?.reference ?? 'REUNION';
+  }
+
+  protected async deleteSet(): Promise<void> {
+    const cur = this.editingSet();
+    if (!cur || this.busy() || !this.canDelete()) return;
+    this.formError.set(null);
+    this.reloadWarning.set(null);
+    this.saving.set(true);
+    try {
+      const outcome = await this.deletion.run({
+        resource: 'sets',
+        key: cur.reference,
+        label: cur.reference,
+        reason: this.setReason().trim() || null,
+      });
+      if (outcome.status === 'refused') this.formError.set(outcome.message);
+      if (outcome.status !== 'deleted') return;
+      this.toast.show($localize`:@@cardref.catalog.setDeleted:Extension supprimée.`);
+    } finally {
+      this.saving.set(false);
+    }
+
+    this.closePanel();
+    void this.releaseStatus.refresh();
+    try {
+      await this.store.reloadReferentials();
+    } catch (err) {
+      this.reloadWarning.set(
+        $localize`:@@cardref.catalog.reloadAfterSaveWarning:Modification enregistrée, mais l’actualisation de la liste a échoué : ${errorMessage(err)}:error:`,
+      );
+    }
   }
 
   private applyEditSet(s: CardSet, focus: boolean): void {

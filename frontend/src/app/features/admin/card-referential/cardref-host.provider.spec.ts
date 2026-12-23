@@ -1,3 +1,4 @@
+import { EnvironmentInjector, createEnvironmentInjector } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import {
@@ -7,6 +8,8 @@ import {
 import { PageTitle } from '@ac/core/router/ac-title.strategy';
 import { ThemeService } from '@ac/core/theme/theme.service';
 import { ALTERED_CORE, provideCardReferentialHost } from './cardref-host.provider';
+import { EntityDeletionService } from './core/entity-deletion.service';
+import { ReleaseStatusService } from './core/release-status.service';
 
 describe('provideCardReferentialHost', () => {
   beforeEach(() => {
@@ -64,5 +67,14 @@ describe('provideCardReferentialHost', () => {
 
     host.setTitle('Cartes');
     expect(setTitleSpy).toHaveBeenCalledWith('Cartes');
+  });
+
+  // In the app these services live in the route's injector: one missing from the list falls back to the root, where
+  // ALTERED_CORE does not exist, and the screen that uses it stays empty.
+  it('provides the services the screens use in the route injector', () => {
+    const route = createEnvironmentInjector([provideCardReferentialHost()], TestBed.inject(EnvironmentInjector));
+    expect(route.get(EntityDeletionService)).toBeInstanceOf(EntityDeletionService);
+    expect(route.get(ReleaseStatusService)).toBeInstanceOf(ReleaseStatusService);
+    route.destroy();
   });
 });

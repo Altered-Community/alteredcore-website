@@ -16,6 +16,8 @@ import type {
   DeckfmtPlan,
   DeckfmtPublication,
   DeckfmtPublishResult,
+  DeletableResource,
+  DeletionResult,
   EffectFragmentItem,
   EffectFragmentUsage,
   EffectLineInput,
@@ -46,6 +48,7 @@ export class ApiError extends Error {
     readonly status: number,
     message: string,
     readonly code?: string,
+    readonly details?: Readonly<Record<string, unknown>>,
   ) {
     super(message);
   }
@@ -270,6 +273,17 @@ export class CardApiService {
 
   patchArtist(id: number, body: { nickName?: string; memberIds?: number[]; reason?: string | null }): Promise<Record<string, unknown>> {
     return this.proxy('PATCH', `/api/admin/artists/${id}`, undefined, body);
+  }
+
+  deleteEntity(
+    resource: DeletableResource,
+    key: string | number,
+    options: { dryRun?: boolean; reason?: string | null } = {},
+  ): Promise<DeletionResult> {
+    return this.proxy<DeletionResult>('DELETE', `/api/admin/${resource}/${encodeURIComponent(key)}`, {
+      reason: options.reason,
+      dryRun: options.dryRun ? true : undefined,
+    });
   }
 
   getReleases(): Promise<ReleasesResponse> {
@@ -574,7 +588,7 @@ export class CardApiService {
         (data && typeof data['error'] === 'string' && data['error']) ||
         `HTTP ${status}`;
       const code = data && typeof data['error'] === 'string' ? data['error'] : undefined;
-      throw new ApiError(status, msg, code);
+      throw new ApiError(status, msg, code, data ?? undefined);
     }
     if (invalidJson) {
       throw new ApiError(status, 'Invalid JSON response.', 'invalid_json');

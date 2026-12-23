@@ -3,7 +3,7 @@ import { provideHttpClientTesting } from '@angular/common/http/testing';
 import { TestBed } from '@angular/core/testing';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { AdminNavService } from '../../../core/admin-nav.service';
-import { CardApiService } from '../../../core/card-api.service';
+import { ApiError, CardApiService } from '../../../core/card-api.service';
 import type { AdminContext, ArtistEntry, CardSet, OrganizationEntry } from '../../../core/models';
 import { ReferentialStore } from '../../../core/referential.store';
 import { ALTERED_CORE } from '../../../cardref-host.provider';
@@ -49,7 +49,7 @@ function buildContext(canEdit = true, historyAccess = true): AdminContext {
     sections: {
       cards: { access: true, canEdit: true, canPublish: true },
       effects: { access: false, canEdit: false, canPublish: false },
-      catalog: { access: true, canEdit, canPublish: false },
+      catalog: { access: true, canEdit, canPublish: false, canDelete: canEdit },
       lore: { access: false, canEdit: false },
       rulings: { access: false, canEdit: false },
       history: { access: historyAccess, canEdit: false },
@@ -75,6 +75,7 @@ describe('CatalogSection', () => {
   const patchOrganization = vi.fn<CardApiService['patchOrganization']>();
   const createArtist = vi.fn<CardApiService['createArtist']>();
   const patchArtist = vi.fn<CardApiService['patchArtist']>();
+  const deleteEntity = vi.fn<CardApiService['deleteEntity']>();
   const getHistory = vi.fn<CardApiService['getHistory']>();
   const confirmAsk = vi.fn<ConfirmService['ask']>();
 
@@ -90,6 +91,7 @@ describe('CatalogSection', () => {
     patchOrganization.mockReset();
     createArtist.mockReset();
     patchArtist.mockReset();
+    deleteEntity.mockReset();
     getHistory.mockReset();
     confirmAsk.mockReset();
 
@@ -149,6 +151,7 @@ describe('CatalogSection', () => {
             patchOrganization,
             createArtist,
             patchArtist,
+            deleteEntity,
             getHistory,
             getReleases: vi.fn().mockResolvedValue({ pendingChanges: 0, releases: [] }),
             getStalePrints: vi.fn().mockResolvedValue({ total: 0, items: [] }),
@@ -406,5 +409,38 @@ describe('CatalogSection', () => {
     expect(rows).toHaveLength(1);
     expect(rows[0].textContent).toContain('Bob');
     expect((fixture.nativeElement.querySelector('#cr-art-nick') as HTMLInputElement).value).toBe('Bob');
+  });
+
+  it.each([
+    { tab: 'sets', item: 'FANA1', args: ['sets', 'FANA1'], reload: getReferentials },
+    { tab: 'orgs', item: 'REUNION', args: ['organizations', 'REUNION'], reload: getReferentials },
+    { tab: 'artists', item: '2', args: ['artists', 2], reload: getArtists },
+  ] as const)('deletes from the $tab tab, or says what still uses it', async ({ tab, item, args, reload }) => {
+    window.history.replaceState(null, '', `/admin/cardref/catalog?tab=${tab}&ref=${item}`);
+    const fixture = TestBed.createComponent(CatalogSection);
+    const root = fixture.nativeElement as HTMLElement;
+    const settle = async () => {
+      fixture.detectChanges();
+      await flush();
+      fixture.detectChanges();
+    };
+    const button = () => [...root.querySelectorAll('button')].find((b) => b.textContent?.includes('Supprimer'));
+    await settle();
+
+    deleteEntity.mockRejectedValueOnce(
+      new ApiError(409, 'detail', 'has_dependencies', { dependencies: [{ entityType: 'print', entityKey: 'FAN_FANA1_B_AX_01_C', detail: '' }] }),
+    );
+    button()!.click();
+    await settle();
+    expect(root.querySelector('[role="alert"]')?.textContent).toContain('FAN_FANA1_B_AX_01_C');
+    expect(confirmAsk).not.toHaveBeenCalled();
+
+    deleteEntity.mockResolvedValue({ entityType: '', entityKey: item, dryRun: true, prints: [], hasPublicPrints: false, batchId: null });
+    reload.mockClear();
+    button()!.click();
+    await settle();
+    expect(deleteEntity).toHaveBeenLastCalledWith(...args, { reason: null });
+    expect(reload).toHaveBeenCalledTimes(1);
+    expect(button()).toBeUndefined();
   });
 });

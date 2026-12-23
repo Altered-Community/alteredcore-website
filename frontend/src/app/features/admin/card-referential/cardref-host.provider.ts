@@ -7,6 +7,7 @@ import { CardApiService } from './core/card-api.service';
 import { CardRendererService } from './core/card-renderer.service';
 import { CardVisualExportService } from './core/card-visual-export.service';
 import { ALTERED_CORE, type AlteredCoreHost } from './core/cardref-host.token';
+import { EntityDeletionService } from './core/entity-deletion.service';
 import { ReferentialStore } from './core/referential.store';
 import { ReleaseStatusService } from './core/release-status.service';
 import { ConfirmService } from './ui/confirm-dialog/confirm.service';
@@ -80,6 +81,7 @@ export function provideCardReferentialHost(): EnvironmentProviders {
     CardVisualExportService,
     ReleaseStatusService,
     ConfirmService,
+    EntityDeletionService,
     ToastService,
   ]);
 }

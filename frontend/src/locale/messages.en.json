@@ -3760,6 +3760,21 @@
     "admin.shortcode.fallback.displayLabelParam": "Display label",
     "admin.shortcode.fallback.uniqueCardLabel": "Altered Unique card",
     "admin.shortcode.fallback.uniqueCardDesc": "Embed an Altered Unique card",
-    "admin.shortcode.fallback.uniqueRefParam": "Unique reference"
+    "admin.shortcode.fallback.uniqueRefParam": "Unique reference",
+    "cardref.catalog.artistDeleted": "Artist deleted.",
+    "cardref.catalog.orgDeleted": "Organization deleted.",
+    "cardref.catalog.setDeleted": "Set deleted.",
+    "cardref.delete.confirmCatalog": "This deletion is final: the history keeps it, but cannot undo it.",
+    "cardref.delete.confirmPrints": "Deleted print(s): {$references}.",
+    "cardref.delete.confirmPublic": "At least one is published: it leaves the site and the search right away.",
+    "cardref.delete.confirmUndo": "You can undo this from the history.",
+    "cardref.delete.hasDependencies": "Cannot delete: still used by {$names}. Change or delete those first.",
+    "cardref.delete.released": "Cannot delete: this is already in a CardsData release.",
+    "cardref.delete.releasedCard": "Cannot delete: this card is already in a CardsData release, so decks and collections may use it. Unpublish it instead.",
+    "cardref.delete.title": "Delete “{$label}”?",
+    "cardref.forge.deleteFamily": "Delete card",
+    "cardref.forge.deletePrint": "Delete this print",
+    "cardref.forge.familyDeleted": "Card deleted.",
+    "cardref.forge.printDeleted": "Print deleted: {$ref}."
   }
 }

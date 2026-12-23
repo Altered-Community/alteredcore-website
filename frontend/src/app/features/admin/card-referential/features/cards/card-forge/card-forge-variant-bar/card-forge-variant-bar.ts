@@ -17,6 +17,7 @@ export class CardForgeVariantBar {
   readonly prints = input.required<readonly CardPrint[]>();
   readonly activePrint = input<CardPrint | null>(null);
   readonly canEdit = input(false);
+  readonly canDelete = input(false);
   readonly disableSelect = input(false);
   readonly creatingVariant = input(false);
 
@@ -30,6 +31,7 @@ export class CardForgeVariantBar {
   readonly quickAdd = output<{ raritySegment: 'R1' | 'R2' | 'E'; faction?: string }>();
   readonly openAltArt = output<void>();
   readonly submitAltArt = output<void>();
+  readonly deletePrint = output<void>();
 
   protected readonly hasR1 = computed(() => this.prints().some((p) => raritySegmentOf(p.reference) === 'R1'));
   protected readonly hasR2 = computed(() => this.prints().some((p) => raritySegmentOf(p.reference) === 'R2'));
