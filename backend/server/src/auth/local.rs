@@ -138,10 +138,8 @@ async fn restore_local_session(
     }
     let db = state.db.as_ref()?;
     let tok_hash = sha256_hex(raw_token);
-    let sql = db.q(
-        "SELECT id, email, username, local_remember_expiry \
-         FROM {users} WHERE local_remember_token = ? AND local_remember_expiry > ? LIMIT 1",
-    );
+    let sql = db.q("SELECT id, email, username, local_remember_expiry \
+         FROM {users} WHERE local_remember_token = ? AND local_remember_expiry > ? LIMIT 1");
     let initial_row = match sqlx::query(&sql)
         .bind(&tok_hash)
         .bind(now)
@@ -285,7 +283,8 @@ async fn ip_throttle_check(
     if ip_hash.is_empty() {
         return 0;
     }
-    let sql = db.q("SELECT attempts, window_start FROM {login_rate_limit} WHERE ip_hash = ? LIMIT 1");
+    let sql =
+        db.q("SELECT attempts, window_start FROM {login_rate_limit} WHERE ip_hash = ? LIMIT 1");
     let Ok(Some(row)) = sqlx::query(&sql)
         .bind(ip_hash)
         .fetch_optional(db.pool())
@@ -363,6 +362,140 @@ fn parse_input_map(headers: &HeaderMap, body: &[u8]) -> HashMap<String, String> 
     serde_urlencoded::from_bytes::<HashMap<String, String>>(body).unwrap_or_default()
 }
 
+const BAD_CREDENTIALS: &str = "Incorrect credentials.";
+
+/// How one of the local auth forms answers: JSON, or a flash message and a redirect to `page`.
+struct AuthForm<'a> {
+    state: &'a HostState,
+    page: &'static str,
+    wants_json: bool,
+}
+
+impl AuthForm<'_> {
+    fn fail(&self, ctx: &mut ManagedSession, status: StatusCode, msg: &str) -> Response {
+        local_fail(
+            self.state,
+            ctx,
+            self.wants_json,
+            status,
+            msg,
+            self.page,
+            None,
+        )
+    }
+
+    /// Like [`Self::fail`], with a `Retry-After` of `secs` seconds.
+    fn retry_later(
+        &self,
+        ctx: &mut ManagedSession,
+        status: StatusCode,
+        msg: &str,
+        secs: i64,
+    ) -> Response {
+        local_fail(
+            self.state,
+            ctx,
+            self.wants_json,
+            status,
+            msg,
+            self.page,
+            Some(secs),
+        )
+    }
+
+    fn method_not_allowed(&self) -> Response {
+        if !self.wants_json {
+            return redirect_302(&format!("{}{}", self.state.config.base_url, self.page));
+        }
+        let mut resp = (
+            StatusCode::METHOD_NOT_ALLOWED,
+            Json(json!({ "ok": false, "error": "Method not allowed." })),
+        )
+            .into_response();
+        resp.headers_mut()
+            .insert(header::ALLOW, HeaderValue::from_static("POST"));
+        resp
+    }
+}
+
+/// CSRF token of a form post: the `csrf_token` field, else the `X-CSRF-Token` header.
+fn csrf_token<'a>(input: &'a HashMap<String, String>, headers: &'a HeaderMap) -> Option<&'a str> {
+    input
+        .get("csrf_token")
+        .map(String::as_str)
+        .or_else(|| headers.get("x-csrf-token").and_then(|v| v.to_str().ok()))
+}
+
+/// Count a refused password against the session, the client address and the identifier.
+async fn record_failed_login(
+    ctx: &mut ManagedSession,
+    db: Option<&Database>,
+    id_key: &str,
+    now: i64,
+) {
+    ctx.data.login_fails.push(now);
+    ctx.dirty = true;
+    ip_throttle_record(db, &ctx.meta.client_ip_hash, now, FAIL_WINDOW_SECS).await;
+    ip_throttle_record(db, id_key, now, FAIL_WINDOW_SECS).await;
+}
+
+/// Sign `user_id` in under a new session id. Returns the login time, always later than the last
+/// global logout.
+async fn start_local_session(
+    ctx: &mut ManagedSession,
+    state: &HostState,
+    now: i64,
+    user_id: i64,
+) -> i64 {
+    let global_logout_at = ctx
+        .meta
+        .cookie("ac_global_logout")
+        .and_then(|s| s.trim().parse::<i64>().ok())
+        .unwrap_or(0);
+    ctx.data.clear_auth();
+    ctx.regenerate_id(state).await;
+
+    let login_ts = now.max(global_logout_at + 1);
+    ctx.data.local_logged_in = true;
+    ctx.data.local_logged_in_at = login_ts;
+    ctx.data.user_id = Some(user_id);
+    ctx.dirty = true;
+    login_ts
+}
+
+/// Store a new "remember me" token and queue its cookie. The login stands without it.
+async fn issue_remember_cookie(
+    ctx: &mut ManagedSession,
+    state: &HostState,
+    db: &Database,
+    user_id: i64,
+    login_ts: i64,
+) {
+    let token = random_hex(32);
+    let lifetime_secs = (state.config.session_lifetime_days as i64) * 86_400;
+    let upd =
+        db.q("UPDATE {users} SET local_remember_token = ?, local_remember_expiry = ? WHERE id = ?");
+    if let Err(err) = sqlx::query(&upd)
+        .bind(sha256_hex(&token))
+        .bind(login_ts + lifetime_secs)
+        .bind(user_id)
+        .execute(db.pool())
+        .await
+    {
+        warn!(error = %err, "storing the remember-me token failed");
+        return;
+    }
+    let is_https = ctx.meta.is_https;
+    ctx.pending_cookies.push(build_http_cookie(
+        "local_remember",
+        token,
+        state.config.remember_cookie_path(),
+        Some(lifetime_secs),
+        is_https,
+        true,
+    ));
+}
+
 /// `POST /auth/local-login` (exact port of `auth/local-login.php`).
 pub async fn handle_login(
     State(state): State<Arc<HostState>>,
@@ -372,42 +505,20 @@ pub async fn handle_login(
     slot: OptionalSessionSlot,
     body: axum::body::Bytes,
 ) -> Response {
-    let wants_json = RequestMeta::wants_json(&headers);
+    let form = AuthForm {
+        state: &state,
+        page: "/pages/login",
+        wants_json: RequestMeta::wants_json(&headers),
+    };
     if method != Method::POST {
-        if wants_json {
-            let mut resp = (
-                StatusCode::METHOD_NOT_ALLOWED,
-                Json(json!({ "ok": false, "error": "Method not allowed." })),
-            )
-                .into_response();
-            resp.headers_mut()
-                .insert(header::ALLOW, HeaderValue::from_static("POST"));
-            return resp;
-        }
-        return redirect_302(&format!("{}/pages/login", state.config.base_url));
+        return form.method_not_allowed();
     }
+    let wants_json = form.wants_json;
 
     let mut ctx = ManagedSession::load(&state, &headers, connect_info, None, slot.0).await;
     let input = parse_input_map(&headers, &body);
-    let csrf = input
-        .get("csrf_token")
-        .cloned()
-        .or_else(|| {
-            headers
-                .get("x-csrf-token")
-                .and_then(|v| v.to_str().ok())
-                .map(str::to_string)
-        });
-    if !ctx.data.csrf_valid(csrf.as_deref()) {
-        return local_fail(
-            &state,
-            &mut ctx,
-            wants_json,
-            StatusCode::FORBIDDEN,
-            "Invalid form token.",
-            "/pages/login",
-            None,
-        );
+    if !ctx.data.csrf_valid(csrf_token(&input, &headers)) {
+        return form.fail(&mut ctx, StatusCode::FORBIDDEN, "Invalid form token.");
     }
 
     let now = unix_now();
@@ -416,14 +527,11 @@ pub async fn handle_login(
         .retain(|&ts| (now - ts) < FAIL_WINDOW_SECS);
     if ctx.data.login_fails.len() >= SESSION_LOGIN_MAX {
         let retry = (FAIL_WINDOW_SECS - (now - ctx.data.login_fails[0])).max(1);
-        return local_fail(
-            &state,
+        return form.retry_later(
             &mut ctx,
-            wants_json,
             StatusCode::TOO_MANY_REQUESTS,
             "Too many login attempts. Please try again shortly.",
-            "/pages/login",
-            Some(retry),
+            retry,
         );
     }
 
@@ -437,14 +545,10 @@ pub async fn handle_login(
         .is_some_and(|v| !v.is_empty() && v != "0" && !v.eq_ignore_ascii_case("false"));
 
     if identifier.is_empty() || password.is_empty() {
-        return local_fail(
-            &state,
+        return form.fail(
             &mut ctx,
-            wants_json,
             StatusCode::UNPROCESSABLE_ENTITY,
             "Please fill in all fields.",
-            "/pages/login",
-            None,
         );
     }
 
@@ -468,73 +572,43 @@ pub async fn handle_login(
         .await,
     );
     if retry_after > 0 {
-        return local_fail(
-            &state,
+        return form.retry_later(
             &mut ctx,
-            wants_json,
             StatusCode::TOO_MANY_REQUESTS,
             "Too many login attempts. Please try again shortly.",
-            "/pages/login",
-            Some(retry_after),
+            retry_after,
         );
     }
 
     if identifier.len() > 254 || password.len() > 256 {
-        ctx.data.login_fails.push(now);
-        ctx.dirty = true;
-        ip_throttle_record(state.db.as_ref(), &ctx.meta.client_ip_hash, now, FAIL_WINDOW_SECS).await;
-        ip_throttle_record(state.db.as_ref(), &id_key, now, FAIL_WINDOW_SECS).await;
-        return local_fail(
-            &state,
-            &mut ctx,
-            wants_json,
-            StatusCode::UNAUTHORIZED,
-            "Incorrect credentials.",
-            "/pages/login",
-            None,
-        );
+        record_failed_login(&mut ctx, state.db.as_ref(), &id_key, now).await;
+        return form.fail(&mut ctx, StatusCode::UNAUTHORIZED, BAD_CREDENTIALS);
     }
 
     let Some(ref db) = state.db else {
-        return local_fail(
-            &state,
+        return form.fail(
             &mut ctx,
-            wants_json,
             StatusCode::SERVICE_UNAVAILABLE,
             "Service temporarily unavailable.",
-            "/pages/login",
-            None,
         );
     };
 
     // 1. Break-glass Super Admin account (`admin_username` + `is_admin = 1` + `admin_password_hash`)
-    let admin_sql = db.q(
-        "SELECT id, admin_password_hash FROM {users} \
-         WHERE admin_username = ? AND is_admin = 1 AND admin_password_hash IS NOT NULL LIMIT 1",
-    );
-    if let Ok(Some(row)) = sqlx::query(&admin_sql)
+    let admin_sql = db.q("SELECT id, admin_password_hash FROM {users} \
+         WHERE admin_username = ? AND is_admin = 1 AND admin_password_hash IS NOT NULL LIMIT 1");
+    let admin_row = sqlx::query(&admin_sql)
         .bind(&identifier)
         .fetch_optional(db.pool())
         .await
-    {
+        .inspect_err(|err| warn!(error = %err, "local-login admin lookup failed"));
+    if let Ok(Some(row)) = admin_row {
         let admin_id: i64 = row.try_get::<i32, _>(0).map(i64::from).unwrap_or(0);
         let admin_hash: String = row.try_get(1).unwrap_or_default();
         if verify_bcrypt(&password, &admin_hash).await {
             let return_url =
                 safe_return_url(ctx.data.kc_return_url.as_deref(), &state.config.base_url);
-            let global_logout_at = ctx
-                .meta
-                .cookie("ac_global_logout")
-                .and_then(|s| s.trim().parse::<i64>().ok())
-                .unwrap_or(0);
-            ctx.data.clear_auth();
             ctx.data.login_fails.clear();
-            ctx.regenerate_id(&state).await;
-
-            let login_ts = now.max(global_logout_at + 1);
-            ctx.data.local_logged_in = true;
-            ctx.data.local_logged_in_at = login_ts;
-            ctx.data.user_id = Some(admin_id);
+            let login_ts = start_local_session(&mut ctx, &state, now, admin_id).await;
             ctx.data.local_username = Some(identifier.clone());
             ctx.data.admin_logged_in = true;
             ctx.data.admin_logged_in_at = login_ts;
@@ -558,19 +632,8 @@ pub async fn handle_login(
 
     // In Keycloak mode, ONLY break-glass super-admin accounts may sign in here.
     if state.config.keycloak.is_enabled() {
-        ctx.data.login_fails.push(now);
-        ctx.dirty = true;
-        ip_throttle_record(Some(db), &ctx.meta.client_ip_hash, now, FAIL_WINDOW_SECS).await;
-        ip_throttle_record(Some(db), &id_key, now, FAIL_WINDOW_SECS).await;
-        return local_fail(
-            &state,
-            &mut ctx,
-            wants_json,
-            StatusCode::UNAUTHORIZED,
-            "Incorrect credentials.",
-            "/pages/login",
-            None,
-        );
+        record_failed_login(&mut ctx, Some(db), &id_key, now).await;
+        return form.fail(&mut ctx, StatusCode::UNAUTHORIZED, BAD_CREDENTIALS);
     }
 
     // 2. Regular local account (email or username + local_password_hash)
@@ -583,88 +646,42 @@ pub async fn handle_login(
         .bind(&identifier)
         .fetch_optional(db.pool())
         .await
+        .inspect_err(|err| warn!(error = %err, "local-login account lookup failed"))
         .ok()
         .flatten();
 
     let Some(row) = user_row else {
-        ctx.data.login_fails.push(now);
-        ctx.dirty = true;
-        ip_throttle_record(Some(db), &ctx.meta.client_ip_hash, now, FAIL_WINDOW_SECS).await;
-        ip_throttle_record(Some(db), &id_key, now, FAIL_WINDOW_SECS).await;
-        return local_fail(
-            &state,
-            &mut ctx,
-            wants_json,
-            StatusCode::UNAUTHORIZED,
-            "Incorrect credentials.",
-            "/pages/login",
-            None,
-        );
+        record_failed_login(&mut ctx, Some(db), &id_key, now).await;
+        return form.fail(&mut ctx, StatusCode::UNAUTHORIZED, BAD_CREDENTIALS);
     };
 
     let user_id: i64 = row.try_get::<i32, _>(0).map(i64::from).unwrap_or(0);
-    let email: String = row.try_get::<Option<String>, _>(1).ok().flatten().unwrap_or_default();
-    let username: String = row.try_get::<Option<String>, _>(2).ok().flatten().unwrap_or_default();
+    let email: String = row
+        .try_get::<Option<String>, _>(1)
+        .ok()
+        .flatten()
+        .unwrap_or_default();
+    let username: String = row
+        .try_get::<Option<String>, _>(2)
+        .ok()
+        .flatten()
+        .unwrap_or_default();
     let pw_hash: String = row.try_get(3).unwrap_or_default();
 
     if !verify_bcrypt(&password, &pw_hash).await {
-        ctx.data.login_fails.push(now);
-        ctx.dirty = true;
-        ip_throttle_record(Some(db), &ctx.meta.client_ip_hash, now, FAIL_WINDOW_SECS).await;
-        ip_throttle_record(Some(db), &id_key, now, FAIL_WINDOW_SECS).await;
-        return local_fail(
-            &state,
-            &mut ctx,
-            wants_json,
-            StatusCode::UNAUTHORIZED,
-            "Incorrect credentials.",
-            "/pages/login",
-            None,
-        );
+        record_failed_login(&mut ctx, Some(db), &id_key, now).await;
+        return form.fail(&mut ctx, StatusCode::UNAUTHORIZED, BAD_CREDENTIALS);
     }
 
     let return_url = safe_return_url(ctx.data.kc_return_url.as_deref(), &state.config.base_url);
-    let global_logout_at = ctx
-        .meta
-        .cookie("ac_global_logout")
-        .and_then(|s| s.trim().parse::<i64>().ok())
-        .unwrap_or(0);
-    ctx.data.clear_auth();
     ctx.data.login_fails.clear();
-    ctx.regenerate_id(&state).await;
-
-    ctx.data.local_logged_in = true;
-    ctx.data.local_logged_in_at = now.max(global_logout_at + 1);
-    ctx.data.user_id = Some(user_id);
+    let login_ts = start_local_session(&mut ctx, &state, now, user_id).await;
     ctx.data.local_username = Some(username.clone());
     ctx.data.local_email = Some(email.clone());
     ctx.dirty = true;
 
     if remember {
-        let token = random_hex(32);
-        let lifetime_secs = (state.config.session_lifetime_days as i64) * 86_400;
-        let expiry = now.max(global_logout_at + 1) + lifetime_secs;
-        let upd = db.q(
-            "UPDATE {users} SET local_remember_token = ?, local_remember_expiry = ? WHERE id = ?",
-        );
-        let is_https = ctx.meta.is_https;
-        if sqlx::query(&upd)
-            .bind(sha256_hex(&token))
-            .bind(expiry)
-            .bind(user_id)
-            .execute(db.pool())
-            .await
-            .is_ok()
-        {
-            ctx.pending_cookies.push(build_http_cookie(
-                "local_remember",
-                token,
-                state.config.remember_cookie_path(),
-                Some(lifetime_secs),
-                is_https,
-                true,
-            ));
-        }
+        issue_remember_cookie(&mut ctx, &state, db, user_id, login_ts).await;
     }
 
     let real_group = crate::auth::rbac::load_real_user_group(db, user_id).await;
@@ -692,48 +709,34 @@ pub async fn handle_register(
     slot: OptionalSessionSlot,
     body: axum::body::Bytes,
 ) -> Response {
-    let wants_json = RequestMeta::wants_json(&headers);
+    let form = AuthForm {
+        state: &state,
+        page: "/pages/register",
+        wants_json: RequestMeta::wants_json(&headers),
+    };
     if method != Method::POST {
-        if wants_json {
-            let mut resp = (
-                StatusCode::METHOD_NOT_ALLOWED,
-                Json(json!({ "ok": false, "error": "Method not allowed." })),
-            )
-                .into_response();
-            resp.headers_mut()
-                .insert(header::ALLOW, HeaderValue::from_static("POST"));
-            return resp;
-        }
-        return redirect_302(&format!("{}/pages/register", state.config.base_url));
+        return form.method_not_allowed();
     }
+    let wants_json = form.wants_json;
 
     let mut ctx = ManagedSession::load(&state, &headers, connect_info, None, slot.0).await;
     if state.config.keycloak.is_enabled() {
-        return local_fail(
-            &state,
+        return form.fail(
             &mut ctx,
-            wants_json,
             StatusCode::FORBIDDEN,
             "Registration is disabled when Keycloak authentication is enabled.",
-            "/pages/register",
-            None,
         );
     }
     if !state.config.local_allow_register {
-        return local_fail(
-            &state,
+        return form.fail(
             &mut ctx,
-            wants_json,
             StatusCode::FORBIDDEN,
             "Registration is currently disabled.",
-            "/pages/register",
-            None,
         );
     }
 
     let settings = state.settings.all().await;
-    if maintenance::is_maintenance_enabled(&settings)
-        && !ctx.admin.can_view_admin_panel_effective()
+    if maintenance::is_maintenance_enabled(&settings) && !ctx.admin.can_view_admin_panel_effective()
     {
         return local_fail(
             &state,
@@ -747,25 +750,8 @@ pub async fn handle_register(
     }
 
     let input = parse_input_map(&headers, &body);
-    let csrf = input
-        .get("csrf_token")
-        .cloned()
-        .or_else(|| {
-            headers
-                .get("x-csrf-token")
-                .and_then(|v| v.to_str().ok())
-                .map(str::to_string)
-        });
-    if !ctx.data.csrf_valid(csrf.as_deref()) {
-        return local_fail(
-            &state,
-            &mut ctx,
-            wants_json,
-            StatusCode::FORBIDDEN,
-            "Invalid form token.",
-            "/pages/register",
-            None,
-        );
+    if !ctx.data.csrf_valid(csrf_token(&input, &headers)) {
+        return form.fail(&mut ctx, StatusCode::FORBIDDEN, "Invalid form token.");
     }
 
     let now = unix_now();
@@ -779,14 +765,11 @@ pub async fn handle_register(
         .retain(|&ts| (now - ts) < FAIL_WINDOW_SECS);
     if ctx.data.reg_attempts.len() >= SESSION_REG_MAX {
         let retry = (FAIL_WINDOW_SECS - (now - ctx.data.reg_attempts[0])).max(1);
-        return local_fail(
-            &state,
+        return form.retry_later(
             &mut ctx,
-            wants_json,
             StatusCode::TOO_MANY_REQUESTS,
             "Too many registration attempts. Please try again shortly.",
-            "/pages/register",
-            Some(retry),
+            retry,
         );
     }
     let ip_retry = ip_throttle_check(
@@ -798,14 +781,11 @@ pub async fn handle_register(
     )
     .await;
     if ip_retry > 0 {
-        return local_fail(
-            &state,
+        return form.retry_later(
             &mut ctx,
-            wants_json,
             StatusCode::TOO_MANY_REQUESTS,
             "Too many registration attempts. Please try again shortly.",
-            "/pages/register",
-            Some(ip_retry),
+            ip_retry,
         );
     }
     ctx.data.reg_attempts.push(now);
@@ -843,40 +823,28 @@ pub async fn handle_register(
     }
 
     let Some(ref db) = state.db else {
-        return local_fail(
-            &state,
+        return form.fail(
             &mut ctx,
-            wants_json,
             StatusCode::SERVICE_UNAVAILABLE,
             "Service temporarily unavailable.",
-            "/pages/register",
-            None,
         );
     };
 
     let Ok(pw_hash) = hash_password_blocking(password.clone()).await else {
-        return local_fail(
-            &state,
+        return form.fail(
             &mut ctx,
-            wants_json,
             StatusCode::INTERNAL_SERVER_ERROR,
             "Account creation failed. Please try again.",
-            "/pages/register",
-            None,
         );
     };
 
     let mut lock_guard = match AdvisoryLockGuard::acquire(db.pool(), "ac_local_register", 5).await {
         Ok(Some(g)) => g,
         _ => {
-            return local_fail(
-                &state,
+            return form.fail(
                 &mut ctx,
-                wants_json,
                 StatusCode::SERVICE_UNAVAILABLE,
                 "Registration is busy. Please try again shortly.",
-                "/pages/register",
-                None,
             );
         }
     };
@@ -942,28 +910,15 @@ pub async fn handle_register(
             );
         }
         _ => {
-            return local_fail(
-                &state,
+            return form.fail(
                 &mut ctx,
-                wants_json,
                 StatusCode::INTERNAL_SERVER_ERROR,
                 "Account creation failed. Please try again.",
-                "/pages/register",
-                None,
             );
         }
     };
 
-    let global_logout_at = ctx
-        .meta
-        .cookie("ac_global_logout")
-        .and_then(|s| s.trim().parse::<i64>().ok())
-        .unwrap_or(0);
-    ctx.data.clear_auth();
-    ctx.regenerate_id(&state).await;
-    ctx.data.local_logged_in = true;
-    ctx.data.local_logged_in_at = now.max(global_logout_at + 1);
-    ctx.data.user_id = Some(new_id);
+    start_local_session(&mut ctx, &state, now, new_id).await;
     ctx.data.local_username = Some(username.clone());
     ctx.data.local_email = Some(email.clone());
     ctx.dirty = true;
@@ -1214,11 +1169,21 @@ mod tests {
 
     #[test]
     fn registration_validation_rules() {
-        assert!(validate_registration("alice_1", "alice@example.com", "password123", "password123").is_empty());
-        assert!(!validate_registration("ab", "alice@example.com", "password123", "password123").is_empty());
-        assert!(!validate_registration("alice", "bad-email", "password123", "password123").is_empty());
+        assert!(
+            validate_registration("alice_1", "alice@example.com", "password123", "password123")
+                .is_empty()
+        );
+        assert!(
+            !validate_registration("ab", "alice@example.com", "password123", "password123")
+                .is_empty()
+        );
+        assert!(
+            !validate_registration("alice", "bad-email", "password123", "password123").is_empty()
+        );
         assert!(!validate_registration("alice", "a@b.co", "short", "short").is_empty());
-        assert!(!validate_registration("alice", "a@b.co", &"x".repeat(73), &"x".repeat(73)).is_empty());
+        assert!(
+            !validate_registration("alice", "a@b.co", &"x".repeat(73), &"x".repeat(73)).is_empty()
+        );
         assert!(!validate_registration("alice", "a@b.co", "password123", "mismatch123").is_empty());
     }
 }
