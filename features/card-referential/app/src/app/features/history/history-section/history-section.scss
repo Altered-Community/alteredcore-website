@@ -1,7 +1,3 @@
-.cr-no-margin {
-  margin: 0;
-}
-
 .cr-level-bar {
   gap: var(--ac-space-2);
 }
@@ -25,65 +21,4 @@
   .cr-history-filters__search {
     grid-column: span 1;
   }
-}
-
-.cr-action-card {
-  padding: 0;
-  overflow: hidden;
-}
-
-.cr-action-card--reverted {
-  opacity: 0.72;
-}
-
-.cr-action-card__row {
-  display: flex;
-  align-items: flex-start;
-  justify-content: space-between;
-  gap: var(--ac-space-3);
-  padding: var(--ac-space-3) var(--ac-space-4);
-}
-
-.cr-action-card__main {
-  flex: 1;
-  min-width: 0;
-  border: 0;
-  background: transparent;
-  padding: 0;
-  text-align: left;
-  color: inherit;
-  cursor: pointer;
-  display: flex;
-  flex-direction: column;
-  gap: var(--ac-space-1);
-}
-
-.cr-action-card__badges {
-  gap: var(--ac-space-1);
-}
-
-.cr-action-card__headline {
-  font-size: var(--ac-font-size-small);
-  line-height: 1.4;
-  word-break: break-word;
-}
-
-.cr-action-card__sub {
-  display: flex;
-  flex-wrap: wrap;
-  gap: var(--ac-space-1);
-}
-
-.cr-action-card__reason {
-  font-style: italic;
-}
-
-.cr-action-card__actions {
-  flex-shrink: 0;
-}
-
-.cr-action-card__expand {
-  padding: var(--ac-space-4);
-  border-top: 1px solid var(--ac-color-divider);
-  background: var(--ac-color-bg-subtle);
 }

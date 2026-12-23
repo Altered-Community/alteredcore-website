@@ -1,0 +1,49 @@
+.cr-level {
+  --cr-level-tint: 6%;
+  padding: 0;
+  overflow: hidden;
+}
+
+.cr-level--3 {
+  --cr-level-tint: 4%;
+}
+
+.cr-level--2 {
+  --cr-level-tint: 9%;
+}
+
+.cr-level--1 {
+  --cr-level-tint: 15%;
+}
+
+.cr-level__header {
+  padding: var(--ac-space-3) var(--ac-space-5);
+  background: color-mix(in srgb, var(--ac-color-text) var(--cr-level-tint), var(--ac-color-surface));
+  border-bottom: 1px solid var(--ac-color-divider);
+  gap: var(--ac-space-2) var(--ac-space-4);
+}
+
+.cr-level__title {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--ac-space-2);
+  margin: 0;
+  font: var(--ac-font-body-strong);
+  color: var(--ac-color-text);
+}
+
+.cr-level__meta {
+  font-size: var(--ac-font-size-small);
+  font-weight: 600;
+  color: var(--ac-color-text-muted);
+  margin-left: auto;
+}
+
+.cr-level__right {
+  margin-left: auto;
+  gap: var(--ac-space-2);
+}
+
+.cr-level__body {
+  padding: var(--ac-space-4) var(--ac-space-5);
+}

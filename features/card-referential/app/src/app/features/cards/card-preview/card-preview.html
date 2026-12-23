@@ -41,11 +41,16 @@
     class="cr-card-stage"
     [class.cr-card-stage--editable]="canDragArt()"
     [class.cr-card-stage--dragging]="dragging()"
+    [attr.tabindex]="canDragArt() ? 0 : null"
+    [attr.role]="canDragArt() ? 'group' : null"
+    [attr.aria-label]="canDragArt() ? cropStageAriaLabel : null"
     (pointerdown)="onPointerDown($event)"
     (pointermove)="onPointerMove($event)"
     (pointerup)="onPointerUp($event)"
     (pointercancel)="onPointerUp($event)"
+    (lostpointercapture)="onPointerUp($event)"
     (wheel)="onWheel($event)"
+    (keydown)="onStageKeydown($event)"
   >
     <div #stageHost class="cr-card-host"></div>
     @if (artState() === 'missing') {

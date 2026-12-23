@@ -1,6 +1,8 @@
-import { Component, effect, ElementRef, inject, viewChild } from '@angular/core';
+import { Component, DestroyRef, effect, ElementRef, inject, viewChild } from '@angular/core';
 import { AcIcon } from '../icon/icon';
 import { ConfirmService } from './confirm.service';
+
+let nextConfirmDialogId = 1;
 
 @Component({
   selector: 'ac-confirm-dialog',
@@ -10,9 +12,15 @@ import { ConfirmService } from './confirm.service';
 })
 export class ConfirmDialog {
   protected readonly confirm = inject(ConfirmService);
+  private readonly destroyRef = inject(DestroyRef);
   private readonly dialogRef = viewChild<ElementRef<HTMLDialogElement>>('dlg');
+  private readonly instanceId = nextConfirmDialogId++;
+
+  protected readonly titleId = `cr-confirm-title-${this.instanceId}`;
+  protected readonly descId = `cr-confirm-desc-${this.instanceId}`;
 
   constructor() {
+    this.destroyRef.onDestroy(() => this.confirm.decide(false));
     effect(() => {
       const pending = this.confirm.pending();
       const dlg = this.dialogRef()?.nativeElement;

@@ -7,7 +7,7 @@ export interface AlteredCoreHost {
   readonly lang: 'en' | 'fr';
   readonly theme: 'light' | 'dark';
   readonly csrf: string;
-  readonly services: { cards?: string; cdn?: string; uniques?: string };
+  readonly services: { cards?: string; cdn?: string; communityCdn?: string; uniques?: string };
   readonly page: {
     plugin: string;
     slug: string;
@@ -16,16 +16,19 @@ export interface AlteredCoreHost {
     assetsUrl: string;
     apiUrl: string;
     mount: 'shadow' | 'light';
+    css?: string[];
   };
   fetch(url: string, init?: RequestInit): Promise<Response>;
   setTitle(title: string): void;
   getMount(pluginId: string): AlteredCoreMount;
+  showError?(pluginId: string, message?: string): void;
 }
 
 export interface AlteredCoreMount {
   host: HTMLElement;
   root: ShadowRoot | HTMLElement;
   container: HTMLElement;
+  showError?(message?: string): void;
 }
 
 export const SUPPORTED_HOST_VERSION = 1;

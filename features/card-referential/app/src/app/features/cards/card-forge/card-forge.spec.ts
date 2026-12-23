@@ -11,6 +11,7 @@ import type {
 } from '../../../core/models';
 import { ReferentialStore } from '../../../core/referential.store';
 import { ALTERED_CORE, EMBED_MOUNT } from '../../../embed/host';
+import { ConfirmService } from '../../../ui/confirm-dialog/confirm.service';
 import { ToastService } from '../../../ui/toast/toast.service';
 import { CardForge } from './card-forge';
 
@@ -76,6 +77,8 @@ describe('CardForge hardening (I4, I5, I10, DestroyRef)', () => {
   const updateVariant = vi.fn<CardApiService['updateVariant']>();
   const patchPrint = vi.fn<CardApiService['patchPrint']>();
   const uploadPrintImages = vi.fn<CardApiService['uploadPrintImages']>();
+  const createVariant = vi.fn<CardApiService['createVariant']>();
+  const createAltArt = vi.fn<CardApiService['createAltArt']>();
   const searchEffectFragments = vi.fn<CardApiService['searchEffectFragments']>();
   const getHistory = vi.fn<CardApiService['getHistory']>();
   const exportAllLocales = vi.fn<CardRendererService['exportAllLocales']>();
@@ -88,6 +91,8 @@ describe('CardForge hardening (I4, I5, I10, DestroyRef)', () => {
     updateVariant.mockReset();
     patchPrint.mockReset();
     uploadPrintImages.mockReset();
+    createVariant.mockReset();
+    createAltArt.mockReset();
     searchEffectFragments.mockReset();
     getHistory.mockReset();
     exportAllLocales.mockReset();
@@ -107,6 +112,8 @@ describe('CardForge hardening (I4, I5, I10, DestroyRef)', () => {
     updateVariant.mockResolvedValue({ updated: [pr.reference] });
     patchPrint.mockResolvedValue({ ...pr, isPublic: true });
     uploadPrintImages.mockResolvedValue(pr);
+    createVariant.mockResolvedValue(makePrint({ id: 201, reference: 'ALT_CORE_B_AX_04_R1', rarityReference: 'R' }));
+    createAltArt.mockResolvedValue(makePrint({ id: 202, reference: 'ALT_CORE_A_AX_04_C', productReference: 'A' }));
     getHistory.mockResolvedValue({
       total: 0,
       page: 1,
@@ -158,7 +165,7 @@ describe('CardForge hardening (I4, I5, I10, DestroyRef)', () => {
               apiUrl: '/api/card-referential/',
               mount: 'shadow',
             },
-            fetch: globalThis.fetch,
+            fetch: (input: RequestInfo | URL, init?: RequestInit) => globalThis.fetch(input, init),
             setTitle: () => undefined,
             getMount: () => {
               throw new Error('unused');
@@ -178,6 +185,8 @@ describe('CardForge hardening (I4, I5, I10, DestroyRef)', () => {
             updateVariant,
             patchPrint,
             uploadPrintImages,
+            createVariant,
+            createAltArt,
             searchEffectFragments,
             getHistory,
             sourceArtProxyUrl: (ref: string) => `/api/card-referential/source-art?reference=${ref}`,
@@ -261,10 +270,9 @@ describe('CardForge hardening (I4, I5, I10, DestroyRef)', () => {
     expect(uploadPrintImages).not.toHaveBeenCalled();
   });
 
-  it('surfaces a danger toast when l3ArtDirty crop save fails to fetch /source-art (I5)', async () => {
+  it('surfaces a persistent inline error alert when l3ArtDirty crop save fails to fetch /source-art (I5)', async () => {
     vi.spyOn(globalThis, 'fetch').mockResolvedValue(new Response('not found', { status: 404 }));
     const fixture = await mountForge();
-    const toast = TestBed.inject(ToastService);
     const comp = fixture.componentInstance as unknown as {
       setZoom: (raw: string) => void;
       saveLevel3: () => Promise<void>;
@@ -272,10 +280,10 @@ describe('CardForge hardening (I4, I5, I10, DestroyRef)', () => {
 
     comp.setZoom('140');
     await comp.saveLevel3();
+    fixture.detectChanges();
 
     expect(uploadPrintImages).not.toHaveBeenCalled();
-    expect(toast.current()?.tone).toBe('danger');
-    expect(toast.current()?.text).toContain('404');
+    expect((fixture.nativeElement as HTMLElement).querySelector('[role="alert"]')?.textContent).toContain('404');
   });
 
   it('prevents unsaved L1/L2 edits from bleeding into L3 exported CDN images (I10)', async () => {
@@ -321,7 +329,7 @@ describe('CardForge hardening (I4, I5, I10, DestroyRef)', () => {
     expect(revokeSpy).toHaveBeenCalledWith('blob:mock-art');
   });
 
-  it('rolls back activePrintRef and shows danger toast when selectPrint fails (I8)', async () => {
+  it('rolls back activePrintRef and shows inline error alert when selectPrint fails (I8)', async () => {
     const fam = makeFamily();
     const pr1 = makePrint({ reference: 'ALT_CORE_B_AX_04_C' });
     const pr2 = makePrint({ id: 101, reference: 'ALT_CORE_B_AX_04_R1', rarityReference: 'R' });
@@ -334,7 +342,6 @@ describe('CardForge hardening (I4, I5, I10, DestroyRef)', () => {
     getCard.mockResolvedValueOnce(makeDetail(pr1, fam));
 
     const fixture = await mountForge();
-    const toast = TestBed.inject(ToastService);
     const comp = fixture.componentInstance as unknown as {
       activePrintRef: () => string | null;
       selectPrint: (ref: string) => Promise<void>;
@@ -344,10 +351,12 @@ describe('CardForge hardening (I4, I5, I10, DestroyRef)', () => {
 
     getCard.mockRejectedValueOnce(new Error('Network timeout'));
     await comp.selectPrint('ALT_CORE_B_AX_04_R1');
+    fixture.detectChanges();
 
     expect(comp.activePrintRef()).toBe('ALT_CORE_B_AX_04_C');
-    expect(toast.current()?.tone).toBe('danger');
-    expect(toast.current()?.text).toContain('Network timeout');
+    expect((fixture.nativeElement as HTMLElement).querySelector('[role="alert"]')?.textContent).toContain(
+      'Network timeout',
+    );
   });
 
   it('allows forceTrue errataMode save without dummy edits on L1 and L2 and skips CDN re-render (I9)', async () => {
@@ -418,7 +427,6 @@ describe('CardForge hardening (I4, I5, I10, DestroyRef)', () => {
 
   it('auto-prefills default ECHO_EFFECT trigger, blocks echo lines without an echo trigger, and sends slot on save', async () => {
     const fixture = await mountForge();
-    const toast = TestBed.inject(ToastService);
     const comp = fixture.componentInstance as unknown as {
       l2Lines: () => { uid: number; slot: 'MAIN_EFFECT' | 'ECHO_EFFECT'; trigger: { id: number } | null; output: { id: number } | null }[];
       addL2Line: (slot: 'MAIN_EFFECT' | 'ECHO_EFFECT') => void;
@@ -451,12 +459,14 @@ describe('CardForge hardening (I4, I5, I10, DestroyRef)', () => {
       text: { en_US: '[RESUPPLY].', fr_FR: '[RESUPPLY].' },
     });
 
-    // Clearing the Echo trigger blocks saving with a danger toast.
+    // Clearing the Echo trigger blocks saving with a persistent inline error alert.
     comp.setL2Fragment(added.uid, 'trigger', null);
     await comp.saveLevel2();
+    fixture.detectChanges();
     expect(updateVariant).not.toHaveBeenCalled();
-    expect(toast.current()?.tone).toBe('danger');
-    expect(toast.current()?.text).toContain('déclencheur Écho');
+    expect((fixture.nativeElement as HTMLElement).querySelector('[role="alert"]')?.textContent).toContain(
+      'déclencheur Écho',
+    );
 
     // Re-attaching the Echo trigger allows saving and sends slot: 'ECHO_EFFECT'.
     comp.setL2Fragment(added.uid, 'trigger', {
@@ -869,5 +879,300 @@ describe('CardForge hardening (I4, I5, I10, DestroyRef)', () => {
       imgFixture.nativeElement.querySelectorAll('.cr-preview-reminders .ac-segmented button'),
     ) as HTMLButtonElement[];
     expect(imgButtons.map((b) => b.textContent?.trim())).toEqual(['Imprimé', 'Débutant', 'Expert']);
+  });
+
+  it('preserves unsaved edits across levels after saveLevel1, saveLevel2, and saveLevel3', async () => {
+    vi.spyOn(globalThis, 'fetch').mockImplementation(
+      async () => new Response('webp', { status: 200, headers: { 'Content-Type': 'image/webp' } }),
+    );
+    const fam = makeFamily();
+    patchFamily.mockResolvedValue({ ...fam, name: { ...fam.name, en_US: 'Renamed Elemental' } });
+
+    const fixture = await mountForge();
+    const comp = fixture.componentInstance as unknown as {
+      l1Names: () => Record<string, string>;
+      setL1Name: (loc: 'en_US', val: string) => void;
+      l2MainCost: { (): string; set: (v: string) => void };
+      l3CollectorNum: { (): string; set: (v: string) => void };
+      saveLevel1: () => Promise<void>;
+      saveLevel2: () => Promise<void>;
+      saveLevel3: () => Promise<void>;
+    };
+
+    // Unsaved edits on all 3 levels
+    comp.setL1Name('en_US', 'Renamed Elemental');
+    comp.l2MainCost.set('5');
+    comp.l3CollectorNum.set('CUSTOM-04');
+
+    // Save L1: L2 and L3 dirty values must survive!
+    await comp.saveLevel1();
+    expect(comp.l1Names()['en_US']).toBe('Renamed Elemental');
+    expect(comp.l2MainCost()).toBe('5');
+    expect(comp.l3CollectorNum()).toBe('CUSTOM-04');
+
+    // Re-dirty L1, save L2: L1 and L3 dirty values must survive!
+    comp.setL1Name('en_US', 'Unsaved L1 Again');
+    getCard.mockResolvedValue(makeDetail(makePrint({ mainCost: 5 }), fam));
+    await comp.saveLevel2();
+    expect(comp.l1Names()['en_US']).toBe('Unsaved L1 Again');
+    expect(comp.l2MainCost()).toBe('5');
+    expect(comp.l3CollectorNum()).toBe('CUSTOM-04');
+
+    // Re-dirty L2, save L3: L1 and L2 dirty values must survive!
+    comp.l2MainCost.set('8');
+    getCard.mockResolvedValue(makeDetail(makePrint({ mainCost: 5, collectorNumberFormatted: 'CUSTOM-04' }), fam));
+    await comp.saveLevel3();
+    expect(comp.l1Names()['en_US']).toBe('Unsaved L1 Again');
+    expect(comp.l2MainCost()).toBe('8');
+    expect(comp.l3CollectorNum()).toBe('CUSTOM-04');
+  });
+
+  it('keeps editor open with inline warning and resets reason when reload fails after metaSaved=true', async () => {
+    vi.spyOn(globalThis, 'fetch').mockResolvedValue(new Response('not found', { status: 404 }));
+    const fixture = await mountForge();
+    const comp = fixture.componentInstance as unknown as {
+      l1Reason: { (): string; set: (v: string) => void };
+      setL1Name: (loc: 'en_US', val: string) => void;
+      loadError: () => string | null;
+      actionWarning: () => string | null;
+      saveLevel1: () => Promise<void>;
+    };
+
+    comp.setL1Name('en_US', 'Updated Name');
+    comp.l1Reason.set('typo fix');
+    getFamily.mockRejectedValueOnce(new Error('reload boom'));
+    await comp.saveLevel1();
+    fixture.detectChanges();
+
+    expect(comp.loadError()).toBeNull();
+    expect(comp.l1Reason()).toBe('');
+    expect(comp.actionWarning()).toContain('reload boom');
+    expect((fixture.nativeElement as HTMLElement).querySelector('.cr-level--1')).not.toBeNull();
+  });
+
+  it('warns when other impacted prints stay visualsStale on saveLevel1 and when alsoApplyTo common refresh fails', async () => {
+    vi.spyOn(globalThis, 'fetch').mockImplementation(
+      async () => new Response('webp', { status: 200, headers: { 'Content-Type': 'image/webp' } }),
+    );
+    const fam = makeFamily();
+    const prC = makePrint({ id: 100, reference: 'ALT_CORE_B_AX_04_C', rarityReference: 'C' });
+    const prR = makePrint({ id: 101, reference: 'ALT_CORE_B_AX_04_R1', rarityReference: 'R' });
+    getFamily.mockResolvedValue({
+      family: fam,
+      prints: [prC, prR],
+      statuses: {},
+      uniqueCount: 0,
+    });
+    getCard.mockImplementation(async (ref) => makeDetail(ref === prR.reference ? prR : prC, fam));
+
+    const fixture = TestBed.createComponent(CardForge);
+    fixture.componentRef.setInput('familyId', fam.id);
+    fixture.componentRef.setInput('initialPrintRef', prR.reference);
+    fixture.detectChanges();
+    await new Promise((r) => setTimeout(r, 0));
+    fixture.detectChanges();
+
+    const comp = fixture.componentInstance as unknown as {
+      setL1Name: (loc: 'en_US', val: string) => void;
+      onToggleSibling: (ev: { key: string; checked: boolean }) => void;
+      actionWarning: () => string | null;
+      saveLevel1: () => Promise<void>;
+      saveLevel2: () => Promise<void>;
+    };
+
+    comp.setL1Name('en_US', 'Multi Print Update');
+    await comp.saveLevel1();
+    expect(comp.actionWarning()).toContain('1');
+    expect(comp.actionWarning()).toContain('visuel');
+
+    // alsoApplyTo triggers common baseline refresh; simulate failure
+    comp.onToggleSibling({ key: 'AX:C', checked: true });
+    getCard.mockImplementation(async (ref) => {
+      if (ref === prC.reference) throw new Error('common offline');
+      return makeDetail(prR, fam);
+    });
+    await comp.saveLevel2();
+    expect(comp.actionWarning()).toContain('common offline');
+  });
+
+  it('revokes object URL on reprint selection and restores active print artConfig when clearing reprint', async () => {
+    vi.spyOn(URL, 'createObjectURL').mockReturnValue('blob:custom-local');
+    const revokeSpy = vi.spyOn(URL, 'revokeObjectURL').mockImplementation(() => undefined);
+
+    const fam = makeFamily();
+    const orig = makePrint({
+      id: 1,
+      reference: 'ALT_CORE_B_AX_04_C',
+      artConfig: { zoom: 160, x: 25, y: 75, flipX: true },
+    });
+    const active = makePrint({
+      id: 2,
+      reference: 'ALT_CORE_A_AX_04_C',
+      productReference: 'A',
+      artConfig: { zoom: 120, x: 40, y: 60, flipX: false },
+    });
+    getFamily.mockResolvedValue({ family: fam, prints: [active, orig], statuses: {}, uniqueCount: 0 });
+    getCard.mockResolvedValue(makeDetail(active, fam));
+
+    const fixture = await mountForge();
+    const comp = fixture.componentInstance as unknown as {
+      l3ArtConfig: () => { zoom: number; x: number; y: number; flipX: boolean };
+      onArtFileSelected: (ev: Event) => void;
+      onReprintChange: (ref: string) => void;
+    };
+
+    comp.onArtFileSelected({ target: { files: [new File(['a'], 'a.png', { type: 'image/png' })] } } as unknown as Event);
+    expect(revokeSpy).toHaveBeenCalledTimes(0);
+
+    comp.onReprintChange(orig.reference);
+    expect(revokeSpy).toHaveBeenCalledWith('blob:custom-local');
+    expect(comp.l3ArtConfig()).toEqual({ zoom: 160, x: 25, y: 75, flipX: true });
+
+    comp.onReprintChange('');
+    expect(comp.l3ArtConfig()).toEqual({ zoom: 120, x: 40, y: 60, flipX: false });
+  });
+
+  it('detects slot change in isLevel2Dirty and resets drawers and L2/L3 state when family has no prints', async () => {
+    const fam = makeFamily();
+    const pr = makePrint();
+    const detail = makeDetail(pr, fam);
+    detail.effects = [
+      {
+        slot: 'MAIN_EFFECT',
+        displayIndex: 0,
+        trigger: { id: 1, type: 'Trigger', keywordReference: null, text: { en_US: '{J}' } },
+        condition: null,
+        output: { id: 2, type: 'Output', keywordReference: null, text: { en_US: 'Draw.' } },
+        reminders: [],
+      },
+    ];
+    getCard.mockResolvedValue(detail);
+
+    const fixture = await mountForge();
+    const comp = fixture.componentInstance as unknown as {
+      isLevel2Dirty: () => boolean;
+      l2Lines: { set: (v: unknown[]) => void };
+      showR2Picker: { (): boolean; set: (v: boolean) => void };
+      showAltArtForm: { (): boolean; set: (v: boolean) => void };
+      cardDetail: () => CardDetailResponse | null;
+      l2MainCost: () => string;
+      l3CollectorNum: () => string;
+    };
+
+    expect(comp.isLevel2Dirty()).toBe(false);
+    comp.l2Lines.set([
+      {
+        uid: 99,
+        slot: 'ECHO_EFFECT',
+        trigger: { id: 1, type: 'Trigger', keywordReference: null, text: { en_US: '{J}' } },
+        condition: null,
+        output: { id: 2, type: 'Output', keywordReference: null, text: { en_US: 'Draw.' } },
+        reminders: [],
+      },
+    ]);
+    expect(comp.isLevel2Dirty()).toBe(true);
+
+    // Confirm discarding when loading a new family that has zero prints
+    const confirm = TestBed.inject(ConfirmService);
+    vi.spyOn(confirm, 'ask').mockResolvedValue(true);
+    comp.showR2Picker.set(true);
+    comp.showAltArtForm.set(true);
+    getFamily.mockResolvedValue({ family: { ...fam, id: 99 }, prints: [], statuses: {}, uniqueCount: 0 });
+    fixture.componentRef.setInput('familyId', 99);
+    fixture.detectChanges();
+    await new Promise((r) => setTimeout(r, 0));
+    fixture.detectChanges();
+
+    expect(comp.showR2Picker()).toBe(false);
+    expect(comp.showAltArtForm()).toBe(false);
+    expect(comp.cardDetail()).toBeNull();
+    expect(comp.l2MainCost()).toBe('');
+    expect(comp.l3CollectorNum()).toBe('');
+  });
+
+  it('supports quickAddVariant, submitAltArt, and unsaved changes confirmation on selectPrint/back', async () => {
+    const fam = makeFamily();
+    const pr1 = makePrint({ reference: 'ALT_CORE_B_AX_04_C' });
+    const pr2 = makePrint({ id: 201, reference: 'ALT_CORE_B_AX_04_R1', rarityReference: 'R' });
+    getFamily.mockResolvedValue({ family: fam, prints: [pr1, pr2], statuses: {}, uniqueCount: 0 });
+    getCard.mockImplementation(async (ref) => makeDetail(ref === pr2.reference ? pr2 : pr1, fam));
+
+    const fixture = await mountForge();
+    const comp = fixture.componentInstance as unknown as {
+      activePrintRef: () => string | null;
+      l2MainCost: { set: (v: string) => void };
+      selectPrint: (ref: string) => Promise<void>;
+      quickAddVariant: (seg: 'R1' | 'R2' | 'E', faction?: string) => Promise<void>;
+      openAltArtDrawer: () => void;
+      submitAltArt: () => Promise<void>;
+      showAltArtForm: () => boolean;
+      onBackToList: () => Promise<void>;
+    };
+
+    const confirm = TestBed.inject(ConfirmService);
+    const askSpy = vi.spyOn(confirm, 'ask').mockResolvedValue(false);
+    const backSpy = vi.fn();
+    fixture.componentInstance.backToList.subscribe(backSpy);
+
+    comp.l2MainCost.set('9');
+    await comp.selectPrint(pr2.reference);
+    expect(askSpy).toHaveBeenCalledTimes(1);
+    expect(comp.activePrintRef()).toBe(pr1.reference);
+
+    await comp.onBackToList();
+    expect(askSpy).toHaveBeenCalledTimes(2);
+    expect(backSpy).not.toHaveBeenCalled();
+
+    // Accept discard -> quickAddVariant & submitAltArt succeed
+    askSpy.mockResolvedValue(true);
+    await comp.quickAddVariant('E');
+    expect(createVariant).toHaveBeenCalledWith(
+      fam.id,
+      expect.objectContaining({ raritySegment: 'E', setReference: 'CORE', number: '04' }),
+    );
+
+    comp.openAltArtDrawer();
+    expect(comp.showAltArtForm()).toBe(true);
+    await comp.submitAltArt();
+    expect(createAltArt).toHaveBeenCalledWith(
+      expect.objectContaining({ sourceReference: expect.any(String), productReference: 'A' }),
+    );
+    expect(comp.showAltArtForm()).toBe(false);
+  });
+
+  it('retries default echo trigger lookup after transient failure', async () => {
+    searchEffectFragments
+      .mockRejectedValueOnce(new Error('transient'))
+      .mockResolvedValueOnce({
+        items: [
+          {
+            idGd: 192,
+            type: 'Trigger',
+            slot: 'ECHO_EFFECT',
+            keywordReference: null,
+            text: { en_US: '{D} :', fr_FR: '{D} :' },
+          },
+        ],
+        total: 1,
+        page: 1,
+        pageSize: 1,
+      });
+
+    const fixture = await mountForge();
+    const comp = fixture.componentInstance as unknown as {
+      l2Lines: () => { uid: number; trigger: { id: number } | null }[];
+      addL2Line: (slot: 'MAIN_EFFECT' | 'ECHO_EFFECT') => void;
+      removeL2Line: (uid: number) => void;
+    };
+
+    comp.addL2Line('ECHO_EFFECT');
+    await new Promise((r) => setTimeout(r, 0));
+    expect(comp.l2Lines()[0].trigger).toBeNull();
+
+    comp.removeL2Line(comp.l2Lines()[0].uid);
+    comp.addL2Line('ECHO_EFFECT');
+    await new Promise((r) => setTimeout(r, 0));
+    expect(comp.l2Lines()[0].trigger?.id).toBe(192);
+    expect(searchEffectFragments).toHaveBeenCalledTimes(2);
   });
 });

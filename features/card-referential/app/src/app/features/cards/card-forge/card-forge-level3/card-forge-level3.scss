@@ -1,0 +1,22 @@
+@use '../card-forge-level';
+
+.cr-align-bottom {
+  justify-content: flex-end;
+  align-self: end;
+}
+
+.cr-zoom-row {
+  flex: 1 1 220px;
+  flex-wrap: nowrap;
+  min-width: 0;
+
+  .ac-field__label,
+  .ac-text-caption {
+    flex-shrink: 0;
+    white-space: nowrap;
+  }
+
+  .ac-slider {
+    flex: 1 1 100px;
+  }
+}
