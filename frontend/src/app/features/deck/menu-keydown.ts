@@ -1,3 +1,5 @@
+import { _getFocusedElementPierceShadowDom } from '@angular/cdk/platform';
+
 /** Moves keyboard focus across enabled `[role="menuitem"]` buttons inside a `[role="menu"]` container. */
 export function handleMenuKeydown(event: KeyboardEvent): void {
   const { key } = event;
@@ -9,7 +11,7 @@ export function handleMenuKeydown(event: KeyboardEvent): void {
   );
   if (!items.length) return;
   event.preventDefault();
-  const index = items.indexOf(document.activeElement as HTMLButtonElement);
+  const index = items.indexOf(_getFocusedElementPierceShadowDom() as HTMLButtonElement);
   const next =
     key === 'Home'
       ? 0

@@ -1,4 +1,5 @@
 import { Component, DestroyRef, ElementRef, Injector, afterNextRender, computed, effect, inject, signal, untracked } from '@angular/core';
+import { _getFocusedElementPierceShadowDom } from '@angular/cdk/platform';
 import { LocationStrategy } from '@angular/common';
 import { CdkMenu, CdkMenuItem, CdkMenuTrigger } from '@angular/cdk/menu';
 import { takeUntilDestroyed, toSignal } from '@angular/core/rxjs-interop';
@@ -642,7 +643,7 @@ export class EditorPage {
   protected toggleArchived(): void {
     const targetId = this.deck.deckId();
     if (!targetId || !this.canArchive() || this.archiving() || this.migrating()) return;
-    const focusWasInBanner = Boolean(document.activeElement?.closest('app-archived-deck-banner'));
+    const focusWasInBanner = Boolean(_getFocusedElementPierceShadowDom()?.closest('app-archived-deck-banner'));
     this.archivingDeckId.set(targetId);
     toggleDeckArchived(this.deck)
       .pipe(
@@ -655,7 +656,7 @@ export class EditorPage {
         if (this.deck.deckId() !== targetId) return;
         this.flash(message);
         if (ok && !archived && focusWasInBanner) {
-          const fallback = document.querySelector<HTMLElement>('app-editor-page h1, app-editor-page .main');
+          const fallback = this.el.querySelector<HTMLElement>('h1, .main');
           if (fallback) {
             if (!fallback.hasAttribute('tabindex')) fallback.setAttribute('tabindex', '-1');
             fallback.focus();

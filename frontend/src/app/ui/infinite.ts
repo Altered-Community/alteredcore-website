@@ -1,4 +1,5 @@
 import { Directive, ElementRef, afterRenderEffect, inject, input, output, type OnDestroy } from '@angular/core';
+import { scroller } from '../core/host/scroller';
 
 /**
  * Emits `visible` while the host sits within `lookahead` viewports below the fold.
@@ -27,7 +28,7 @@ export class AcInfiniteSentinel implements OnDestroy {
           const latest = entries.at(-1);
           if (latest) this.visible.emit(latest.isIntersecting);
         },
-        { rootMargin: `0px 0px ${lookahead * 100}% 0px` },
+        { root: scroller(), rootMargin: `0px 0px ${lookahead * 100}% 0px` },
       );
       this.observer.observe(this.el.nativeElement);
     });

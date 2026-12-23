@@ -1,9 +1,48 @@
 import { TestBed } from '@angular/core/testing';
 import { cardBackUrl } from '../card-art-urls';
+import { DEFAULT_HOST_CONFIG, setHostConfig, type LocalArt } from '../../../core/host/host-config';
 import { AcCardArt } from './card-art';
 
 describe('AcCardArt', () => {
-  afterEach(() => TestBed.resetTestingModule());
+  afterEach(() => {
+    TestBed.resetTestingModule();
+    setHostConfig(DEFAULT_HOST_CONFIG);
+  });
+
+  function showWith(localArt: LocalArt) {
+    setHostConfig({ ...DEFAULT_HOST_CONFIG, localArt });
+    const fixture = TestBed.createComponent(AcCardArt);
+    fixture.componentRef.setInput('reference', 'ALT_CORE_B_AX_04_C');
+    fixture.componentRef.setInput('sources', ['https://cdn.example.test/a.webp', cardBackUrl()]);
+    fixture.componentRef.setInput('eager', true);
+    fixture.detectChanges();
+    return { fixture, img: () => (fixture.nativeElement as HTMLElement).querySelector('img') };
+  }
+
+  it('shows the image of the device, and does not ask to keep it', async () => {
+    const keep = vi.fn();
+    const { fixture, img } = showWith({ get: () => null, lookup: async () => 'blob:kept', keep });
+    // Nothing downloads before the device has answered.
+    expect(img()).toBeNull();
+    await new Promise((resolve) => setTimeout(resolve));
+    fixture.detectChanges();
+    expect(img()?.getAttribute('src')).toBe('blob:kept');
+    img()?.dispatchEvent(new Event('load'));
+    expect(keep).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    ['has none', async () => null],
+    ['fails', () => Promise.reject(new Error('disk'))],
+  ])('downloads the image when the device %s, then gives it to keep', async (_name, lookup) => {
+    const keep = vi.fn();
+    const { fixture, img } = showWith({ get: () => null, lookup, keep });
+    await new Promise((resolve) => setTimeout(resolve));
+    fixture.detectChanges();
+    expect(img()?.getAttribute('src')).toBe('https://cdn.example.test/a.webp');
+    img()?.dispatchEvent(new Event('load'));
+    expect(keep).toHaveBeenCalledExactlyOnceWith('https://cdn.example.test/a.webp');
+  });
 
   it('emits imageLoaded and sets hasImage() when a real image URL loads', () => {
     const fixture = TestBed.createComponent(AcCardArt);

@@ -1,0 +1,45 @@
+<!doctype html>
+<!-- Another application showing the deck builder's package: its own styles, its own router, a scrolling element. -->
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Host</title>
+    <style>
+      html, body { margin: 0; height: 100%; overflow: hidden; }
+      body { display: flex; font: 30px/3 cursive; color: rgb(255, 0, 0); }
+      nav { width: 80px; background: #222; }
+      main { flex: 1; min-width: 0; overflow-y: auto; }
+      button, h1, a { color: rgb(255, 0, 0) !important; text-transform: uppercase; }
+    </style>
+  </head>
+  <body>
+    <nav></nav>
+    <main></main>
+    <script type="module">
+      const { mountDeckbuilder } = await import('/deckbuilder/index.js?v=test');
+      window.account = { token: null, renewed: null, log: [] };
+      window.art = { device: {}, asked: [], kept: [] };
+      window.copies = [];
+      window.mount = async (options, username) => {
+        const { account, art } = window;
+        window.deckbuilder = await mountDeckbuilder(document.querySelector('main'), {
+          account: {
+            user: username && { username },
+            token: async () => account.token,
+            refresh: async () => (account.log.push('refresh'), (account.token = account.renewed)),
+            login: () => account.log.push('login'),
+          },
+          localArt: {
+            get: () => null,
+            lookup: async (url) => (art.asked.push(url), Object.entries(art.device).find(([part]) => url.includes(part))?.[1] ?? null),
+            keep: (url) => art.kept.push(url),
+          },
+          deckUrl: (id) => `https://share.test/${id}`,
+          onGuestCopy: (copy) => window.copies.push(copy),
+          ...options,
+        });
+      };
+    </script>
+  </body>
+</html>

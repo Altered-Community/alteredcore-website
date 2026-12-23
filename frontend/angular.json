@@ -76,6 +76,43 @@
             "extractLicenses": true
           }
         },
+        "deck-builder": {
+          "builder": "@angular/build:application",
+          "options": {
+            "browser": "src/deckbuilder/main.ts",
+            "tsConfig": "tsconfig.app.json",
+            "inlineStyleLanguage": "scss",
+            "allowedCommonJsDependencies": [
+              "fold-to-ascii",
+              "jsqr"
+            ],
+            "outputPath": {
+              "base": "dist-deckbuilder",
+              "browser": "package"
+            },
+            "index": false,
+            "assets": [
+              {
+                "glob": "**/*",
+                "input": "public"
+              }
+            ],
+            "styles": [
+              {
+                "input": "src/deckbuilder/deckbuilder.scss",
+                "bundleName": "deckbuilder",
+                "inject": false
+              },
+              {
+                "input": "src/deckbuilder/document.scss",
+                "bundleName": "document",
+                "inject": false
+              }
+            ],
+            "outputHashing": "none",
+            "extractLicenses": true
+          }
+        },
         "extract-i18n": {
           "builder": "@angular/build:extract-i18n",
           "options": {

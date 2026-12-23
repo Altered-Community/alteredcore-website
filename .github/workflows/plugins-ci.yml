@@ -5,6 +5,7 @@ name: Plugins CI
 #   • Feature Node tests (`features/*/tests/*.test.mjs`, `frontend/tests/*.test.mjs`);
 #   • Shared card renderer (`shared/card-renderer`): typecheck, tests, build, committed bundle parity;
 #   • Unified Angular 22 Full-SPA (`frontend/`): install, lint, i18n, unit tests, build;
+#   • The deck builder's package for another application (`deck-builder.yml`): build, Playwright in a page of its own;
 #   • Playwright (`tests/e2e` + `features/*/e2e` + `frontend/e2e`) against the full Rust+Angular stack
 #     (`docker-compose.stack.yml`);
 #   • a CLS over budget in the loading specs does not fail: the job "CLS warnings" posts it, with a screenshot, as a
@@ -256,6 +257,12 @@ jobs:
         working-directory: frontend
         run: npm run build
 
+  deck-builder:
+    name: Deck builder package
+    needs: plan
+    if: needs.plan.outputs.has_frontends == 'true'
+    uses: ./.github/workflows/deck-builder.yml
+
   e2e:
     name: Playwright (shell and features)
     needs: [plan, rust]
@@ -427,7 +434,7 @@ jobs:
   result:
     # Single check to require in branch protection.
     name: Plugins CI
-    needs: [plan, rust, node, card-renderer, frontend, e2e]
+    needs: [plan, rust, node, card-renderer, frontend, deck-builder, e2e]
     if: always()
     runs-on: ubuntu-latest
     steps:
