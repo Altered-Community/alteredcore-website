@@ -1,7 +1,8 @@
 import { setAssetBase } from '../app/core/asset-url';
 import { DEFAULT_HOST_CONFIG, hostConfig, setHostConfig, type HostConfig } from '../app/core/host/host-config';
 import { setCurrentUiLocale, setSiteLocale } from '../app/core/i18n/locale-state';
-import type { DeckbuilderOptions, MountDeckbuilder } from './options';
+import type { DeckbuilderAccount, DeckbuilderOptions, MountDeckbuilder } from './options';
+import type { DeckBuilderMount } from './start';
 
 /** Folder of the package's files, wherever the page serves them. */
 const files = new URL('.', import.meta.url).href;
@@ -12,7 +13,10 @@ function stylesheet(href: string, parent: Node): Promise<void> {
   link.href = href;
   const loaded = new Promise<void>((resolve, reject) => {
     link.onload = () => resolve();
-    link.onerror = () => reject(new Error(`deck builder: ${href} did not load`));
+    link.onerror = () => {
+      link.remove();
+      reject(new Error(`deck builder: ${href} did not load`));
+    };
   });
   parent.appendChild(link);
   return loaded;
@@ -64,78 +68,148 @@ function hostConfigOf(options: DeckbuilderOptions, scroller: HTMLElement | null)
   };
 }
 
-/** Loaded once: the texts are read when the deck builder's modules load. */
-let language: Promise<void> | null = null;
-
 async function loadLanguage(lang: 'fr' | 'en'): Promise<void> {
+  if (!('$localize' in globalThis)) await import('@angular/localize/init');
+  if (lang !== 'fr') {
+    const [{ loadTranslations }, { translations }] = await Promise.all([
+      import('@angular/localize'),
+      import('../locale/messages.en.json'),
+    ]);
+    loadTranslations(translations);
+  }
   setCurrentUiLocale(lang);
   setSiteLocale(lang);
-  if (!('$localize' in globalThis)) await import('@angular/localize/init');
-  if (lang === 'fr') return;
-  const [{ loadTranslations }, { translations }] = await Promise.all([
-    import('@angular/localize'),
-    import('../locale/messages.en.json'),
-  ]);
-  loadTranslations(translations);
 }
 
-/** Browsers ignore @font-face inside a shadow root. */
-let fonts: Promise<void> | null = null;
+interface DensityController {
+  set(mode: 'pointer' | 'touch' | null): void;
+  stop(): void;
+}
 
-function followDensity(element: HTMLElement, fixed: DeckbuilderOptions['density']): () => void {
-  const queries = ['(pointer: coarse)', '(max-width: 767.98px)'].map((query) => matchMedia(query));
-  const apply = () => element.setAttribute('data-density', fixed ?? (queries.some((q) => q.matches) ? 'touch' : 'pointer'));
+function followDensity(element: HTMLElement, initial: DeckbuilderOptions['density']): DensityController {
+  let fixed: 'pointer' | 'touch' | null = initial ?? null;
+  const queries =
+    typeof matchMedia === 'function' ? ['(pointer: coarse)', '(max-width: 767.98px)'].map((query) => matchMedia(query)) : [];
+  const apply = () =>
+    element.setAttribute('data-density', fixed ?? (queries.some((q) => q.matches) ? 'touch' : 'pointer'));
   apply();
   queries.forEach((query) => query.addEventListener('change', apply));
-  return () => queries.forEach((query) => query.removeEventListener('change', apply));
+  return {
+    set: (mode) => {
+      fixed = mode;
+      apply();
+    },
+    stop: () => queries.forEach((query) => query.removeEventListener('change', apply)),
+  };
 }
 
-export const mountDeckbuilder: MountDeckbuilder = async (element, options) => {
-  setAssetBase(files);
-  setHostConfig(hostConfigOf(options, scrollerOf(element)));
-  await (language ??= loadLanguage(options.lang ?? 'fr'));
-
-  const host = document.createElement('ac-deckbuilder');
-  host.setAttribute('data-theme', options.theme ?? 'light');
-  const stopDensity = followDensity(host, options.density);
-  const shadow = host.attachShadow({ mode: 'open' });
-  const container = document.createElement('div');
-  container.className = 'ac-spa-root';
-  container.lang = options.lang ?? 'fr';
-  container.style.visibility = 'hidden';
-  const styled = Promise.all([`${files}deckbuilder.css`, ...(options.stylesheets ?? [])].map((href) => stylesheet(href, shadow)));
-  styled.catch(() => undefined); // reported by the await below
-  shadow.appendChild(container);
-  element.appendChild(host);
-
-  const cleanUp = () => {
-    stopDensity();
-    host.remove();
-  };
+function safePromise(fn: () => Promise<void>): Promise<void> {
   try {
-    fonts ??= stylesheet(`${files}document.css`, document.head).catch((error) => console.warn(error));
-    // Only now: these modules read the language and the assets' folder as they load.
-    const { startDeckbuilder } = await import('./start');
-    const app = await startDeckbuilder({ shadow, container, basePath: options.basePath ?? '/', account: options.account });
+    return fn();
+  } catch (error) {
+    return Promise.reject(error);
+  }
+}
+
+export interface DeckbuilderRuntime {
+  loadLanguage?: (lang: 'fr' | 'en') => Promise<void>;
+  loadStylesheet?: (href: string, parent: Node) => Promise<void>;
+  start?: (mount: DeckBuilderMount) => Promise<{
+    setUser(user: DeckbuilderAccount['user']): void;
+    destroy(): void;
+  }>;
+}
+
+export function createMountDeckbuilder(runtime: DeckbuilderRuntime = {}): MountDeckbuilder {
+  const runLanguage = runtime.loadLanguage ?? loadLanguage;
+  const runStylesheet = runtime.loadStylesheet ?? stylesheet;
+  const runStart =
+    runtime.start ??
+    (async (mount) => {
+      // Only now: these modules read the language and the assets' folder as they load.
+      const { startDeckbuilder } = await import('./start');
+      return startDeckbuilder(mount);
+    });
+
+  /** Loaded once: the texts are read when the deck builder's modules load. */
+  let language: Promise<void> | null = null;
+  /** Browsers ignore @font-face inside a shadow root. */
+  let fonts: Promise<void> | null = null;
+
+  const ensureLanguage = (lang: 'fr' | 'en'): Promise<void> => {
+    if (!language) {
+      const loading = safePromise(() => runLanguage(lang)).catch((error) => {
+        if (language === loading) language = null;
+        throw error;
+      });
+      language = loading;
+    }
+    return language;
+  };
+
+  const ensureFonts = (): void => {
+    if (fonts) return;
+    const loading = safePromise(() => runStylesheet(`${files}document.css`, document.head)).catch((error) => {
+      if (fonts === loading) fonts = null;
+      console.warn(error);
+    });
+    fonts = loading;
+  };
+
+  return async (element, options) => {
+    setAssetBase(files);
+    setHostConfig(hostConfigOf(options, scrollerOf(element)));
+    await ensureLanguage(options.lang ?? 'fr');
+
+    const host = document.createElement('ac-deckbuilder');
+    host.setAttribute('data-theme', options.theme ?? 'light');
+    const density = followDensity(host, options.density);
+    const shadow = host.attachShadow({ mode: 'open' });
+    const container = document.createElement('div');
+    container.className = 'ac-spa-root';
+    container.lang = options.lang ?? 'fr';
+    container.style.visibility = 'hidden';
+    const styled = Promise.all(
+      [`${files}deckbuilder.css`, ...(options.stylesheets ?? [])].map((href) => runStylesheet(href, shadow)),
+    );
+    styled.catch(() => undefined); // reported by the await below
+    shadow.appendChild(container);
+    element.appendChild(host);
+
+    const cleanUp = () => {
+      density.stop();
+      host.remove();
+    };
     try {
-      await styled;
+      ensureFonts();
+      const app = await runStart({ shadow, container, basePath: options.basePath ?? '/', account: options.account });
+      try {
+        await styled;
+      } catch (error) {
+        app.destroy();
+        throw error;
+      }
+      container.style.visibility = '';
+      let destroyed = false;
+      return {
+        update: ({ user, uniquesFrontierFormat, density: nextDensity }) => {
+          if (destroyed) return;
+          if (user !== undefined) app.setUser(user);
+          if (uniquesFrontierFormat) setHostConfig({ ...hostConfig(), uniquesFrontierFormat });
+          if (nextDensity !== undefined) density.set(nextDensity);
+        },
+        destroy: () => {
+          if (destroyed) return;
+          destroyed = true;
+          app.destroy();
+          cleanUp();
+        },
+      };
     } catch (error) {
-      app.destroy();
+      cleanUp();
       throw error;
     }
-    container.style.visibility = '';
-    return {
-      update: ({ user, uniquesFrontierFormat }) => {
-        if (user !== undefined) app.setUser(user);
-        if (uniquesFrontierFormat) setHostConfig({ ...hostConfig(), uniquesFrontierFormat });
-      },
-      destroy: () => {
-        app.destroy();
-        cleanUp();
-      },
-    };
-  } catch (error) {
-    cleanUp();
-    throw error;
-  }
-};
+  };
+}
+
+export const mountDeckbuilder: MountDeckbuilder = createMountDeckbuilder();

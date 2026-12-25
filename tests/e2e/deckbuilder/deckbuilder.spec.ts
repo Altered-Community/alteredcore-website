@@ -191,6 +191,10 @@ test('follows the options: base path, language, theme, density, stylesheet', asy
   const host = page.locator('ac-deckbuilder');
   await expect(host).toHaveAttribute('data-theme', 'dark');
   await expect(host).toHaveAttribute('data-density', 'touch');
+  await page.evaluate(() => window.deckbuilder.update({ density: 'pointer' }));
+  await expect(host).toHaveAttribute('data-density', 'pointer');
+  await page.evaluate(() => window.deckbuilder.update({ density: 'touch' }));
+  await expect(host).toHaveAttribute('data-density', 'touch');
   expect(await host.evaluate((e) => getComputedStyle(e).getPropertyValue('--ac-bg'))).toBe('rgb(1, 2, 3)');
   await page.locator('ac-deck-card a').first().click();
   await expect(page).toHaveURL(new RegExp(`/app/deck\\?id=${DECK_ID}$`));
