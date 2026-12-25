@@ -66,4 +66,47 @@ describe('AcTabs', () => {
     expect(homeEv.defaultPrevented).toBe(true);
     expect(fixture.componentInstance.active()).toBe('one');
   });
+
+  it('toggles has-scroll-start and has-scroll-end classes when tabs overflow horizontally', () => {
+    const { fixture, el } = setup([
+      { id: 'general', label: 'General' },
+      { id: 'rules', label: 'Rules' },
+      { id: 'prints', label: 'Prints' },
+      { id: 'lore', label: 'Lore' },
+      { id: 'deck', label: '+ Deck' },
+    ], 'general');
+
+    let scrollWidth = 578;
+    const clientWidth = 488;
+    let scrollLeft = 0;
+    Object.defineProperties(el, {
+      scrollWidth: { configurable: true, get: () => scrollWidth },
+      clientWidth: { configurable: true, get: () => clientWidth },
+      scrollLeft: { configurable: true, get: () => scrollLeft, set: (v: number) => { scrollLeft = v; } },
+    });
+
+    el.dispatchEvent(new Event('scroll'));
+    fixture.detectChanges();
+    expect(el.classList.contains('has-scroll-start')).toBe(false);
+    expect(el.classList.contains('has-scroll-end')).toBe(true);
+
+    scrollLeft = 40;
+    el.dispatchEvent(new Event('scroll'));
+    fixture.detectChanges();
+    expect(el.classList.contains('has-scroll-start')).toBe(true);
+    expect(el.classList.contains('has-scroll-end')).toBe(true);
+
+    scrollLeft = 90;
+    el.dispatchEvent(new Event('scroll'));
+    fixture.detectChanges();
+    expect(el.classList.contains('has-scroll-start')).toBe(true);
+    expect(el.classList.contains('has-scroll-end')).toBe(false);
+
+    scrollWidth = 488;
+    scrollLeft = 0;
+    el.dispatchEvent(new Event('scroll'));
+    fixture.detectChanges();
+    expect(el.classList.contains('has-scroll-start')).toBe(false);
+    expect(el.classList.contains('has-scroll-end')).toBe(false);
+  });
 });

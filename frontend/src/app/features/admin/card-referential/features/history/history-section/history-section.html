@@ -132,7 +132,7 @@
     <!-- Filters bar -->
     <form class="ac-card ac-stack ac-stack--sm" (submit)="submitSearch($event)">
       <div class="cr-history-filters">
-        <div class="ac-field">
+        <div class="ac-field cr-history-filters__lifecycle">
           <label class="ac-field__label" for="cr-hist-status" i18n="@@cardref.history.filterLifecycle">Cycle de vie</label>
           <select id="cr-hist-status" class="ac-select" (change)="setStatus(selectValue($event))">
             <option value="" [selected]="filters().status === ''" i18n="@@cardref.history.lifecycleAll">Tous (En attente de release + Publiées)</option>

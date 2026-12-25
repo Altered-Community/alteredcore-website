@@ -13,11 +13,13 @@
   }
 }
 
+.cr-history-filters__lifecycle,
 .cr-history-filters__search {
   grid-column: span 1;
 }
 
 @media (min-width: 768px) {
+  .cr-history-filters__lifecycle,
   .cr-history-filters__search {
     grid-column: span 2;
   }
