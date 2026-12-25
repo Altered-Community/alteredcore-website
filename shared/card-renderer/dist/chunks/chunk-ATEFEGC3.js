@@ -176,11 +176,11 @@ function uniqueArtUrls(ref, frame = "T1", opts = {}) {
   }
   if (!isFan) {
     const cdnBase = cleanBase(opts.cdnUrl);
-    out.push(`${cdnBase}/illustrations/${segSet}/${segId}_U_FRAMELESS_${segFrame}.webp`);
     if (set === "COREKS") {
       const coreId = safeSegment(id.replace("_COREKS_", "_CORE_"));
       if (coreId) out.push(`${cdnBase}/illustrations/CORE/${coreId}_U_FRAMELESS_${segFrame}.webp`);
     }
+    out.push(`${cdnBase}/illustrations/${segSet}/${segId}_U_FRAMELESS_${segFrame}.webp`);
     out.push(`${cdnBase}/cards/assets/${segSet}/${segId}_U.webp`);
   }
   return out;
@@ -247,17 +247,17 @@ function cardIllustrationSources(card, frameVariant = "T1", opts = {}) {
       const segRef = safeSegment(refUpper);
       const segBg = safeSegment(bgref);
       if (segSet && segRef && segBg) {
-        out.push(`${cdnBase}/illustrations/${segSet}/${segBg}_FRAMELESS_${frameVariant}.webp`);
         if (setUpper === "COREKS") {
           const coreBg = safeSegment(bgref.replace("_COREKS_", "_CORE_"));
           if (coreBg) out.push(`${cdnBase}/illustrations/CORE/${coreBg}_FRAMELESS_${frameVariant}.webp`);
         }
+        out.push(`${cdnBase}/illustrations/${segSet}/${segBg}_FRAMELESS_${frameVariant}.webp`);
         if (frameVariant !== "T1") {
-          out.push(`${cdnBase}/illustrations/${segSet}/${segBg}_FRAMELESS_T1.webp`);
           if (setUpper === "COREKS") {
             const coreBg = safeSegment(bgref.replace("_COREKS_", "_CORE_"));
             if (coreBg) out.push(`${cdnBase}/illustrations/CORE/${coreBg}_FRAMELESS_T1.webp`);
           }
+          out.push(`${cdnBase}/illustrations/${segSet}/${segBg}_FRAMELESS_T1.webp`);
         }
         out.push(`${cdnBase}/cards/assets/${segSet}/${segRef}.webp`);
       }
@@ -311,4 +311,4 @@ export {
   cardIllustrationSources,
   communitySetLogoUrl
 };
-//# sourceMappingURL=chunk-7DVOAUUI.js.map
+//# sourceMappingURL=chunk-ATEFEGC3.js.map
