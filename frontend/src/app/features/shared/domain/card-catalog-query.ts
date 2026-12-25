@@ -1,6 +1,6 @@
 import { HttpParams } from '@angular/common/http';
-import type { SiteLang } from '../../../core/bootstrap/site-bootstrap.models';
-import { siteLocale } from '../../../core/i18n/locale.service';
+import type { SiteLang } from '../../../core/i18n/locale-state';
+import { siteLocale } from '../../../core/i18n/locale-state';
 import { looksLikeCollectorNumber } from './card-suggestions';
 import type { Card, CardOrder, CardSearchParams, EffectFilterBlock } from './models';
 import { encodeLegacyStat, encodeUnifiedStat } from './numeric-filter';

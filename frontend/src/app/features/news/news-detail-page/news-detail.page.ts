@@ -3,7 +3,7 @@ import { Component, DestroyRef, computed, inject, signal } from '@angular/core';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { DomSanitizer, type SafeResourceUrl } from '@angular/platform-browser';
 import { ActivatedRoute, RouterLink } from '@angular/router';
-import { PageTitle } from '../../../core/router/ac-title.strategy';
+import { PageTitle } from '../../../core/host/page-title';
 import { SiteApiService, type SiteNewsDetailPayload } from '../../../core/site-api/site-api.service';
 import { toSafeYoutubeUrl } from '../../../core/youtube';
 import { AcButton } from '../../../ui/buttons';

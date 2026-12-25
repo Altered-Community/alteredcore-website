@@ -1,9 +1,10 @@
 import { DOCUMENT } from '@angular/common';
 import { HttpClient } from '@angular/common/http';
-import { Service, computed, inject, signal, type Signal } from '@angular/core';
+import { Service, computed, inject } from '@angular/core';
 import { firstValueFrom } from 'rxjs';
 import { SiteBootstrapService } from '../bootstrap/site-bootstrap.service';
 import type { SiteUser } from '../bootstrap/site-bootstrap.models';
+import { AuthSession } from '../host/auth-session';
 import { extractApiError } from '../http/api-error';
 import {
   extractBasePath,
@@ -12,24 +13,6 @@ import {
   isSafeRelativePath,
   resolveSafeLogoutRedirect,
 } from '../http/safe-url';
-
-/**
- * Abstract session contract used by card/deck domain modules (defaults to guest in unit tests).
- */
-@Service({ factory: () => new GuestSession() })
-export abstract class AuthSession {
-  abstract readonly isLoggedIn: Signal<boolean>;
-  abstract readonly username: Signal<string | null>;
-  abstract login(returnTo?: string, action?: 'login' | 'register'): void;
-}
-
-class GuestSession extends AuthSession {
-  readonly isLoggedIn = signal(false).asReadonly();
-  readonly username = signal<string | null>(null).asReadonly();
-  login(): void {
-    void 0;
-  }
-}
 
 /**
  * Validates and normalizes an internal post-login return path.

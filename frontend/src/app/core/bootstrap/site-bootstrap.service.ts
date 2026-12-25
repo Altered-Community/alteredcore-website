@@ -6,7 +6,9 @@ import {
   extractPageSlug as extractFeaturePageSlug,
   isBootstrapSlugHidden,
   stripBaseUrlFromPath,
+  type FeatureId,
 } from '../features/feature-manifest';
+import { DEFAULT_HOST_CONFIG, setHostConfig, type HostConfig } from '../host/host-config';
 import { setSiteLocale } from '../i18n/locale-state';
 import type { SiteBootstrapPayload, SiteFooterColumn, SiteNavItem, SiteUser, SiteUserMenuItem } from './site-bootstrap.models';
 
@@ -101,27 +103,63 @@ export function readBootstrapPayload(doc: Document | null = typeof document !== 
   }
 }
 
+/** What the deck builder and the cards read of the site's startup data. */
+export function hostConfigOf(payload: SiteBootstrapPayload): HostConfig {
+  const { services, flags } = payload;
+  const url = (value: string | undefined) => (value ?? '').replace(/\/+$/, '');
+  const active = (feature: FeatureId) => !(flags.disabledFeatures ?? []).includes(feature);
+  return {
+    baseUrl: payload.baseUrl,
+    siteName: payload.siteName,
+    csrf: payload.csrf,
+    spriteVersion: payload.spriteVersion ?? '',
+    uniquesFrontierFormat: payload.uniquesFrontierFormat,
+    services: {
+      cards: url(services.cards),
+      cardApi: url(services.cardApi || services.cards),
+      cdn: url(services.cdn),
+      communityCdn: url(services.communityCdn || services.cdn),
+      uniques: url(services.uniques),
+      decks: url(services.decks),
+      collection: flags.collectionMode ? url(services.collection) : '',
+      ownership: url(services.ownership),
+    },
+    features: {
+      cards: active('cards'),
+      ownership: active('ownership'),
+      equinoxImport: active('equinox-import'),
+      cardPage: !isBootstrapSlugHidden(payload, 'card'),
+      altArtsPage: !isBootstrapSlugHidden(payload, 'ownership-alt-arts'),
+    },
+  };
+}
+
 let activePayload: SiteBootstrapPayload | null = null;
+
+function activate(payload: SiteBootstrapPayload): SiteBootstrapPayload {
+  activePayload = payload;
+  setHostConfig(hostConfigOf(payload));
+  return payload;
+}
 
 /** Hydrates the runtime configuration snapshot from `#ac-bootstrap` before Angular bootstraps. */
 export function initRuntimeBootstrap(doc: Document | null = typeof document !== 'undefined' ? document : null): SiteBootstrapPayload {
-  activePayload = readBootstrapPayload(doc);
-  return activePayload;
+  return activate(readBootstrapPayload(doc));
 }
 
-/** Current runtime configuration snapshot for non-DI pure modules (`card-art`, `card-filters`, `search-url`, `deck-image`). */
+/** Current runtime configuration snapshot for the site's non-DI modules; the deck builder's read `hostConfig()`. */
 export function runtimeConfig(): Readonly<SiteBootstrapPayload> {
   return (activePayload ??= readBootstrapPayload());
 }
 
 /** Overrides active runtime configuration in unit tests without mutating global `environment`. */
 export function setRuntimeConfigForTests(patch: RuntimeConfigPatch): SiteBootstrapPayload {
-  activePayload = mergeBootstrapPayload(patch, defaultBootstrapPayload());
-  return activePayload;
+  return activate(mergeBootstrapPayload(patch, defaultBootstrapPayload()));
 }
 
 export function resetRuntimeConfigForTests(): void {
   activePayload = null;
+  setHostConfig(DEFAULT_HOST_CONFIG);
   setSiteLocale('fr');
 }
 
@@ -203,13 +241,16 @@ export class SiteBootstrapService {
   private refreshSeq = 0;
   private inFlightRefresh: Promise<void> | null = null;
 
+  constructor() {
+    if (!activePayload) setHostConfig(hostConfigOf(this.state()));
+  }
+
   readonly payload = this.state.asReadonly();
   readonly baseUrl = computed(() => this.state().baseUrl);
   readonly siteName = computed(() => this.state().siteName);
   readonly logoPath = computed(() => this.state().logoPath);
   readonly logoWidth = computed(() => this.state().logoWidth ?? null);
   readonly logoHeight = computed(() => this.state().logoHeight ?? null);
-  readonly spriteVersion = computed(() => this.state().spriteVersion ?? '');
   readonly lang = computed(() => this.state().lang);
   readonly uiLang = computed(() => this.state().uiLang);
   readonly user = computed(() => this.state().user);
@@ -220,7 +261,6 @@ export class SiteBootstrapService {
   readonly csrf = computed(() => this.state().csrf);
   readonly auth = computed(() => this.state().auth);
   readonly services = computed(() => this.state().services);
-  readonly uniquesFrontierFormat = computed(() => this.state().uniquesFrontierFormat);
   readonly flags = computed(() => this.state().flags);
   readonly nav = computed(() => filterNavItemsByUrl(this.state().nav, (url) => this.isUrlHidden(url)));
   readonly sidebar = computed(() =>
@@ -243,13 +283,7 @@ export class SiteBootstrapService {
   readonly cookieConsent = computed(() => this.state().cookieConsent);
   readonly flash = computed(() => this.state().flash);
 
-  readonly cardsApiUrl = computed(() => this.state().services.cards.replace(/\/+$/, ''));
-  readonly cardApiUrl = computed(() => (this.state().services.cardApi || this.state().services.cards).replace(/\/+$/, ''));
-  readonly uniquesApiUrl = computed(() => this.state().services.uniques.replace(/\/+$/, ''));
-  readonly decksApiUrl = computed(() => (this.state().services.decks ?? '').replace(/\/+$/, ''));
-  readonly collectionApiUrl = computed(() => (this.state().services.collection ?? '').replace(/\/+$/, ''));
   readonly cdnUrl = computed(() => this.state().services.cdn.replace(/\/+$/, ''));
-  readonly ownershipApiUrl = computed(() => (this.state().services.ownership ?? '').replace(/\/+$/, ''));
   readonly ownershipWebUrl = computed(() => this.state().ownershipWebUrl ?? '');
 
   /** Build a same-site URL prefixed with baseUrl. */
@@ -297,7 +331,7 @@ export class SiteBootstrapService {
         csrf: nextCsrf,
         flags: clearAdminFlag ? { ...prev.flags, isAdmin: false } : prev.flags,
       };
-      activePayload = next;
+      activate(next);
       return next;
     });
   }
@@ -305,7 +339,7 @@ export class SiteBootstrapService {
   clearFlash(): void {
     this.state.update((prev) => {
       const next = { ...prev, flash: null };
-      activePayload = next;
+      activate(next);
       return next;
     });
   }
@@ -316,7 +350,7 @@ export class SiteBootstrapService {
         ...prev,
         cookieConsent: { ...prev.cookieConsent, needed: false },
       };
-      activePayload = next;
+      activate(next);
       return next;
     });
   }
@@ -332,7 +366,7 @@ export class SiteBootstrapService {
         if (seq !== this.refreshSeq) return;
         if (next && typeof next === 'object') {
           const merged = mergeBootstrapPayload(next, this.state());
-          activePayload = merged;
+          activate(merged);
           setSiteLocale(merged.lang);
           this.state.set(merged);
         }

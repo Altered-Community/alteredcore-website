@@ -2,13 +2,12 @@ import { Component, DestroyRef, ElementRef, Injector, afterNextRender, computed,
 import { takeUntilDestroyed, toSignal } from '@angular/core/rxjs-interop';
 import { ActivatedRoute, Router } from '@angular/router';
 import { map } from 'rxjs';
-import { uiLocale } from '../../../core/i18n/locale.service';
-import { AuthSession } from '../../../core/auth/auth.service';
+import { uiLocale } from '../../../core/i18n/locale-state';
+import { AuthSession } from '../../../core/host/auth-session';
 import { ORDER_OPTIONS, activeFilterCount, defaultFilters, effectAt, hasEffectCriteria, hasInvalidNumericFilters, isAccountSource, removeChip as removeFilterChip, toSearchParams, withEditedEffect, type CardSource, type SearchFilters } from '../../shared/domain/card-filters';
 import { CardCatalogService, type EffectSlot } from '../../shared/domain/card-catalog.service';
 import { filtersFromParams, filtersToParams, sourceFromParams } from '../../shared/domain/search-url';
-import { SiteBootstrapService } from '../../../core/bootstrap/site-bootstrap.service';
-import { FeatureAccess } from '../../../core/features/feature-access.service';
+import { HostService } from '../../../core/host/host.service';
 import type { CardOrder, DeckFormat } from '../../shared/domain/models';
 import { AcButton, AcIconButton } from '../../../ui/buttons';
 import { AcCount, AcFilterBar } from '../../../ui/chips';
@@ -100,8 +99,7 @@ export class CardSearch {
   private readonly overlay = inject(AcOverlayService);
   private readonly catalog = inject(CardCatalogService);
   private readonly auth = inject(AuthSession);
-  private readonly bootstrap = inject(SiteBootstrapService);
-  private readonly features = inject(FeatureAccess);
+  private readonly host = inject(HostService);
   protected readonly bp = inject(AcBreakpointService);
   protected readonly search = inject(CardSearchStore);
   private readonly memory = inject(CardSearchMemory);
@@ -117,11 +115,10 @@ export class CardSearch {
    */
   protected readonly displayedSources = computed<CardSourceTab[]>(() => {
     const loggedIn = this.auth.isLoggedIn();
-    const cardsActive = this.features.isActive('cards');
-    const ownershipActive = this.features.isActive('ownership');
-    const hasCollection =
-      loggedIn && cardsActive && this.bootstrap.flags().collectionMode && this.features.isServiceReady('collection');
-    const hasOwnership = loggedIn && this.features.canUse('ownership', 'ownership');
+    const cardsActive = this.host.cardsEnabled();
+    const ownershipActive = this.host.ownershipEnabled();
+    const hasCollection = loggedIn && cardsActive && !!this.host.collectionApiUrl();
+    const hasOwnership = loggedIn && ownershipActive && !!this.host.ownershipApiUrl();
     return this.sources()
       .filter((tab) => {
         if (tab.id === 'owned') return ownershipActive;

@@ -32,7 +32,7 @@ import { FavoritesService } from '../../shared/domain/favorites.service';
 import { cardFormatVerdict } from '../../shared/domain/format-rules';
 import { BGA_SETS, formatInfo, visibleFormats } from '../../shared/domain/formats';
 import { FormatsService } from '../../shared/domain/formats.service';
-import { siteLocale, uiLocale } from '../../../core/i18n/locale.service';
+import { siteLocale, uiLocale } from '../../../core/i18n/locale-state';
 import {
   NON_DECKABLE_TYPES,
   localizedText,
@@ -42,7 +42,7 @@ import {
   type Locale,
   type Localized,
 } from '../../shared/domain/models';
-import { PageTitle } from '../../../core/router/ac-title.strategy';
+import { PageTitle } from '../../../core/host/page-title';
 import { parseSearchFilter } from '../../../core/text-search';
 import { AcButton, AcStepper } from '../../../ui/buttons';
 import { AcToast } from '../../../ui/containers';

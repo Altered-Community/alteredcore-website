@@ -3,7 +3,7 @@ import { HttpTestingController, provideHttpClientTesting } from '@angular/common
 import { signal } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
 import { provideRouter, Router } from '@angular/router';
-import { AuthSession } from '../../../core/auth/auth.service';
+import { AuthSession } from '../../../core/host/auth-session';
 import { AcBreakpointService } from '../../../ui/layout.services';
 import { resetRuntimeConfigForTests, setRuntimeConfigForTests } from '../../../core/bootstrap/site-bootstrap.service';
 import type { SiteBootstrapPayload } from '../../../core/bootstrap/site-bootstrap.models';

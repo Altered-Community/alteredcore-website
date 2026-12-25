@@ -8,7 +8,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { AuthService } from '../../../core/auth/auth.service';
 import { SiteBootstrapService } from '../../../core/bootstrap/site-bootstrap.service';
 import { FeatureAccess } from '../../../core/features/feature-access.service';
-import { PageTitle } from '../../../core/router/ac-title.strategy';
+import { PageTitle } from '../../../core/host/page-title';
 import { AcOverlayService } from '../../../ui/overlay';
 import { CardCatalogService } from '../../shared/domain/card-catalog.service';
 import { DecksApiService } from '../../shared/domain/decks-api.service';

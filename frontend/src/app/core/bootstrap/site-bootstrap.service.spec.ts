@@ -2,6 +2,7 @@ import { DOCUMENT } from '@angular/common';
 import { provideHttpClient } from '@angular/common/http';
 import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
 import { TestBed } from '@angular/core/testing';
+import { hostConfig } from '../host/host-config';
 import {
   SiteBootstrapService,
   initRuntimeBootstrap,
@@ -24,6 +25,39 @@ describe('SiteBootstrapService', () => {
     document.body.appendChild(el);
   }
 
+  it('gives the deck builder its services and rights, then the fresh ones after a sign-in', () => {
+    mountBootstrapScript({
+      baseUrl: '/re',
+      csrf: 'tok-1',
+      services: { cards: 'https://c.test/', cdn: 'https://cdn.test/', uniques: 'https://u.test/', decks: '/decks/', collection: '/collection/' },
+      uniquesFrontierFormat: 'frontier_s06',
+      flags: { collectionMode: false, disabledFeatures: ['equinox-import'], hiddenFeatureSlugs: ['card'] },
+    });
+    initRuntimeBootstrap(document);
+
+    expect(hostConfig()).toMatchObject({
+      baseUrl: '/re',
+      csrf: 'tok-1',
+      uniquesFrontierFormat: 'frontier_s06',
+      services: {
+        cards: 'https://c.test',
+        cardApi: 'https://c.test',
+        cdn: 'https://cdn.test',
+        communityCdn: 'https://cdn.test',
+        uniques: 'https://u.test',
+        decks: '/decks',
+        // The physical collection is switched off on the site.
+        collection: '',
+        ownership: '',
+      },
+      features: { cards: true, ownership: true, equinoxImport: false, cardPage: false, altArtsPage: true },
+    });
+
+    TestBed.configureTestingModule({ providers: [provideHttpClient(), provideHttpClientTesting()] });
+    TestBed.inject(SiteBootstrapService).setAuthState(null, 'tok-2');
+    expect(hostConfig().csrf).toBe('tok-2');
+  });
+
   it('hydrates from #ac-bootstrap, prefixes site/rebuilder URLs, and strips baseUrl', () => {
     mountBootstrapScript({
       baseUrl: '/altered/',
@@ -39,9 +73,9 @@ describe('SiteBootstrapService', () => {
     const bootstrap = TestBed.inject(SiteBootstrapService);
 
     expect(bootstrap.baseUrl()).toBe('/altered/');
-    expect(bootstrap.uniquesApiUrl()).toBe('https://u.test');
-    expect(bootstrap.cardsApiUrl()).toBe('https://c.test');
-    expect(bootstrap.uniquesFrontierFormat()).toBe('frontier_s06');
+    expect(hostConfig().services.uniques).toBe('https://u.test');
+    expect(hostConfig().services.cards).toBe('https://c.test');
+    expect(hostConfig().uniquesFrontierFormat).toBe('frontier_s06');
     expect(bootstrap.siteUrl('/api/v1/site/home')).toBe('/altered/api/v1/site/home');
     expect(bootstrap.siteUrl('/api/rebuilder/my-deck-ids')).toBe('/altered/api/rebuilder/my-deck-ids');
     expect(bootstrap.stripBaseUrl('/altered/pages/decks')).toBe('/pages/decks');
@@ -283,8 +317,8 @@ describe('SiteBootstrapService', () => {
     });
     const bootstrap = TestBed.inject(SiteBootstrapService);
 
-    expect(bootstrap.decksApiUrl()).toBe('');
-    expect(bootstrap.cardApiUrl()).toBe('https://cards.alteredcore.org');
+    expect(hostConfig().services.decks).toBe('');
+    expect(hostConfig().services.cardApi).toBe('https://cards.alteredcore.org');
     expect(bootstrap.isAdmin()).toBe(true);
     expect(bootstrap.isFeatureHidden('decks')).toBe(false);
     expect(bootstrap.maintenanceTitle()).toBe('Back soon');
@@ -292,19 +326,14 @@ describe('SiteBootstrapService', () => {
     expect(bootstrap.codePageSlugs()).toEqual(['custom-php-tool']);
   });
 
-  it('exposes cardApiUrl trimmed when services.cardApi is configured', () => {
+  it('gives the address of a full card, trimmed, when services.cardApi is configured', () => {
     mountBootstrapScript({
       baseUrl: '',
       services: { cards: 'https://cards.test/', cardApi: 'https://cardapi.test/' },
     });
     initRuntimeBootstrap(document);
 
-    TestBed.configureTestingModule({
-      providers: [provideHttpClient(), provideHttpClientTesting(), { provide: DOCUMENT, useValue: document }],
-    });
-    const bootstrap = TestBed.inject(SiteBootstrapService);
-
-    expect(bootstrap.cardApiUrl()).toBe('https://cardapi.test');
+    expect(hostConfig().services.cardApi).toBe('https://cardapi.test');
   });
 
   it('clears flags.isAdmin when an admin user logs out, preserves Super Admin, and drops stale refresh()', async () => {

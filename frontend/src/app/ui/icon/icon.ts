@@ -1,6 +1,6 @@
 import { Component, computed, inject, input } from '@angular/core';
 import { DomSanitizer, type SafeHtml } from '@angular/platform-browser';
-import { SiteBootstrapService } from '../../core/bootstrap/site-bootstrap.service';
+import { HostService } from '../../core/host/host.service';
 import { sanitizeSafeBaseUrl } from '../../core/http/safe-url';
 import { AC_ICONS, BRAND_ICONS, FA_ICON_MAP, type AcIconName } from './icon-data.generated';
 
@@ -97,7 +97,7 @@ export function resolveIconName(raw: string): string | null {
 })
 export class AcIcon {
   private readonly sanitizer = inject(DomSanitizer);
-  private readonly bootstrap = inject(SiteBootstrapService, { optional: true });
+  private readonly host = inject(HostService);
   readonly name = input.required<AcIconName | (string & {})>();
   readonly size = input<number>(16);
   readonly strokeWidth = input<number>(2);
@@ -135,8 +135,8 @@ export class AcIcon {
         markup: this.trustInlineMarkup(resolved.name),
       };
     }
-    const base = sanitizeBaseUrl(this.bootstrap?.baseUrl?.() ?? '');
-    const version = this.bootstrap?.spriteVersion?.() ?? '';
+    const base = sanitizeBaseUrl(this.host.baseUrl());
+    const version = this.host.spriteVersion();
     const qs = version ? `?v=${encodeURIComponent(version)}` : '';
     return {
       kind: 'sprite',

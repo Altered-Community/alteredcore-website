@@ -1,5 +1,5 @@
 import { Service } from '@angular/core';
-import { runtimeConfig } from '../../core/bootstrap/site-bootstrap.service';
+import { hostConfig } from '../../core/host/host-config';
 import {
   ORDER_OPTIONS,
   defaultEnvironment,
@@ -94,7 +94,7 @@ function mergeFilters(raw: unknown, source: CardSource, format: DeckFormat | nul
       ? (raw['costRelation'] as CostRelation)
       : base.costRelation;
   const rawOrder = typeof raw['order'] === 'string' && VALID_ORDERS.has(raw['order']) ? (raw['order'] as CardOrder) : base.order;
-  const supportsUnified = !!runtimeConfig().services?.uniques;
+  const supportsUnified = !!hostConfig().services?.uniques;
   const order: CardOrder = source === 'all' && supportsUnified && rawOrder === 'random' ? 'setDate-desc' : rawOrder;
   return {
     ...base,

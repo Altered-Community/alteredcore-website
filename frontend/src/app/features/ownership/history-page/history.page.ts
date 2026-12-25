@@ -4,7 +4,7 @@ import { firstValueFrom } from 'rxjs';
 import { AuthService } from '../../../core/auth/auth.service';
 import { SiteBootstrapService } from '../../../core/bootstrap/site-bootstrap.service';
 import { FeatureAccess } from '../../../core/features/feature-access.service';
-import { uiLocale } from '../../../core/i18n/locale.service';
+import { uiLocale } from '../../../core/i18n/locale-state';
 import { AcButton } from '../../../ui/buttons';
 import { AcIcon } from '../../../ui/icon';
 import { AcUniqueCard } from '../../../ui/metier/unique-card/unique-card';

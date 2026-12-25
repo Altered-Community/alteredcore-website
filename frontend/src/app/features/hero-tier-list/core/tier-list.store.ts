@@ -1,6 +1,6 @@
 import { Service, computed, signal } from '@angular/core';
 import { fetchHeroes, type Hero } from './heroes';
-import { uiLocale } from '../../../core/i18n/locale.service';
+import { uiLocale } from '../../../core/i18n/locale-state';
 import { normalizeRanking, type Ranking } from './ranking';
 
 export type TileSize = 'sm' | 'md' | 'lg';

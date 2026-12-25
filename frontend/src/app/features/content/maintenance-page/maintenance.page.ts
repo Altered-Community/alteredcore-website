@@ -1,6 +1,6 @@
 import { Component, computed, effect, inject } from '@angular/core';
 import { SiteBootstrapService } from '../../../core/bootstrap/site-bootstrap.service';
-import { PageTitle } from '../../../core/router/ac-title.strategy';
+import { PageTitle } from '../../../core/host/page-title';
 
 @Component({
   selector: 'app-maintenance-page',

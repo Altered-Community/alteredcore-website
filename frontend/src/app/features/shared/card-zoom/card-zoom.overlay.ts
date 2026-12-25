@@ -2,9 +2,9 @@ import { DOCUMENT } from '@angular/common';
 import { Component, DestroyRef, ElementRef, computed, effect, inject, linkedSignal, signal, untracked, viewChild } from '@angular/core';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { RouterLink } from '@angular/router';
-import { AuthService } from '../../../core/auth/auth.service';
-import { FeatureAccess } from '../../../core/features/feature-access.service';
-import { cardLocale } from '../../../core/i18n/locale.service';
+import { AuthSession } from '../../../core/host/auth-session';
+import { HostService } from '../../../core/host/host.service';
+import { cardLocale } from '../../../core/i18n/locale-state';
 import { canRank, isFoilerCard, preferenceSlots, withRanks } from '../domain/alt-art-defaults';
 import { printLabel, saveFailed } from '../domain/alt-art-labels';
 import { AltArtSaveQueue } from '../domain/alt-art-save-queue';
@@ -62,12 +62,12 @@ export class CardZoomOverlay {
   private readonly overlay = inject(AcOverlayService);
   private readonly doc = inject(DOCUMENT);
   private readonly destroyRef = inject(DestroyRef);
-  private readonly auth = inject(AuthService, { optional: true });
+  private readonly auth = inject(AuthSession);
   private readonly ownershipApi = inject(OwnershipApiService, { optional: true });
   private readonly catalog = inject(CardCatalogService, { optional: true });
   private readonly openAltArtPicker = inject(ALT_ART_PICKER_OPENER, { optional: true });
-  private readonly features = inject(FeatureAccess, { optional: true });
-  protected readonly cardDetailAvailable = computed(() => this.features?.isPageVisible('card') ?? true);
+  private readonly host = inject(HostService);
+  protected readonly cardDetailAvailable = this.host.cardPageAvailable;
   private readonly initial = this.ref.data;
   private readonly cards = this.initial.siblings?.cards ?? [];
   /** Position of the card shown among `cards`; -1 when the card is not in the list (no navigation). */
@@ -232,8 +232,8 @@ export class CardZoomOverlay {
     effect((onCleanup) => {
       const cardRef = this.currentCardRef();
       const hasEditorBrush = this.hasEditorBrush();
-      const loggedIn = this.auth?.isLoggedIn() ?? false;
-      const ownActive = this.features?.canUse('ownership', 'ownership') ?? false;
+      const loggedIn = this.auth.isLoggedIn();
+      const ownActive = this.host.ownershipEnabled();
       const api = this.ownershipApi;
 
       untracked(() => {

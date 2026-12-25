@@ -1,38 +1,11 @@
 import { DOCUMENT } from '@angular/common';
-import { Injector, Service, inject } from '@angular/core';
-import { Meta, Title } from '@angular/platform-browser';
-import { Router, TitleStrategy, type ActivatedRouteSnapshot, type RouterStateSnapshot } from '@angular/router';
+import { Service, inject } from '@angular/core';
+import { Meta } from '@angular/platform-browser';
+import { TitleStrategy, type ActivatedRouteSnapshot, type RouterStateSnapshot } from '@angular/router';
 import { SiteBootstrapService } from '../bootstrap/site-bootstrap.service';
+import { DocumentPageTitle, PageTitle } from '../host/page-title';
 
 const DEFAULT_ROBOTS = 'index, follow';
-
-@Service({ factory: () => new DocumentPageTitle() })
-export abstract class PageTitle {
-  abstract set(title: string): void;
-}
-
-class DocumentPageTitle extends PageTitle {
-  private readonly title = inject(Title);
-  private readonly bootstrap = inject(SiteBootstrapService);
-  private readonly injector = inject(Injector);
-  private dynamicUrl: string | null = null;
-
-  set(title: string): void {
-    this.dynamicUrl = this.injector.get(Router, null)?.url ?? '';
-    this.apply(title);
-  }
-
-  applyRouteTitle(title: string, url: string): void {
-    if (this.dynamicUrl === url) return;
-    this.dynamicUrl = null;
-    this.apply(title);
-  }
-
-  private apply(title: string): void {
-    const site = this.bootstrap.siteName();
-    this.title.setTitle(title ? `${title} — ${site}` : site);
-  }
-}
 
 function deepestRouteData(root: ActivatedRouteSnapshot): Record<string, unknown> {
   let r = root;

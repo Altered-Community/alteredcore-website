@@ -2,7 +2,7 @@ import { Component, DestroyRef, ElementRef, Service, afterRenderEffect, computed
 import { cardBackUrl, cardImageSources } from '../card-art-urls';
 import type { Locale } from '../card-models';
 import { factionColor } from '../factions';
-import { cardLocale } from '../../../core/i18n/locale.service';
+import { cardLocale } from '../../../core/i18n/locale-state';
 
 /**
  * Card / hero visual with lazy loading and a fallback chain; hatch placeholder in the faction colour,

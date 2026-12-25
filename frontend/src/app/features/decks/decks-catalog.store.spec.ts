@@ -2,7 +2,7 @@ import { provideHttpClient } from '@angular/common/http';
 import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
 import { ApplicationRef, signal } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
-import { AuthSession } from '../../core/auth/auth.service';
+import { AuthSession } from '../../core/host/auth-session';
 import { resetRuntimeConfigForTests, setRuntimeConfigForTests } from '../../core/bootstrap/site-bootstrap.service';
 import { GuestDeckService } from '../shared/domain/guest-deck.service';
 import { DecksCatalogStore } from './decks-catalog.store';

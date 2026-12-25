@@ -2,7 +2,7 @@ import { Component, computed, input, output } from '@angular/core';
 import { NgTemplateOutlet } from '@angular/common';
 import { RouterLink } from '@angular/router';
 import { factionIconSrc } from '../../../core/assets';
-import { uiLocale } from '../../../core/i18n/locale.service';
+import { uiLocale } from '../../../core/i18n/locale-state';
 import { relativeTime } from '../../../core/relative-time';
 import type { DeckListItem } from '../card-models';
 import { AcIconButton, AcLikeButton } from '../../buttons';

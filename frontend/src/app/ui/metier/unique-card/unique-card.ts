@@ -13,8 +13,8 @@ import {
   type OnDestroy,
 } from '@angular/core';
 import type { RenderedCardHandle } from '@ac/card-renderer/dom';
-import { SiteBootstrapService } from '../../../core/bootstrap/site-bootstrap.service';
-import { cardLocale, uiLocale } from '../../../core/i18n/locale.service';
+import { HostService } from '../../../core/host/host.service';
+import { cardLocale, uiLocale } from '../../../core/i18n/locale-state';
 import { AcViewportLoader } from '../card-art/card-art';
 import { localizedText, type Card } from '../card-models';
 import { echoText, richText } from '../card-text';
@@ -70,7 +70,7 @@ export class AcUniqueCard implements OnDestroy {
   private readonly doc = inject(DOCUMENT);
   private readonly host = inject<ElementRef<HTMLElement>>(ElementRef);
   private readonly injector = inject(Injector);
-  private readonly bootstrap = inject(SiteBootstrapService);
+  private readonly page = inject(HostService);
   private readonly snapshots = inject(AcCardSnapshot);
   private readonly viewport = inject(AcViewportLoader);
   private readonly stageHost = viewChild<ElementRef<HTMLElement>>('stageHost');
@@ -136,7 +136,7 @@ export class AcUniqueCard implements OnDestroy {
       this.activeArtStatus = null;
       this.snapshotRequested = false;
 
-      const handle = mountRenderedCardStage(container, this.doc, this.bootstrap, data, {
+      const handle = mountRenderedCardStage(container, this.doc, this.page, data, {
         locale,
         eager,
         onArtStatus: (status) => {
@@ -202,7 +202,7 @@ export class AcUniqueCard implements OnDestroy {
     const key = this.snapshotKey();
     const isAlive = () => !this.destroyed && this.activeHandle === handle && el.isConnected;
     if (!isAlive()) return null;
-    if (!(await waitForRenderedCardReady(handle, this.doc, this.bootstrap, isAlive))) {
+    if (!(await waitForRenderedCardReady(handle, this.doc, this.page, isAlive))) {
       return null;
     }
     return this.snapshots.snapshotBlob(key, el);

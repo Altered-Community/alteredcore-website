@@ -2,7 +2,7 @@ import { DOCUMENT } from '@angular/common';
 import { Component, ElementRef, computed, effect, inject, input, viewChild, type OnDestroy } from '@angular/core';
 import type { CardRenderData } from '@ac/card-renderer';
 import type { RenderedCardHandle } from '@ac/card-renderer/dom';
-import { SiteBootstrapService } from '../../../core/bootstrap/site-bootstrap.service';
+import { HostService } from '../../../core/host/host.service';
 import { AcCardSnapshot } from './card-snapshot.service';
 import { mountRenderedCardStage, waitForRenderedCardReady } from './rendered-card-stage';
 
@@ -21,7 +21,7 @@ import { mountRenderedCardStage, waitForRenderedCardReady } from './rendered-car
 export class AcRenderedCard implements OnDestroy {
   private readonly doc = inject(DOCUMENT);
   private readonly host = inject<ElementRef<HTMLElement>>(ElementRef);
-  private readonly bootstrap = inject(SiteBootstrapService);
+  private readonly page = inject(HostService);
   private readonly snapshots = inject(AcCardSnapshot);
   private readonly stageHost = viewChild<ElementRef<HTMLElement>>('stageHost');
 
@@ -66,7 +66,7 @@ export class AcRenderedCard implements OnDestroy {
       this.activeHandle?.cleanup();
       this.activeHandle = null;
 
-      this.activeHandle = mountRenderedCardStage(container, this.doc, this.bootstrap, cardData, {
+      this.activeHandle = mountRenderedCardStage(container, this.doc, this.page, cardData, {
         locale,
         eager,
         footerCredit,
@@ -86,7 +86,7 @@ export class AcRenderedCard implements OnDestroy {
     const isAlive = () => !this.destroyed && this.activeHandle === handle && el.isConnected;
     if (!isAlive()) return null;
 
-    if (!(await waitForRenderedCardReady(handle, this.doc, this.bootstrap, isAlive))) {
+    if (!(await waitForRenderedCardReady(handle, this.doc, this.page, isAlive))) {
       return null;
     }
 

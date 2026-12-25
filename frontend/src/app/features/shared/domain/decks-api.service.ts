@@ -1,11 +1,11 @@
 import { HttpClient, HttpHeaders, HttpParams } from '@angular/common/http';
 import { Service, effect, inject, signal, untracked } from '@angular/core';
 import { EMPTY, Observable, Subject, catchError, defer, expand, map, reduce, switchMap, tap, throwError } from 'rxjs';
-import { AuthSession } from '../../../core/auth/auth.service';
-import { SiteBootstrapService } from '../../../core/bootstrap/site-bootstrap.service';
+import { AuthSession } from '../../../core/host/auth-session';
+import { HostService } from '../../../core/host/host.service';
 import type { FormatRules } from './format-rules';
-import { deckApiUrl } from '../../../core/http/prefetch';
-import { uiLocale } from '../../../core/i18n/locale.service';
+import { deckApiUrl } from '../../../core/http/deck-api-url';
+import { uiLocale } from '../../../core/i18n/locale-state';
 import { canonicalOf } from './card-suggestions';
 import { expand as expandPrints, isPinnedPrint, printKey, runs } from './deck-prints';
 import type { AltArtOverrides, Deck, DeckWrite, PrintQuantity } from './models';
@@ -110,7 +110,7 @@ export interface DeckUpvote {
 @Service()
 export class DecksApiService {
   private readonly http = inject(HttpClient);
-  private readonly bootstrap = inject(SiteBootstrapService);
+  private readonly host = inject(HostService);
   private readonly auth = inject(AuthSession);
   private readonly deckMutatedSubject = new Subject<string>();
   /** Emits a deck ID whenever a deck is mutated externally (e.g. `addCardToDeck`, `create`, `delete`). */
@@ -133,7 +133,7 @@ export class DecksApiService {
   }
 
   get baseUrl(): string {
-    return this.bootstrap.decksApiUrl();
+    return this.host.decksApiUrl();
   }
 
   notifyMutated(id: string): void {
@@ -154,7 +154,7 @@ export class DecksApiService {
     const fromList = defer(() => this.listMine(1, 1000)).pipe(
       map((body) => new Set((Array.isArray(body) ? body : (body.member ?? [])).map((d) => d.id))),
     );
-    const url = this.bootstrap.siteUrl('/api/rebuilder/my-deck-ids');
+    const url = this.host.siteUrl('/api/rebuilder/my-deck-ids');
     return this.http.get<{ ids?: unknown }>(url, { headers: new HttpHeaders({ Accept: 'application/json' }) }).pipe(
       map((body) => {
         const ids = body?.ids;

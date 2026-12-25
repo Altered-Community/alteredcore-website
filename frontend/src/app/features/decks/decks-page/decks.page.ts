@@ -2,13 +2,13 @@ import { Component, DestroyRef, ElementRef, computed, effect, inject, signal, un
 import { takeUntilDestroyed, toSignal } from '@angular/core/rxjs-interop';
 import { ActivatedRoute, Router, RouterLink } from '@angular/router';
 import { map } from 'rxjs';
-import { AuthSession } from '../../../core/auth/auth.service';
+import { AuthSession } from '../../../core/host/auth-session';
 import { CommunityBuildersService } from '../../shared/domain/community-builders.service';
 import { DeckStore } from '../../shared/domain/deck-store';
 import type { DeckListItem } from '../../shared/domain/deck-view';
 import { visibleFormats } from '../../shared/domain/formats';
 import { GuestDeckService } from '../../shared/domain/guest-deck.service';
-import { uiLocale } from '../../../core/i18n/locale.service';
+import { uiLocale } from '../../../core/i18n/locale-state';
 import { AcButton, AcIconButton } from '../../../ui/buttons';
 import { AcSkeleton } from '../../../ui/containers';
 import { AcChip, AcCount } from '../../../ui/chips';

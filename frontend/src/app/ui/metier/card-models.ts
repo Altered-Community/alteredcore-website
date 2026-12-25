@@ -4,7 +4,7 @@ import {
   rarityFromReference as cdnRarityFromReference,
   resolveLocalizedText,
 } from '@ac/card-renderer';
-import type { Locale } from '../../core/i18n/locale.service';
+import type { Locale } from '../../core/i18n/locale-state';
 import type { RarityCounts } from '../chips/rarity';
 import type { RichPart } from '../fields/types';
 
