@@ -273,29 +273,51 @@ function slowNetwork(): boolean {
   return !!connection && (connection.saveData === true || ['slow-2g', '2g', '3g'].includes(connection.effectiveType ?? ''));
 }
 
+/**
+ * True when `el` must be observed against the viewport (`root: null`) rather than `root`:
+ * - no custom scroll container is configured (`root === null`);
+ * - `el` lives inside a `.cdk-overlay-container` (`position: fixed`, whose containing block is
+ *   the viewport even when hosted inside a ShadowRoot under `root`);
+ * - `el` is not a shadow-including descendant of `root`.
+ */
+function usesViewportObserver(el: Element, root: HTMLElement | null): boolean {
+  if (!root) return true;
+  let cur: Element | null = el;
+  while (cur) {
+    if (cur.closest('.cdk-overlay-container')) return true;
+    if (root.contains(cur)) return false;
+    const rootNode = cur.getRootNode();
+    cur = rootNode instanceof ShadowRoot ? rootNode.host : null;
+  }
+  return true;
+}
+
 @Service()
 export class AcViewportLoader {
   private readonly destroyRef = inject(DestroyRef);
   private readonly callbacks = new Map<Element, () => void>();
   private readonly timers = new Map<Element, ReturnType<typeof setTimeout>>();
-  private observer?: IntersectionObserver;
+  private readonly observedBy = new Map<Element, IntersectionObserver>();
+  private scrollerObserver?: IntersectionObserver;
+  private scrollerRoot: HTMLElement | null = null;
+  private viewportObserver?: IntersectionObserver;
 
   constructor() {
     this.destroyRef.onDestroy(() => {
       for (const t of this.timers.values()) clearTimeout(t);
       this.timers.clear();
       this.callbacks.clear();
-      this.observer?.disconnect();
-      this.observer = undefined;
+      this.observedBy.clear();
+      this.scrollerObserver?.disconnect();
+      this.scrollerObserver = undefined;
+      this.scrollerRoot = null;
+      this.viewportObserver?.disconnect();
+      this.viewportObserver = undefined;
     });
   }
 
-  observe(el: Element, onVisible: () => void): void {
-    if (typeof IntersectionObserver === 'undefined') {
-      onVisible();
-      return;
-    }
-    this.observer ??= new IntersectionObserver(
+  private createObserver(root: HTMLElement | null): IntersectionObserver {
+    return new IntersectionObserver(
       (entries) => {
         for (const e of entries) {
           const el = e.target;
@@ -311,16 +333,47 @@ export class AcViewportLoader {
           );
         }
       },
-      { root: scroller(), rootMargin: slowNetwork() ? SLOW_LOOKAHEAD : LOOKAHEAD },
+      { root, rootMargin: slowNetwork() ? SLOW_LOOKAHEAD : LOOKAHEAD },
     );
+  }
+
+  observe(el: Element, onVisible: () => void): void {
+    if (typeof IntersectionObserver === 'undefined') {
+      onVisible();
+      return;
+    }
+    const prev = this.observedBy.get(el);
+    if (prev) {
+      prev.unobserve(el);
+      this.observedBy.delete(el);
+    }
+    const root = scroller();
+    let targetObserver: IntersectionObserver;
+    if (usesViewportObserver(el, root)) {
+      this.viewportObserver ??= this.createObserver(null);
+      targetObserver = this.viewportObserver;
+    } else {
+      if (this.scrollerRoot !== root) {
+        this.scrollerObserver?.disconnect();
+        this.scrollerObserver = undefined;
+        this.scrollerRoot = root;
+      }
+      this.scrollerObserver ??= this.createObserver(root);
+      targetObserver = this.scrollerObserver;
+    }
     this.callbacks.set(el, onVisible);
-    this.observer.observe(el);
+    this.observedBy.set(el, targetObserver);
+    targetObserver.observe(el);
   }
 
   unobserve(el: Element): void {
     clearTimeout(this.timers.get(el));
     this.timers.delete(el);
     this.callbacks.delete(el);
-    this.observer?.unobserve(el);
+    const obs = this.observedBy.get(el);
+    if (obs) {
+      obs.unobserve(el);
+      this.observedBy.delete(el);
+    }
   }
 }
