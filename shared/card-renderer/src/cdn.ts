@@ -246,7 +246,8 @@ export function heroPortraitUrl(ref: string, opts: CdnResolveOptions = {}): stri
  * Ordered unique artwork URLs matching PHP `deckUniqueArtUrls()`:
  * - `FAN_` or `hasCommunityImages`: checks `{communityBase}/community/cards/assets/{SET}/{ID}_U.webp[?v={N}]` first.
  * - `FAN_` refs return ZERO official Equinox CDN fallback URLs.
- * - Official `ALT_` refs follow with frameless `{frame}`, COREKS->CORE fallback, and `cards/assets/`.
+ * - Official `ALT_` refs follow with frameless `{frame}` (preferring `CORE` before `COREKS` since KS frameless art
+ *   lives under `illustrations/CORE/`), and `cards/assets/`.
  */
 export function uniqueArtUrls(
   ref: string,
@@ -270,11 +271,11 @@ export function uniqueArtUrls(
   }
   if (!isFan) {
     const cdnBase = cleanBase(opts.cdnUrl);
-    out.push(`${cdnBase}/illustrations/${segSet}/${segId}_U_FRAMELESS_${segFrame}.webp`);
     if (set === 'COREKS') {
       const coreId = safeSegment(id.replace('_COREKS_', '_CORE_'));
       if (coreId) out.push(`${cdnBase}/illustrations/CORE/${coreId}_U_FRAMELESS_${segFrame}.webp`);
     }
+    out.push(`${cdnBase}/illustrations/${segSet}/${segId}_U_FRAMELESS_${segFrame}.webp`);
     out.push(`${cdnBase}/cards/assets/${segSet}/${segId}_U.webp`);
   }
   return out;
@@ -361,18 +362,18 @@ export function cardIllustrationSources(
       const segRef = safeSegment(refUpper);
       const segBg = safeSegment(bgref);
       if (segSet && segRef && segBg) {
-        out.push(`${cdnBase}/illustrations/${segSet}/${segBg}_FRAMELESS_${frameVariant}.webp`);
         if (setUpper === 'COREKS') {
           const coreBg = safeSegment(bgref.replace('_COREKS_', '_CORE_'));
           if (coreBg) out.push(`${cdnBase}/illustrations/CORE/${coreBg}_FRAMELESS_${frameVariant}.webp`);
         }
+        out.push(`${cdnBase}/illustrations/${segSet}/${segBg}_FRAMELESS_${frameVariant}.webp`);
         // Heroes, tokens, and prints whose reminder mode expands their frame tier often only publish T1 frameless art
         if (frameVariant !== 'T1') {
-          out.push(`${cdnBase}/illustrations/${segSet}/${segBg}_FRAMELESS_T1.webp`);
           if (setUpper === 'COREKS') {
             const coreBg = safeSegment(bgref.replace('_COREKS_', '_CORE_'));
             if (coreBg) out.push(`${cdnBase}/illustrations/CORE/${coreBg}_FRAMELESS_T1.webp`);
           }
+          out.push(`${cdnBase}/illustrations/${segSet}/${segBg}_FRAMELESS_T1.webp`);
         }
         out.push(`${cdnBase}/cards/assets/${segSet}/${segRef}.webp`);
       }
