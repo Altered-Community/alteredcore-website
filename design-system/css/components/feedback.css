@@ -184,7 +184,7 @@
   box-shadow: var(--ac-shadow-e2);
 }
 @media (min-width: 768px) {
-  .ac-toast { bottom: var(--ac-space-6); }
+  .ac-toast { bottom: calc(var(--ac-toast-offset, 0px) + env(safe-area-inset-bottom, 0px) + var(--ac-space-6)); }
 }
 .ac-toast[hidden] { display: none; }
 .ac-toast__message {

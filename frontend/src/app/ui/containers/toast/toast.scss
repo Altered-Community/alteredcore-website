@@ -1,6 +1,11 @@
-/* Look: ac-toast (design-system/css/components/feedback.css). Above the bottom navigation on phones. */
-@media (max-width: 767.98px) {
+/* Look: ac-toast (design-system/css/components/feedback.css). Above the bottom navigation on phones (portrait and landscape). */
+@media (max-width: 767.98px), (max-width: 1199.98px) and (max-height: 539.98px) {
   :host {
     --ac-toast-offset: var(--ac-bottom-nav-height);
+  }
+}
+@media (min-width: 768px) and (max-width: 1199.98px) and (max-height: 539.98px) {
+  :host {
+    bottom: calc(var(--ac-toast-offset, 0px) + env(safe-area-inset-bottom, 0px) + var(--ac-space-4));
   }
 }

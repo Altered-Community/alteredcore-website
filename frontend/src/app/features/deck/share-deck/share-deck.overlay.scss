@@ -49,3 +49,17 @@
   height: 200px;
   fill: var(--ac-color-overlay-control);
 }
+/* Short landscape phone viewports: compact spacing & QR so the full code stays visible and scannable. */
+@media (max-height: 539.98px) {
+  .ac-overlay-body {
+    gap: var(--ac-space-2);
+    padding-block: var(--ac-space-2-5);
+  }
+  .qr {
+    padding: var(--ac-space-2);
+  }
+  .qr svg {
+    width: 132px;
+    height: 132px;
+  }
+}
