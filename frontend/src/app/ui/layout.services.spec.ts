@@ -114,13 +114,19 @@ describe('AcDensityService', () => {
     const service = TestBed.inject(AcDensityService);
     expect(service.density()).toBe('touch');
 
-    // Changes on <html> do not affect the embedded instance.
+    // Changes on <html> alone do not affect the embedded instance.
     document.documentElement.setAttribute('data-density', 'touch');
+    await Promise.resolve();
+    expect(service.density()).toBe('touch');
+    document.documentElement.setAttribute('data-density', 'pointer');
+    await Promise.resolve();
+    expect(service.density()).toBe('touch');
+
+    // Updating the host attribute updates the signal live.
     host.setAttribute('data-density', 'pointer');
     await Promise.resolve();
     expect(service.density()).toBe('pointer');
 
-    // Updating the host attribute updates the signal live.
     host.setAttribute('data-density', 'touch');
     await Promise.resolve();
     expect(service.density()).toBe('touch');
@@ -128,6 +134,26 @@ describe('AcDensityService', () => {
     // set() writes to the embedded host, not <html>.
     service.set('pointer');
     expect(host.getAttribute('data-density')).toBe('pointer');
+    expect(document.documentElement.getAttribute('data-density')).toBe('pointer');
+
+    document.documentElement.setAttribute('data-density', 'touch');
+    service.set('pointer');
     expect(document.documentElement.getAttribute('data-density')).toBe('touch');
+  });
+
+  it('disconnects its MutationObserver when the injector is destroyed', async () => {
+    const host = document.createElement('ac-deckbuilder');
+    host.setAttribute('data-density', 'touch');
+
+    TestBed.configureTestingModule({
+      providers: [{ provide: AC_DENSITY_ROOT, useValue: host }],
+    });
+    const service = TestBed.inject(AcDensityService);
+    expect(service.density()).toBe('touch');
+
+    TestBed.resetTestingModule();
+    host.setAttribute('data-density', 'pointer');
+    await Promise.resolve();
+    expect(service.density()).toBe('touch');
   });
 });

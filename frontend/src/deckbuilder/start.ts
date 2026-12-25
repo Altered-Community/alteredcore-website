@@ -103,8 +103,13 @@ export async function startDeckbuilder({ shadow, container, basePath, account }:
       },
     ],
   });
-  const root = document.createElement('app-deck-builder');
-  container.appendChild(root);
-  app.bootstrap(DeckBuilderApp, root);
+  try {
+    const root = document.createElement('app-deck-builder');
+    container.appendChild(root);
+    app.bootstrap(DeckBuilderApp, root);
+  } catch (error) {
+    app.destroy();
+    throw error;
+  }
   return { setUser: (user: DeckbuilderAccount['user']) => session.user.set(user), destroy: () => app.destroy() };
 }

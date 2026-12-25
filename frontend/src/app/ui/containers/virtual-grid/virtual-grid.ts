@@ -1,5 +1,5 @@
 import { Component, DestroyRef, ElementRef, afterNextRender, computed, effect, inject, input, signal } from '@angular/core';
-import { onPageScroll } from '../../../core/host/scroller';
+import { onPageScroll, scrollerHeight, scrollerTop } from '../../../core/host/scroller';
 
 /** Rows `[start, end)` to render: those within `overscan` viewports of the visible part of the grid. */
 export function visibleRows(opts: { top: number; viewport: number; rowHeight: number; overscan: number; rowCount: number }): {
@@ -153,8 +153,8 @@ export class AcVirtualGrid<T> {
     const rowHeight = this.rowHeight();
     if (!rowHeight) return;
     const next = visibleRows({
-      top: el.getBoundingClientRect().top,
-      viewport: innerHeight,
+      top: el.getBoundingClientRect().top - scrollerTop(),
+      viewport: scrollerHeight(),
       rowHeight,
       overscan: this.overscan(),
       rowCount: this.rowCount(),

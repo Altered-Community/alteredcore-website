@@ -1,4 +1,5 @@
 import { setAssetBase } from '../app/core/asset-url';
+import { BREAKPOINTS } from '../app/core/breakpoints';
 import { DEFAULT_HOST_CONFIG, hostConfig, setHostConfig, type HostConfig } from '../app/core/host/host-config';
 import { setCurrentUiLocale, setSiteLocale } from '../app/core/i18n/locale-state';
 import type { DeckbuilderAccount, DeckbuilderOptions, MountDeckbuilder } from './options';
@@ -89,9 +90,13 @@ interface DensityController {
 function followDensity(element: HTMLElement, initial: DeckbuilderOptions['density']): DensityController {
   let fixed: 'pointer' | 'touch' | null = initial ?? null;
   const queries =
-    typeof matchMedia === 'function' ? ['(pointer: coarse)', '(max-width: 767.98px)'].map((query) => matchMedia(query)) : [];
-  const apply = () =>
-    element.setAttribute('data-density', fixed ?? (queries.some((q) => q.matches) ? 'touch' : 'pointer'));
+    typeof matchMedia === 'function'
+      ? ['(pointer: coarse)', `(max-width: ${BREAKPOINTS.medium - 0.02}px)`].map((query) => matchMedia(query))
+      : [];
+  const apply = () => {
+    const next = fixed ?? (queries.some((q) => q.matches) ? 'touch' : 'pointer');
+    if (element.getAttribute('data-density') !== next) element.setAttribute('data-density', next);
+  };
   apply();
   queries.forEach((query) => query.addEventListener('change', apply));
   return {
@@ -103,7 +108,7 @@ function followDensity(element: HTMLElement, initial: DeckbuilderOptions['densit
   };
 }
 
-function safePromise(fn: () => Promise<void>): Promise<void> {
+function safePromise<T>(fn: () => Promise<T>): Promise<T> {
   try {
     return fn();
   } catch (error) {
@@ -132,16 +137,18 @@ export function createMountDeckbuilder(runtime: DeckbuilderRuntime = {}): MountD
     });
 
   /** Loaded once: the texts are read when the deck builder's modules load. */
-  let language: Promise<void> | null = null;
+  let language: Promise<'fr' | 'en'> | null = null;
   /** Browsers ignore @font-face inside a shadow root. */
   let fonts: Promise<void> | null = null;
 
-  const ensureLanguage = (lang: 'fr' | 'en'): Promise<void> => {
+  const ensureLanguage = (lang: 'fr' | 'en'): Promise<'fr' | 'en'> => {
     if (!language) {
-      const loading = safePromise(() => runLanguage(lang)).catch((error) => {
-        if (language === loading) language = null;
-        throw error;
-      });
+      const loading = safePromise(() => runLanguage(lang))
+        .then(() => lang)
+        .catch((error) => {
+          if (language === loading) language = null;
+          throw error;
+        });
       language = loading;
     }
     return language;
@@ -159,28 +166,30 @@ export function createMountDeckbuilder(runtime: DeckbuilderRuntime = {}): MountD
   return async (element, options) => {
     setAssetBase(files);
     setHostConfig(hostConfigOf(options, scrollerOf(element)));
-    await ensureLanguage(options.lang ?? 'fr');
+    const lang = await ensureLanguage(options.lang ?? 'fr');
 
     const host = document.createElement('ac-deckbuilder');
     host.setAttribute('data-theme', options.theme ?? 'light');
     const density = followDensity(host, options.density);
-    const shadow = host.attachShadow({ mode: 'open' });
-    const container = document.createElement('div');
-    container.className = 'ac-spa-root';
-    container.lang = options.lang ?? 'fr';
-    container.style.visibility = 'hidden';
-    const styled = Promise.all(
-      [`${files}deckbuilder.css`, ...(options.stylesheets ?? [])].map((href) => runStylesheet(href, shadow)),
-    );
-    styled.catch(() => undefined); // reported by the await below
-    shadow.appendChild(container);
-    element.appendChild(host);
-
     const cleanUp = () => {
       density.stop();
       host.remove();
     };
     try {
+      const shadow = host.attachShadow({ mode: 'open' });
+      const container = document.createElement('div');
+      container.className = 'ac-spa-root';
+      container.lang = lang;
+      container.style.visibility = 'hidden';
+      const styled = Promise.all(
+        [`${files}deckbuilder.css`, ...(options.stylesheets ?? [])].map((href) =>
+          safePromise(() => runStylesheet(href, shadow)),
+        ),
+      );
+      styled.catch(() => undefined); // reported by the await below
+      shadow.appendChild(container);
+      element.appendChild(host);
+
       ensureFonts();
       const app = await runStart({ shadow, container, basePath: options.basePath ?? '/', account: options.account });
       try {
