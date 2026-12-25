@@ -3,6 +3,7 @@ import { HttpTestingController, provideHttpClientTesting } from '@angular/common
 import { TestBed } from '@angular/core/testing';
 import { lastValueFrom } from 'rxjs';
 import { resetRuntimeConfigForTests, setRuntimeConfigForTests } from '../../../core/bootstrap/site-bootstrap.service';
+import { hostConfig, setHostConfig } from '../../../core/host/host-config';
 import { DecksApiService, buildAddCardPatch } from './decks-api.service';
 import type { Deck } from './models';
 
@@ -106,6 +107,13 @@ describe('DecksApiService.mineIds', () => {
     const ids = lastValueFrom(api.mineIds());
     http.expectOne('/sub/api/rebuilder/my-deck-ids').flush({ ids: ['d1'] });
     expect([...(await ids)]).toEqual(['d1']);
+  });
+
+  it('reads the account list without the site', async () => {
+    setHostConfig({ ...hostConfig(), features: { ...hostConfig().features, siteApi: false } });
+    const ids = lastValueFrom(api.mineIds());
+    listRequest().flush({ member: decks(1, 2) });
+    expect([...(await ids)]).toEqual(['d1', 'd2']);
   });
 
   it('falls back to the account list when the endpoint fails', async () => {

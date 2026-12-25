@@ -142,7 +142,9 @@
       }
     </button>
   }
-  @if (cardDetailAvailable()) {
+  @if (cardPage() === 'link') {
+    <a acButton class="detail" icon="info" [fullWidth]="true" [href]="detailUrl()" target="_blank" rel="noopener" i18n="@@cardZoom.detail">Accéder au détail</a>
+  } @else if (cardPage()) {
     <a acButton class="detail" icon="info" [fullWidth]="true" routerLink="/pages/card" [queryParams]="detailQuery()" [replaceUrl]="true" i18n="@@cardZoom.detail">Accéder au détail</a>
   }
 </div>

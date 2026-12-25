@@ -3,6 +3,7 @@ import { takeUntilDestroyed, toSignal } from '@angular/core/rxjs-interop';
 import { ActivatedRoute, Router, RouterLink } from '@angular/router';
 import { map } from 'rxjs';
 import { AuthSession } from '../../../core/host/auth-session';
+import { scrollerHeight, scrollerTop } from '../../../core/host/scroller';
 import { CommunityBuildersService } from '../../shared/domain/community-builders.service';
 import { DeckStore } from '../../shared/domain/deck-store';
 import type { DeckListItem } from '../../shared/domain/deck-view';
@@ -238,9 +239,9 @@ export class DecksPage {
   private syncSentinel(): void {
     const el = this.listSentinel()?.nativeElement;
     if (!el || this.tab() !== 'community') return;
-    const rect = el.getBoundingClientRect();
-    const lookahead = window.innerHeight * 3;
-    this.catalog.wantMore.set(rect.top < window.innerHeight + lookahead && rect.bottom > 0);
+    // Same area as the sentinel's observer: it would not switch off what it sees otherwise, and every page would load.
+    const { top, bottom } = el.getBoundingClientRect();
+    this.catalog.wantMore.set(top - scrollerTop() < scrollerHeight() * 4 && bottom > scrollerTop());
   }
 
   protected setTab(id: string): void {

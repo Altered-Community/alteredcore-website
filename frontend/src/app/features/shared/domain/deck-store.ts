@@ -4,6 +4,7 @@ import { EMPTY, Observable, Subscription, of, throwError } from 'rxjs';
 import { HttpErrorResponse } from '@angular/common/http';
 import { catchError, finalize, map, switchMap } from 'rxjs/operators';
 import { AuthSession } from '../../../core/host/auth-session';
+import { hostConfig } from '../../../core/host/host-config';
 import { CardCatalogService } from './card-catalog.service';
 import { DeckAutosaveQueue } from './deck-autosave-queue';
 import { DeckCreateFailurePrompt } from './deck-create-failure';
@@ -510,7 +511,10 @@ export class DeckStore {
   /** Copies the open deck into a new private guest deck (this browser) and returns its id. */
   duplicateToGuest(name: string): string {
     const description = this.description().trim();
-    return this.guests.create({ name, description, format: this.format(), isPublic: false, hero: this.hero(), deckCards: this.serializeLines() }).id;
+    const { id } = this.guests.create({ name, description, format: this.format(), isPublic: false, hero: this.hero(), deckCards: this.serializeLines() });
+    const sourceId = this.deckId();
+    if (sourceId && !GuestDeckService.isGuestId(sourceId)) hostConfig().guestCopy?.({ id, sourceId });
+    return id;
   }
 
   /**

@@ -8,6 +8,7 @@ import {
   stripBaseUrlFromPath,
   type FeatureId,
 } from '../features/feature-manifest';
+import { sanitizeSafeBaseUrl } from '../http/safe-url';
 import { DEFAULT_HOST_CONFIG, setHostConfig, type HostConfig } from '../host/host-config';
 import { setSiteLocale } from '../i18n/locale-state';
 import type { SiteBootstrapPayload, SiteFooterColumn, SiteNavItem, SiteUser, SiteUserMenuItem } from './site-bootstrap.models';
@@ -107,12 +108,14 @@ export function readBootstrapPayload(doc: Document | null = typeof document !== 
 export function hostConfigOf(payload: SiteBootstrapPayload): HostConfig {
   const { services, flags } = payload;
   const url = (value: string | undefined) => (value ?? '').replace(/\/+$/, '');
+  const sprite = `${sanitizeSafeBaseUrl(payload.baseUrl)}/design-system/icons/sprite.svg`;
   const active = (feature: FeatureId) => !(flags.disabledFeatures ?? []).includes(feature);
   return {
     baseUrl: payload.baseUrl,
     siteName: payload.siteName,
     csrf: payload.csrf,
-    spriteVersion: payload.spriteVersion ?? '',
+    iconsUrl: payload.spriteVersion ? `${sprite}?v=${encodeURIComponent(payload.spriteVersion)}` : sprite,
+    cardAssetsUrl: `${url(payload.baseUrl)}/assets/card-renderer`,
     uniquesFrontierFormat: payload.uniquesFrontierFormat,
     services: {
       cards: url(services.cards),
@@ -125,12 +128,18 @@ export function hostConfigOf(payload: SiteBootstrapPayload): HostConfig {
       ownership: url(services.ownership),
     },
     features: {
+      siteApi: true,
       cards: active('cards'),
       ownership: active('ownership'),
       equinoxImport: active('equinox-import'),
-      cardPage: !isBootstrapSlugHidden(payload, 'card'),
+      cardPage: isBootstrapSlugHidden(payload, 'card') ? null : 'route',
       altArtsPage: !isBootstrapSlugHidden(payload, 'ownership-alt-arts'),
+      renderedCards: true,
     },
+    scroller: null,
+    localArt: null,
+    guestCopy: null,
+    deckUrl: null,
   };
 }
 

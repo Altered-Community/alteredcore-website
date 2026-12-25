@@ -1,5 +1,6 @@
 import { Component, computed, effect, inject, input, linkedSignal, untracked, viewChild } from '@angular/core';
 import type { CardRenderData } from '@ac/card-renderer';
+import { HostService } from '../../../core/host/host.service';
 import { cardLocale, uiLocale } from '../../../core/i18n/locale-state';
 import { isUniqueReference } from '../card-art-urls';
 import { AcCardArt } from '../card-art/card-art';
@@ -23,6 +24,7 @@ import { AcUniqueCard } from '../unique-card/unique-card';
   styleUrl: './card-face.scss',
 })
 export class AcCardFace {
+  private readonly page = inject(HostService);
   private readonly printedImages = inject(PrintedImageAvailability);
   private readonly commonBaseline = inject(CommonCardBaselineService);
   private readonly uniqueCard = viewChild(AcUniqueCard);
@@ -65,7 +67,7 @@ export class AcCardFace {
 
   protected readonly renderedCard = computed(() => {
     const c = this.card();
-    if (this.unique() || !this.isOwnPrint() || !canLiveRenderCard(c)) return null;
+    if (this.unique() || !this.page.renderedCards() || !this.isOwnPrint() || !canLiveRenderCard(c)) return null;
     const missing =
       this.localMissing() ||
       this.printedImages.status(this.effectiveRef(), this.effectiveLocale(), this.imageOpts()) === 'missing';

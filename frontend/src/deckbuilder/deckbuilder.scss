@@ -1,0 +1,28 @@
+/*
+ * Styles of the shadow root, in the order the site loads them. `scripts/package-deck-builder.mjs` turns the tokens'
+ * `:root` into `:host`.
+ */
+@use '../../../design-system/tokens/tokens.css';
+@use '../../../design-system/css/base.css';
+@use '../../../design-system/css/components/button.css';
+@use '../../../design-system/css/components/card.css';
+@use '../../../design-system/css/components/chips.css';
+@use '../../../design-system/css/components/drawer.css';
+@use '../../../design-system/css/components/feedback.css';
+@use '../../../design-system/css/components/field.css';
+@use '../../../design-system/css/components/icon.css';
+@use '../../../design-system/css/components/key.css';
+@use '../../../design-system/css/components/layout.css';
+@use '../../../design-system/css/components/listbox.css';
+@use '../../../design-system/css/components/navigation.css';
+@use '../../../design-system/css/components/segmented.css';
+@use '../../../design-system/css/components/tooltip.css';
+@use '../styles/styles';
+
+/* Font, colour and line height would come in from the page. */
+:host {
+  all: initial;
+  display: block;
+  /* No site header above the deck builder. */
+  --ac-page-top: 0px;
+}

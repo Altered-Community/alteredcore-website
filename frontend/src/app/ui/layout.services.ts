@@ -1,5 +1,5 @@
 import { DOCUMENT } from '@angular/common';
-import { DestroyRef, Service, computed, inject, signal, type Signal } from '@angular/core';
+import { DestroyRef, InjectionToken, Service, computed, inject, signal, type Signal } from '@angular/core';
 import { BREAKPOINTS, minWidthQuery, windowSizeFor, type WindowSize } from '../core/breakpoints';
 
 /**
@@ -62,13 +62,22 @@ export class AcBreakpointService {
 }
 
 /**
+ * Element carrying `data-density="pointer|touch"`: `<html>` on the site, or the shadow root's host
+ * when embedded (`src/deckbuilder/start.ts`).
+ */
+export const AC_DENSITY_ROOT = new InjectionToken<HTMLElement>('AC_DENSITY_ROOT', {
+  providedIn: 'root',
+  factory: () => inject(DOCUMENT).documentElement,
+});
+
+/**
  * Density chosen by the site: the shell sets `data-density="pointer|touch"` on `<html>` (coarse
- * pointer or window < 768 px) and the --ac-* density tokens follow. Read-only mirror for the few
- * components that change layout, not only sizes, with the density.
+ * pointer or window < 768 px), or on `<ac-deckbuilder>` when embedded, and the --ac-* density tokens
+ * follow. Read-only mirror for the few components that change layout, not only sizes, with the density.
  */
 @Service()
 export class AcDensityService {
-  private readonly root = inject(DOCUMENT).documentElement;
+  private readonly root = inject(AC_DENSITY_ROOT);
   private readonly destroyRef = inject(DestroyRef);
   private readonly value = signal(readDensity(this.root));
 

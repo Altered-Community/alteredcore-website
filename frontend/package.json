@@ -14,6 +14,7 @@
     "test": "node scripts/run-tests.mjs",
     "lint": "ng lint && npm run deck-builder:check && npm run i18n:check",
     "deck-builder:check": "node scripts/check-deck-builder.mjs",
+    "deck-builder:package": "node scripts/package-deck-builder.mjs",
     "i18n:extract": "ng extract-i18n",
     "i18n:check": "npm run i18n:extract && node scripts/check-i18n.mjs"
   },

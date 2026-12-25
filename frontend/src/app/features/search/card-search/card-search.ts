@@ -8,6 +8,7 @@ import { ORDER_OPTIONS, activeFilterCount, defaultFilters, effectAt, hasEffectCr
 import { CardCatalogService, type EffectSlot } from '../../shared/domain/card-catalog.service';
 import { filtersFromParams, filtersToParams, sourceFromParams } from '../../shared/domain/search-url';
 import { HostService } from '../../../core/host/host.service';
+import { onPageScroll, pageScrollTop, scrollPageTo, scrollerTop } from '../../../core/host/scroller';
 import type { CardOrder, DeckFormat } from '../../shared/domain/models';
 import { AcButton, AcIconButton } from '../../../ui/buttons';
 import { AcCount, AcFilterBar } from '../../../ui/chips';
@@ -428,7 +429,7 @@ export class CardSearch {
       host.style.setProperty('--app-filters-offset', `${Math.max(0, Math.round(below))}px`);
     };
     const syncCondensed = () => {
-      const y = window.scrollY;
+      const y = pageScrollTop();
       const cur = this.condensed();
       if (!cur && y > CONDENSED_ENTER_Y) this.condensed.set(true);
       else if (cur && y < CONDENSED_EXIT_Y) this.condensed.set(false);
@@ -467,20 +468,20 @@ export class CardSearch {
         if (this.browse() || !this.search.configured()) return;
         const saved = this.search.savedScrollY();
         if (saved !== null && saved > 0 && typeof window !== 'undefined') {
-          window.scrollTo({ top: saved, behavior: 'instant' });
+          scrollPageTo(saved);
           this.search.saveScrollY(null);
         }
       },
       { injector: this.injector },
     );
 
-    window.addEventListener('scroll', onScroll, { passive: true });
+    const stopScroll = onPageScroll(onScroll);
     window.addEventListener('resize', onScroll, { passive: true });
     this.destroyRef.onDestroy(() => {
       if (!this.browse() && this.search.configured() && typeof window !== 'undefined') {
-        this.search.saveScrollY(window.scrollY);
+        this.search.saveScrollY(pageScrollTop());
       }
-      window.removeEventListener('scroll', onScroll);
+      stopScroll();
       window.removeEventListener('resize', onScroll);
       cancelAnimationFrame(measuring);
       cancelAnimationFrame(readyFrame);
@@ -681,17 +682,17 @@ export class CardSearch {
   }
 
   protected scrollTop(): void {
-    window.scrollTo({ top: 0, behavior: 'smooth' });
+    scrollPageTo(0, 'smooth');
   }
 
   /** Scrolls back to the top of the search results when scrolled deep down after a filter/sort/tab change. */
   private scrollToResultsTop(): void {
-    if (typeof window === 'undefined' || window.scrollY <= 0) return;
-    const rectTop = this.el.getBoundingClientRect().top;
+    if (typeof window === 'undefined' || pageScrollTop() <= 0) return;
+    const rectTop = this.el.getBoundingClientRect().top - scrollerTop();
     if (rectTop < 0) {
-      window.scrollTo({ top: Math.max(0, Math.round(rectTop + window.scrollY)), behavior: 'instant' });
+      scrollPageTo(Math.max(0, Math.round(rectTop + pageScrollTop())));
     } else if (rectTop === 0) {
-      window.scrollTo({ top: 0, behavior: 'instant' });
+      scrollPageTo(0);
     }
   }
 }

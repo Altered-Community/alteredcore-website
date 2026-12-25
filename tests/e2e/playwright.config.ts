@@ -30,7 +30,8 @@ export default defineConfig({
   testMatch: ['tests/e2e/**/*.spec.ts', 'features/*/e2e/**/*.spec.ts', 'frontend/e2e/**/*.spec.ts'],
   // <root>/.claude/worktrees: other checkouts of the repo (agent worktrees), with their own specs. Matched from this
   // checkout's root only, so that a run from inside a worktree still finds its own specs.
-  testIgnore: ['**/node_modules/**', new RegExp(`^${escape(join(ROOT, '.claude'))}[\\\\/]`)],
+  // tests/e2e/deckbuilder: the deck builder's package, with its own configuration.
+  testIgnore: ['**/node_modules/**', '**/tests/e2e/deckbuilder/**', new RegExp(`^${escape(join(ROOT, '.claude'))}[\\\\/]`)],
   outputDir: './test-results',
   timeout: 90_000,
   expect: { timeout: 20_000 },
