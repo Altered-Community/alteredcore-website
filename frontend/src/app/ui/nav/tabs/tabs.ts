@@ -1,5 +1,5 @@
 import { CdkMenu, CdkMenuItemRadio, CdkMenuTrigger } from '@angular/cdk/menu';
-import { Component, ElementRef, computed, input, model, viewChildren } from '@angular/core';
+import { Component, DestroyRef, ElementRef, afterRenderEffect, computed, inject, input, model, signal, viewChildren } from '@angular/core';
 import { nextId } from '../../fields/value-accessor';
 import { AcIcon, type AcIconName } from '../../icon';
 
@@ -31,11 +31,16 @@ export interface AcTab {
     '[class.ac-tabs--underline]': "appearance() === 'underline'",
     '[class.ac-tabs--pill]': "appearance() === 'pill'",
     '[class.ac-tabs--fill]': 'maxTabs() !== null',
+    '[class.has-scroll-start]': 'canScrollStart()',
+    '[class.has-scroll-end]': 'canScrollEnd()',
+    '(scroll)': 'updateScrollHints()',
   },
   templateUrl: './tabs.html',
   styleUrl: './tabs.scss',
 })
 export class AcTabs {
+  private readonly hostEl = inject(ElementRef<HTMLElement>);
+  private readonly destroyRef = inject(DestroyRef);
   readonly tabs = input<AcTab[]>([]);
   readonly active = model<string>('');
   readonly appearance = input<'underline' | 'pill'>('underline');
@@ -44,8 +49,36 @@ export class AcTabs {
   readonly maxTabs = input<number | null>(null);
   readonly moreLabel = input($localize`:@@ui.tabs.more:Plus`);
   protected readonly idPrefix = nextId('ac-tab');
+  protected readonly canScrollStart = signal(false);
+  protected readonly canScrollEnd = signal(false);
   /** By reference: in the embed the tabs live in a shadow root, out of `document.getElementById`'s reach. */
   private readonly buttons = viewChildren<ElementRef<HTMLButtonElement>>('tab');
+
+  constructor() {
+    afterRenderEffect(() => {
+      this.tabs();
+      this.appearance();
+      this.maxTabs();
+      this.updateScrollHints();
+    });
+    if (typeof ResizeObserver !== 'undefined') {
+      const ro = new ResizeObserver(() => this.updateScrollHints());
+      ro.observe(this.hostEl.nativeElement);
+      this.destroyRef.onDestroy(() => ro.disconnect());
+    }
+  }
+
+  protected updateScrollHints(): void {
+    const el = this.hostEl.nativeElement;
+    const maxScroll = el.scrollWidth - el.clientWidth;
+    if (maxScroll <= 1) {
+      this.canScrollStart.set(false);
+      this.canScrollEnd.set(false);
+      return;
+    }
+    this.canScrollStart.set(el.scrollLeft > 1);
+    this.canScrollEnd.set(el.scrollLeft < maxScroll - 1);
+  }
 
   protected readonly shown = computed(() => {
     const max = this.maxTabs();

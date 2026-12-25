@@ -168,6 +168,15 @@ describe('CardDetailPage', () => {
     expect(uniqueFace!.textContent).toContain('Kelon Elemental');
     expect(uniqueFace!.textContent).toContain('Draw a card.');
 
+    // "Other Uniques of Kelon Elemental" button renders its label inside a single span (no double-space flex gap)
+    const otherUniquesLink = Array.from(el.querySelectorAll<HTMLAnchorElement>('.card-unique-links a')).find((a) =>
+      (a.textContent ?? '').includes('Uniques'),
+    );
+    expect(otherUniquesLink).toBeTruthy();
+    expect(otherUniquesLink!.textContent?.trim()).toBe('Autres Uniques de Kelon Elemental');
+    const otherUniquesSpan = otherUniquesLink!.querySelector('span');
+    expect(otherUniquesSpan?.textContent?.trim()).toBe('Autres Uniques de Kelon Elemental');
+
     // Switching card_lang updates <ac-unique-card> to FR
     queryParams$.next(convertToParamMap({ ref: uniqueCard.reference, card_lang: 'fr' }));
     fixture.detectChanges();
