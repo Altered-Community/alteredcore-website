@@ -54,7 +54,12 @@ export interface DeckbuilderOptions {
 }
 
 export interface Deckbuilder {
-  update(change: { user?: DeckbuilderAccount['user']; uniquesFrontierFormat?: string }): void;
+  update(change: {
+    user?: DeckbuilderAccount['user'];
+    uniquesFrontierFormat?: string;
+    /** Fixed density, or `null` to follow the screen again. */
+    density?: 'pointer' | 'touch' | null;
+  }): void;
   destroy(): void;
 }
 

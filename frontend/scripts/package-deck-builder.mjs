@@ -54,7 +54,7 @@ for (const faction of readdirSync(join(renderer, 'frames/OFFICIAL'))) {
 }
 
 cpSync(join(out, '3rdpartylicenses.txt'), join(pkg, '3rdpartylicenses.txt'));
-cpSync(join(repo, 'LICENSE.md'), join(pkg, 'LICENSE.md'));
+cpSync(join(repo, 'LICENSE-DECK-BUILDER.md'), join(pkg, 'LICENSE-DECK-BUILDER.md'));
 cpSync(join(source, 'README.md'), join(pkg, 'README.md'));
 writeFileSync(
   join(pkg, 'package.json'),
@@ -63,7 +63,7 @@ writeFileSync(
       name: '@altered/deckbuilder',
       version,
       description: 'The deck builder of the AlteredCore site, to show in another application',
-      license: 'GPL-3.0-only',
+      license: 'MIT',
       repository: 'github:Altered-Community/alteredcore-website',
       type: 'module',
       exports: { '.': { types: './index.d.ts', default: './index.js' }, './*': './*' },

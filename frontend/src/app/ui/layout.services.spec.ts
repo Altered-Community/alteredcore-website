@@ -1,5 +1,5 @@
 import { TestBed } from '@angular/core/testing';
-import { AcBreakpointService } from './layout.services';
+import { AC_DENSITY_ROOT, AcBreakpointService, AcDensityService } from './layout.services';
 
 describe('AcBreakpointService', () => {
   const { matchMedia, innerWidth, innerHeight } = window;
@@ -81,5 +81,53 @@ describe('AcBreakpointService', () => {
     setWindow(844, 390);
     window.dispatchEvent(new Event('resize'));
     expect(bp.landscape()).toBe(true);
+  });
+});
+
+describe('AcDensityService', () => {
+  afterEach(() => {
+    document.documentElement.removeAttribute('data-density');
+  });
+
+  it('reads and observes data-density on <html> by default', async () => {
+    document.documentElement.setAttribute('data-density', 'touch');
+    const service = TestBed.inject(AcDensityService);
+    expect(service.density()).toBe('touch');
+
+    document.documentElement.setAttribute('data-density', 'pointer');
+    await Promise.resolve();
+    expect(service.density()).toBe('pointer');
+
+    service.set('touch');
+    expect(document.documentElement.getAttribute('data-density')).toBe('touch');
+    expect(service.density()).toBe('touch');
+  });
+
+  it('observes AC_DENSITY_ROOT when embedded in a shadow host, leaving <html> alone', async () => {
+    const host = document.createElement('ac-deckbuilder');
+    host.setAttribute('data-density', 'touch');
+    document.documentElement.setAttribute('data-density', 'pointer');
+
+    TestBed.configureTestingModule({
+      providers: [{ provide: AC_DENSITY_ROOT, useValue: host }],
+    });
+    const service = TestBed.inject(AcDensityService);
+    expect(service.density()).toBe('touch');
+
+    // Changes on <html> do not affect the embedded instance.
+    document.documentElement.setAttribute('data-density', 'touch');
+    host.setAttribute('data-density', 'pointer');
+    await Promise.resolve();
+    expect(service.density()).toBe('pointer');
+
+    // Updating the host attribute updates the signal live.
+    host.setAttribute('data-density', 'touch');
+    await Promise.resolve();
+    expect(service.density()).toBe('touch');
+
+    // set() writes to the embedded host, not <html>.
+    service.set('pointer');
+    expect(host.getAttribute('data-density')).toBe('pointer');
+    expect(document.documentElement.getAttribute('data-density')).toBe('touch');
   });
 });

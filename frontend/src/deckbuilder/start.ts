@@ -27,6 +27,7 @@ import { DecksListReuseStrategy } from '../app/core/router/list-reuse.strategy';
 import { SiteUrlSerializer } from '../app/core/router/site-url.serializer';
 import { provideDeckBuilder } from '../app/features/decks/deck-builder.providers';
 import { deckBuilderRoutes } from '../app/features/decks/deck-builder.routes';
+import { AC_DENSITY_ROOT } from '../app/ui/layout.services';
 import { AcNavigationHistory } from '../app/ui/nav/navigation-history';
 import { PageAccountSession, decksTokenInterceptor } from './account';
 import type { DeckbuilderAccount } from './options';
@@ -94,6 +95,7 @@ export async function startDeckbuilder({ shadow, container, basePath, account }:
       { provide: AuthSession, useValue: session },
       provideHttpClient(withFetch(), withInterceptors([decksTokenInterceptor(account)])),
       provideDeckBuilder(),
+      { provide: AC_DENSITY_ROOT, useValue: shadow.host as HTMLElement },
       { provide: OverlayContainer, useFactory: () => new ShadowOverlayContainer(container) },
       {
         provide: SHARED_STYLES_HOST,
