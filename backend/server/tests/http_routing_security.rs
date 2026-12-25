@@ -705,3 +705,151 @@ async fn spa_html_links_webmanifest_not_manifest_php() {
         "SSR HTML must not contain legacy manifest.php links"
     );
 }
+
+#[tokio::test]
+async fn decks_redirects_and_unmatched_routes_serve_html_or_json_404() {
+    let dir = tempfile::tempdir().unwrap();
+    std::fs::create_dir_all(dir.path().join("frontend/dist")).unwrap();
+    std::fs::write(
+        dir.path().join("frontend/dist/app-manifest.json"),
+        r#"{"version":2,"base":"browser/","js":["main-TEST1234.js"],"css":["app.css?v=1"]}"#,
+    )
+    .unwrap();
+
+    let state = make_state(
+        HashMap::from([(
+            "AC_STATIC_DIR".into(),
+            dir.path().to_string_lossy().into_owned(),
+        )]),
+        HashMap::new(),
+    );
+    let app = build_router(state);
+
+    // 1. /decks and /decks/ redirect to /pages/decks, preserving query string
+    for (uri, expected_location) in [
+        ("/decks", "/pages/decks"),
+        ("/decks/", "/pages/decks"),
+        (
+            "/decks?tab=community&faction=AX",
+            "/pages/decks?tab=community&faction=AX",
+        ),
+        ("/decks/?sort=recent", "/pages/decks?sort=recent"),
+    ] {
+        let resp = app
+            .clone()
+            .oneshot(Request::get(uri).body(Body::empty()).unwrap())
+            .await
+            .unwrap();
+        assert_eq!(resp.status(), StatusCode::FOUND, "{uri}");
+        assert_eq!(
+            resp.headers()
+                .get(header::LOCATION)
+                .and_then(|v| v.to_str().ok()),
+            Some(expected_location),
+            "{uri}"
+        );
+    }
+
+    // 2. Unmatched browser path serves the SPA HTML shell with HTTP 404 + text/html (no 0-byte download)
+    let unmatched = app
+        .clone()
+        .oneshot(
+            Request::get("/nonexistent-route-test")
+                .body(Body::empty())
+                .unwrap(),
+        )
+        .await
+        .unwrap();
+    assert_eq!(unmatched.status(), StatusCode::NOT_FOUND);
+    let ct = unmatched
+        .headers()
+        .get(header::CONTENT_TYPE)
+        .and_then(|v| v.to_str().ok())
+        .unwrap_or("");
+    assert!(
+        ct.starts_with("text/html"),
+        "expected text/html Content-Type on unmatched browser route, got {ct:?}"
+    );
+    assert_eq!(
+        unmatched.headers().get("x-robots-tag").unwrap(),
+        "noindex, nofollow"
+    );
+    let html = body_string(unmatched).await;
+    assert!(html.contains("<ac-root></ac-root>"));
+    assert!(!html.contains(r#"rel="canonical""#));
+
+    // 3. Unmatched API / PAPI / Auth routes stay JSON 404 (never SPA HTML)
+    for (uri, expected_error) in [
+        ("/api/v1/does-not-exist", None),
+        ("/api/v1/does/not/exist", Some("not_found")),
+        ("/papi/does-not-exist", Some("not_found")),
+        ("/auth/does-not-exist", Some("not_found")),
+    ] {
+        let resp = app
+            .clone()
+            .oneshot(Request::get(uri).body(Body::empty()).unwrap())
+            .await
+            .unwrap();
+        assert_eq!(resp.status(), StatusCode::NOT_FOUND, "{uri}");
+        let api_ct = resp
+            .headers()
+            .get(header::CONTENT_TYPE)
+            .and_then(|v| v.to_str().ok())
+            .unwrap_or("");
+        assert!(
+            api_ct.contains("application/json"),
+            "expected application/json on {uri}, got {api_ct:?}"
+        );
+        let payload: Value = serde_json::from_str(&body_string(resp).await).unwrap();
+        if let Some(expected) = expected_error {
+            assert_eq!(payload["error"], expected, "{uri}");
+        } else {
+            assert!(
+                payload["error"].as_str().is_some_and(|s| !s.is_empty()),
+                "expected JSON error message on {uri}, got {payload}"
+            );
+        }
+    }
+
+    // 4. Non-GET/HEAD unmatched browser path returns text/plain 404 (with Content-Type)
+    let post_unmatched = app
+        .clone()
+        .oneshot(
+            Request::post("/nonexistent-route-test")
+                .body(Body::empty())
+                .unwrap(),
+        )
+        .await
+        .unwrap();
+    assert_eq!(post_unmatched.status(), StatusCode::NOT_FOUND);
+    assert_eq!(
+        post_unmatched
+            .headers()
+            .get(header::CONTENT_TYPE)
+            .and_then(|v| v.to_str().ok()),
+        Some("text/plain; charset=utf-8")
+    );
+
+    // 5. BASE_URL prefix respected on /decks redirect
+    let sub_state = make_state(
+        HashMap::from([("BASE_URL".into(), "/sub".into())]),
+        HashMap::new(),
+    );
+    let sub_app = build_router(sub_state);
+    let sub_decks = sub_app
+        .oneshot(
+            Request::get("/sub/decks?tab=mine")
+                .body(Body::empty())
+                .unwrap(),
+        )
+        .await
+        .unwrap();
+    assert_eq!(sub_decks.status(), StatusCode::FOUND);
+    assert_eq!(
+        sub_decks
+            .headers()
+            .get(header::LOCATION)
+            .and_then(|v| v.to_str().ok()),
+        Some("/sub/pages/decks?tab=mine")
+    );
+}
