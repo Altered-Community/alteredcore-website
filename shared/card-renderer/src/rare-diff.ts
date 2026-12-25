@@ -296,7 +296,9 @@ function highlightSingleLine(commonLine: string | null, rareLine: string, common
   if (!rareLine.trim() || rareLine.includes('#')) return rareLine;
 
   const official = officialGoldOffsets(goldBody(rareLine), commonSlot);
-  if (official) return wrapGoldOffsets(rareLine, official);
+  // A line newly added on the Rare (absent from the Common) can never legitimately be suppressed to zero gold;
+  // empty OFFICIAL_GOLD entries come from CardsData v6 missing/cross-line `#` marks or global-key collisions.
+  if (official && (commonLine !== null || official.length > 0)) return wrapGoldOffsets(rareLine, official);
 
   const segments = splitReminderSegments(rareLine);
   if (commonLine === null) {
