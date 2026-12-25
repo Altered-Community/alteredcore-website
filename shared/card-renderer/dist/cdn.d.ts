@@ -67,7 +67,8 @@ export declare function heroPortraitUrl(ref: string, opts?: CdnResolveOptions): 
  * Ordered unique artwork URLs matching PHP `deckUniqueArtUrls()`:
  * - `FAN_` or `hasCommunityImages`: checks `{communityBase}/community/cards/assets/{SET}/{ID}_U.webp[?v={N}]` first.
  * - `FAN_` refs return ZERO official Equinox CDN fallback URLs.
- * - Official `ALT_` refs follow with frameless `{frame}`, COREKS->CORE fallback, and `cards/assets/`.
+ * - Official `ALT_` refs follow with frameless `{frame}` (preferring `CORE` before `COREKS` since KS frameless art
+ *   lives under `illustrations/CORE/`), and `cards/assets/`.
  */
 export declare function uniqueArtUrls(ref: string, frame?: FrameVariant | string, opts?: CdnResolveOptions): string[];
 /**

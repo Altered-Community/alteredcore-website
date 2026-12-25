@@ -199,14 +199,14 @@
       ]
     },
     {
-      "label": "official COREKS unique includes CORE fallback",
+      "label": "official COREKS unique prefers CORE frameless art before COREKS fallback",
       "ref": "ALT_COREKS_B_AX_06_U_12",
       "frame": "T3",
       "hasCommunityImages": false,
       "imageVersion": 0,
       "expected": [
-        "{CDN}/illustrations/COREKS/ALT_COREKS_B_AX_06_U_FRAMELESS_T3.webp",
         "{CDN}/illustrations/CORE/ALT_CORE_B_AX_06_U_FRAMELESS_T3.webp",
+        "{CDN}/illustrations/COREKS/ALT_COREKS_B_AX_06_U_FRAMELESS_T3.webp",
         "{CDN}/cards/assets/COREKS/ALT_COREKS_B_AX_06_U.webp"
       ]
     },
