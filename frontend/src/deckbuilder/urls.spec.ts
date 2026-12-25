@@ -24,6 +24,14 @@ describe('PagesLocationStrategy', () => {
     expect(strategy.path()).toBe(internal);
     expect(strategy.prepareExternalUrl(internal.slice(base.length - 1))).toBe(url);
   });
+
+  it.each(['/foo/decks', '/app-other/decks', '/bar/deck?id=1'])(
+    'under /app/, leaves unrelated host path %s unchanged',
+    (url) => {
+      const strategy = at(url, '/app/');
+      expect(strategy.path()).toBe(url);
+    },
+  );
 });
 
 describe('DeckUrls', () => {

@@ -8,7 +8,17 @@ import { UrlHandlingStrategy, type UrlTree } from '@angular/router';
 export class PagesLocationStrategy extends PathLocationStrategy {
   override path(includeHash?: boolean): string {
     const base = this.getBaseHref().replace(/\/$/, '');
-    return `${base}/pages${super.path(includeHash).slice(base.length)}`;
+    const current = super.path(includeHash);
+    if (
+      base &&
+      current !== base &&
+      !current.startsWith(`${base}/`) &&
+      !current.startsWith(`${base}?`) &&
+      !current.startsWith(`${base}#`)
+    ) {
+      return current;
+    }
+    return `${base}/pages${current.slice(base.length)}`;
   }
 
   override prepareExternalUrl(internal: string): string {

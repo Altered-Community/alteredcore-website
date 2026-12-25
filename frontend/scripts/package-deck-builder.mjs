@@ -26,6 +26,7 @@ execFileSync(process.execPath, [join(root, 'node_modules/@angular/cli/bin/ng.js'
 const css = join(pkg, 'deckbuilder.css');
 const styles = readFileSync(css, 'utf8').replace(/:root((?:\[[^\]]+\])+)/g, ':host($1)').replaceAll(':root', ':host');
 if (!styles.includes(':host([data-theme=dark])')) throw new Error('deck builder: no dark tokens on :host');
+if (!styles.includes(':host([data-density=touch])')) throw new Error('deck builder: no touch density tokens on :host');
 writeFileSync(css, styles);
 
 // The chunks import `./main.js`: this file can take a `?v=`, not that one, which would then load twice.
