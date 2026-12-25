@@ -1023,7 +1023,7 @@ function wrapGoldOffsets(line, offsets) {
 function highlightSingleLine(commonLine, rareLine, commonSlot) {
   if (!rareLine.trim() || rareLine.includes("#")) return rareLine;
   const official = officialGoldOffsets(goldBody(rareLine), commonSlot);
-  if (official) return wrapGoldOffsets(rareLine, official);
+  if (official && (commonLine !== null || official.length > 0)) return wrapGoldOffsets(rareLine, official);
   const segments = splitReminderSegments(rareLine);
   if (commonLine === null) {
     return segments.map((s) => s.isReminder ? s.text : wrapNonSpace(s.text)).join("");
@@ -2469,4 +2469,4 @@ export {
   buildQrSvg,
   renderCardElement
 };
-//# sourceMappingURL=chunk-IIYBZR3K.js.map
+//# sourceMappingURL=chunk-ZVZZMELQ.js.map

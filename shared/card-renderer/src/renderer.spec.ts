@@ -1270,6 +1270,52 @@ describe('Review regressions (security, fonts, rare-diff, frames, cdn, layout-fi
     ).toBe(`${marked.replaceAll(' ', '\u00a0')} (Un rappel.)`);
   });
 
+  it('keeps Rare-only added lines gold even when OFFICIAL_GOLD has an empty entry (The Snow Queen EN/FR & global collisions)', () => {
+    // ALT_ALIZE_B_YZ_38_R1 (The Snow Queen) EN: line 3 is newly added on Rare despite empty OFFICIAL_GOLD key 1ms9mfb:
+    const snowQueenCommonEn = 'I am [Eternal].\nExhausted Characters in Reserve remain exhausted during Morning.';
+    const snowQueenRareEn =
+      'I am [Eternal].\n' +
+      'I am [Tough X], where X is the number of exhausted cards in Reserve.\n' +
+      '{J} You may exhaust target card in Reserve.\n' +
+      'Exhausted Characters in Reserve remain exhausted during Morning.';
+    expect(highlightRareEffectDiff(snowQueenCommonEn, snowQueenRareEn)).toBe(
+      'I am [Eternal].\n' +
+        '#I am [Tough X], where X is the number of exhausted cards in Reserve.#\n' +
+        '#{J} You may exhaust target card in Reserve.#\n' +
+        'Exhausted Characters in Reserve remain exhausted during Morning.',
+    );
+
+    // ALT_ALIZE_B_YZ_38_R1 (La Reine des Neiges) FR: line 3 stays gold despite empty OFFICIAL_GOLD key 1v9trgx:
+    const snowQueenCommonFr = 'Je suis [Éternel].\nLes Personnages épuisés en Réserve restent épuisés le Matin.';
+    const snowQueenRareFr =
+      'Je suis [Éternel].\n' +
+      'Je suis [Coriace X], X étant le nombre de cartes épuisées en Réserve.\n' +
+      '{J} Vous pouvez épuiser une carte ciblée en Réserve.\n' +
+      'Les Personnages épuisés en Réserve restent épuisés le Matin.';
+    expect(highlightRareEffectDiff(snowQueenCommonFr, snowQueenRareFr)).toBe(
+      'Je suis [Éternel].\n' +
+        '#Je suis [Coriace X], X étant le nombre de cartes épuisées en Réserve.#\n' +
+        '#{J} Vous pouvez épuiser une carte ciblée en Réserve.#\n' +
+        'Les Personnages épuisés en Réserve restent épuisés le Matin.',
+    );
+
+    // Global-key collision (4k6k43:): newly added on ALT_CYCLONE_B_AX_77_R1 stays gold; unchanged on AX_79 stays plain.
+    expect(
+      highlightRareEffectDiff(
+        '{J} You may send to Reserve target Character with Hand Cost {2} or less.',
+        '{J} You may send to Reserve target Character with Hand Cost {2} or less.\n{1}, {T} : Sacrifice me.',
+      ),
+    ).toBe(
+      '{J} You may send to Reserve target Character with Hand Cost {2} or less.\n#{1}, {T} : Sacrifice me.#',
+    );
+    expect(
+      highlightRareEffectDiff(
+        "{J} Draw a card.\nWhen I'm sacrificed — Draw a card.\n{1}, {T} : Sacrifice me.",
+        "{J} Draw a card.\nWhen I'm sacrificed — Draw a card.\n{1}, {T} : Sacrifice me.",
+      ),
+    ).toBe("{J} Draw a card.\nWhen I'm sacrificed — Draw a card.\n{1}, {T} : Sacrifice me.");
+  });
+
   it.each([
     ["Return target Character to its owner's hand.", 'Send target Character to Reserve.', 'Send target Character #to Reserve.#'],
     [
