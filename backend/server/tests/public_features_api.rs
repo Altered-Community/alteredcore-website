@@ -891,11 +891,80 @@ async fn card_referential_proxy_allowlist_frontier_sync_source_art_and_uploads()
         "invalid_upstream_media_type"
     );
 
-    // 7. upload-images rejects spoofed magic bytes and forwards valid PNG
+    // 7. upload-images enforces X-CSRF-Token BEFORE multipart validation, rejects duplicate/excess
+    //    slots & spoofed magic bytes, and forwards valid PNG
     let bnd = "----acTestBoundary123";
-    let spoofed_mp = build_multipart_body(
+    let spoofed_no_csrf_mp = build_multipart_body(
         bnd,
         &[("csrf_token", &admin_csrf)],
+        &[("sd_en", "bad.png", "image/png", b"<html>not-an-image</html>")],
+    );
+    let up_no_csrf = app
+        .clone()
+        .oneshot(
+            Request::post("/api/card-referential/upload-images?reference=ALT_CORE_B_AX_01_C")
+                .header(header::COOKIE, &admin_cookie)
+                .header(
+                    header::CONTENT_TYPE,
+                    format!("multipart/form-data; boundary={bnd}"),
+                )
+                .body(Body::from(spoofed_no_csrf_mp))
+                .unwrap(),
+        )
+        .await
+        .unwrap();
+    assert_eq!(up_no_csrf.status(), StatusCode::FORBIDDEN);
+    assert_eq!(body_json(up_no_csrf).await["error"], "csrf");
+
+    let dup_slot_mp = build_multipart_body(
+        bnd,
+        &[],
+        &[
+            ("sd_en", "a.png", "image/png", TINY_PNG),
+            ("sd_en", "b.png", "image/png", TINY_PNG),
+        ],
+    );
+    let up_dup = app
+        .clone()
+        .oneshot(
+            Request::post("/api/card-referential/upload-images?reference=ALT_CORE_B_AX_01_C")
+                .header(header::COOKIE, &admin_cookie)
+                .header("x-csrf-token", &admin_csrf)
+                .header(
+                    header::CONTENT_TYPE,
+                    format!("multipart/form-data; boundary={bnd}"),
+                )
+                .body(Body::from(dup_slot_mp))
+                .unwrap(),
+        )
+        .await
+        .unwrap();
+    assert_eq!(up_dup.status(), StatusCode::UNPROCESSABLE_ENTITY);
+    assert_eq!(body_json(up_dup).await["error"], "duplicate_slot");
+
+    let many_fields: Vec<(&str, &str)> = (0..35).map(|_| ("extra", "x")).collect();
+    let too_many_mp = build_multipart_body(bnd, &many_fields, &[]);
+    let up_many = app
+        .clone()
+        .oneshot(
+            Request::post("/api/card-referential/upload-images?reference=ALT_CORE_B_AX_01_C")
+                .header(header::COOKIE, &admin_cookie)
+                .header("x-csrf-token", &admin_csrf)
+                .header(
+                    header::CONTENT_TYPE,
+                    format!("multipart/form-data; boundary={bnd}"),
+                )
+                .body(Body::from(too_many_mp))
+                .unwrap(),
+        )
+        .await
+        .unwrap();
+    assert_eq!(up_many.status(), StatusCode::UNPROCESSABLE_ENTITY);
+    assert_eq!(body_json(up_many).await["error"], "too_many_fields");
+
+    let spoofed_mp = build_multipart_body(
+        bnd,
+        &[],
         &[("hd_en", "fake.png", "image/png", b"NOT_A_PNG_HEADER_AT_ALL")],
     );
     let up_bad = app
@@ -903,6 +972,7 @@ async fn card_referential_proxy_allowlist_frontier_sync_source_art_and_uploads()
         .oneshot(
             Request::post("/api/card-referential/upload-images?reference=ALT_CORE_B_AX_01_C")
                 .header(header::COOKIE, &admin_cookie)
+                .header("x-csrf-token", &admin_csrf)
                 .header(
                     header::CONTENT_TYPE,
                     format!("multipart/form-data; boundary={bnd}"),
@@ -916,7 +986,7 @@ async fn card_referential_proxy_allowlist_frontier_sync_source_art_and_uploads()
 
     let valid_mp = build_multipart_body(
         bnd,
-        &[("csrf_token", &admin_csrf)],
+        &[],
         &[("hd_en", "card.png", "image/png", TINY_PNG)],
     );
     let up_ok = app
@@ -924,6 +994,7 @@ async fn card_referential_proxy_allowlist_frontier_sync_source_art_and_uploads()
         .oneshot(
             Request::post("/api/card-referential/upload-images?reference=ALT_CORE_B_AX_01_C")
                 .header(header::COOKIE, &admin_cookie)
+                .header("x-csrf-token", &admin_csrf)
                 .header(
                     header::CONTENT_TYPE,
                     format!("multipart/form-data; boundary={bnd}"),
@@ -936,10 +1007,31 @@ async fn card_referential_proxy_allowlist_frontier_sync_source_art_and_uploads()
     assert_eq!(up_ok.status(), StatusCode::OK);
     assert_eq!(body_json(up_ok).await["uploaded"], "ALT_CORE_B_AX_01_C");
 
-    // 8. upload-logo rejects XSS SVG (incl. slash-attribute bypass `<svg/onload=...>`) and forwards safe SVG
+    // 8. upload-logo enforces X-CSRF-Token pre-multipart, rejects XSS/CSS-URL SVGs, and forwards safe SVG
+    let logo_no_csrf = app
+        .clone()
+        .oneshot(
+            Request::post("/api/card-referential/upload-logo?reference=CORE")
+                .header(header::COOKIE, &admin_cookie)
+                .header(
+                    header::CONTENT_TYPE,
+                    format!("multipart/form-data; boundary={bnd}"),
+                )
+                .body(Body::from(build_multipart_body(
+                    bnd,
+                    &[],
+                    &[("file", "evil.svg", "image/svg+xml", b"<svg/onload=alert(1)>")],
+                )))
+                .unwrap(),
+        )
+        .await
+        .unwrap();
+    assert_eq!(logo_no_csrf.status(), StatusCode::FORBIDDEN);
+    assert_eq!(body_json(logo_no_csrf).await["error"], "csrf");
+
     let xss_svg_mp = build_multipart_body(
         bnd,
-        &[("csrf_token", &admin_csrf)],
+        &[],
         &[(
             "file",
             "evil.svg",
@@ -952,6 +1044,7 @@ async fn card_referential_proxy_allowlist_frontier_sync_source_art_and_uploads()
         .oneshot(
             Request::post("/api/card-referential/upload-logo?reference=CORE")
                 .header(header::COOKIE, &admin_cookie)
+                .header("x-csrf-token", &admin_csrf)
                 .header(
                     header::CONTENT_TYPE,
                     format!("multipart/form-data; boundary={bnd}"),
@@ -963,9 +1056,37 @@ async fn card_referential_proxy_allowlist_frontier_sync_source_art_and_uploads()
         .unwrap();
     assert_eq!(logo_bad.status(), StatusCode::UNPROCESSABLE_ENTITY);
 
+    let css_image_set_svg_mp = build_multipart_body(
+        bnd,
+        &[],
+        &[(
+            "file",
+            "css-url.svg",
+            "image/svg+xml",
+            br#"<svg xmlns="http://www.w3.org/2000/svg"><rect style="background-image:image-set('https://evil.example/a.png' 1x)" width="10" height="10"/></svg>"#,
+        )],
+    );
+    let logo_css_bad = app
+        .clone()
+        .oneshot(
+            Request::post("/api/card-referential/upload-logo?reference=CORE")
+                .header(header::COOKIE, &admin_cookie)
+                .header("x-csrf-token", &admin_csrf)
+                .header(
+                    header::CONTENT_TYPE,
+                    format!("multipart/form-data; boundary={bnd}"),
+                )
+                .body(Body::from(css_image_set_svg_mp))
+                .unwrap(),
+        )
+        .await
+        .unwrap();
+    assert_eq!(logo_css_bad.status(), StatusCode::UNPROCESSABLE_ENTITY);
+    assert_eq!(body_json(logo_css_bad).await["error"], "unsafe_svg");
+
     let safe_svg_mp = build_multipart_body(
         bnd,
-        &[("csrf_token", &admin_csrf)],
+        &[],
         &[(
             "file",
             "core.svg",
@@ -978,6 +1099,7 @@ async fn card_referential_proxy_allowlist_frontier_sync_source_art_and_uploads()
         .oneshot(
             Request::post("/api/card-referential/upload-logo?reference=CORE")
                 .header(header::COOKIE, &admin_cookie)
+                .header("x-csrf-token", &admin_csrf)
                 .header(
                     header::CONTENT_TYPE,
                     format!("multipart/form-data; boundary={bnd}"),
