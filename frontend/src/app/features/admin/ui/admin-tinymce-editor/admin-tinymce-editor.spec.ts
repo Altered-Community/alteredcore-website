@@ -268,7 +268,7 @@ describe('AdminTinymceEditor', () => {
 
   it('reuses already-loaded window.tinymce without inserting any <script> element', async () => {
     const bundle = createMockEditor();
-    const { tinymce } = createMockTinyMce([bundle]);
+    const { tinymce, configs } = createMockTinyMce([bundle]);
     tinyMceWindow().tinymce = tinymce;
 
     configure();
@@ -278,6 +278,7 @@ describe('AdminTinymceEditor', () => {
 
     expect(document.head.querySelectorAll('script[data-ac-tinymce]').length).toBe(0);
     expect(tinymce.init).toHaveBeenCalledTimes(1);
+    expect(configs[0]['promotion']).toBe(false);
     fixture.destroy();
   });
 

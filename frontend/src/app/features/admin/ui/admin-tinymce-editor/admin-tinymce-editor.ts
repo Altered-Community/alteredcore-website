@@ -218,6 +218,7 @@ export class AdminTinymceEditor {
       const editors = await tinymce.init({
         target: el,
         license_key: 'gpl',
+        promotion: false,
         base_url: baseUrl,
         suffix: '.min',
         height: this.height(),

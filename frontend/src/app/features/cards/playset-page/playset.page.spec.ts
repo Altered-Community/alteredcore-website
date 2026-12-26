@@ -505,4 +505,76 @@ describe('PlaysetPage', () => {
     fixture.detectChanges();
     expect(el.querySelectorAll<HTMLElement>('.playset-version')[0].textContent).toContain('2/3');
   });
+
+  it('searches playset card names accent- and ligature-insensitively (affame -> L’Affamé, ecuyer -> Écuyer, oeuf -> Œuf)', async () => {
+    const fixture = await mountWithInitialData();
+    const el = fixture.nativeElement as HTMLElement;
+
+    const searchInput = el.querySelector<HTMLInputElement>('input[type="search"]')!;
+    const form = searchInput.closest('form')!;
+    searchInput.value = 'affame';
+    searchInput.dispatchEvent(new Event('input'));
+    form.dispatchEvent(new Event('submit'));
+    fixture.detectChanges();
+
+    // Loads unfiltered 100-item batch (no ASCII-only server `name` param) and filters client-side
+    const poolReq = http.expectOne(
+      (r) =>
+        r.url === '/api/v1/services/collection/api/collection/playset/cards' &&
+        r.params.get('itemsPerPage') === '100' &&
+        !r.params.has('name'),
+    );
+    poolReq.flush({
+      items: [
+        {
+          baseReference: 'ALT_CORE_B_YZ_10',
+          name: { fr: "L'Affamé", en: 'The Starving' },
+          cardSet: 'CORE',
+          faction: 'YZ',
+          versions: [{ reference: 'ALT_CORE_B_YZ_10_C', faction: 'YZ', rarity: 'COMMON', owned: 1 }],
+        },
+        {
+          baseReference: 'ALT_CORE_B_BR_02',
+          name: { fr: 'Kojo Écuyer', en: 'Kojo Squire' },
+          cardSet: 'CORE',
+          faction: 'BR',
+          versions: [{ reference: 'ALT_CORE_B_BR_02_C', faction: 'BR', rarity: 'COMMON', owned: 3 }],
+        },
+        {
+          baseReference: 'ALT_CORE_B_LY_05',
+          name: { fr: "Œuf d'Or", en: 'Golden Egg' },
+          cardSet: 'CORE',
+          faction: 'LY',
+          versions: [{ reference: 'ALT_CORE_B_LY_05_C', faction: 'LY', rarity: 'COMMON', owned: 0 }],
+        },
+      ],
+      totalItems: 3,
+      summary: { totalOwned: 4, totalVersions: 3, ownedBuckets: { '0': 1, '1-2': 1, '3': 1, '4plus': 0 } },
+    });
+
+    await fixture.whenStable();
+    await new Promise((r) => setTimeout(r, 0));
+    fixture.detectChanges();
+
+    expect(el.textContent).toContain("L'Affamé");
+    expect(el.textContent).not.toContain('Kojo Écuyer');
+
+    // Subsequent accent-folded queries reuse the cached pool without extra HTTP requests
+    searchInput.value = 'ecuyer';
+    searchInput.dispatchEvent(new Event('input'));
+    form.dispatchEvent(new Event('submit'));
+    await fixture.whenStable();
+    await new Promise((r) => setTimeout(r, 0));
+    fixture.detectChanges();
+    expect(el.textContent).toContain('Kojo Écuyer');
+    expect(el.textContent).not.toContain("L'Affamé");
+
+    searchInput.value = 'oeuf';
+    searchInput.dispatchEvent(new Event('input'));
+    form.dispatchEvent(new Event('submit'));
+    await fixture.whenStable();
+    await new Promise((r) => setTimeout(r, 0));
+    fixture.detectChanges();
+    expect(el.textContent).toContain("Œuf d'Or");
+  });
 });

@@ -80,6 +80,14 @@
   flex-wrap: wrap;
   align-items: center;
   gap: var(--ac-space-1);
+
+  .ac-badge {
+    max-width: 100%;
+    height: auto;
+    min-height: var(--ac-badge-height);
+    white-space: normal;
+    overflow-wrap: anywhere;
+  }
 }
 
 .features-page-link:focus-visible {
@@ -105,10 +113,16 @@
 
 .features-service {
   display: inline-flex;
-  align-items: center;
+  align-items: flex-start;
   gap: var(--ac-space-1);
   font: var(--ac-font-small);
-  white-space: nowrap;
+  line-height: 1.3;
+  overflow-wrap: anywhere;
+
+  ac-icon {
+    flex-shrink: 0;
+    margin-top: 2px;
+  }
 }
 
 .features-service--ok {
@@ -127,4 +141,79 @@
   display: flex;
   flex-wrap: wrap;
   gap: var(--ac-space-1);
+
+  a[acButton] {
+    max-width: 100%;
+    height: auto;
+    min-height: var(--ac-control-sm);
+    padding-block: var(--ac-space-1);
+    white-space: normal;
+    text-align: left;
+  }
+}
+
+/* Keep all 6 columns (especially Admin, Status, and Activate/Deactivate) fully visible and unclipped at 1024px. */
+@media (min-width: 768px) and (max-width: 1279.98px) {
+  .features-table {
+    table-layout: fixed;
+    width: 100%;
+  }
+
+  .features-table :is(th, td) {
+    padding: var(--ac-space-2) var(--ac-space-2);
+    vertical-align: top;
+  }
+
+  .features-col--feature {
+    width: 25%;
+  }
+
+  .features-col--pages {
+    width: 17%;
+  }
+
+  .features-col--services {
+    width: 13%;
+  }
+
+  .features-col--admin {
+    width: 18%;
+  }
+
+  .features-col--status {
+    width: 11%;
+    padding-inline: var(--ac-space-1-5);
+  }
+
+  .features-col--action {
+    width: 16%;
+    padding-inline: var(--ac-space-1-5);
+  }
+
+  .features-lead {
+    gap: var(--ac-space-1-5);
+  }
+
+  .features-admin-links a[acButton] {
+    padding-inline: var(--ac-space-2);
+    font-size: var(--ac-font-size-caption);
+  }
+}
+
+@media (max-width: 767.98px) {
+  .features-table {
+    min-width: 640px;
+  }
+
+  .features-table th.admin-table-actions,
+  .features-table td.admin-table-actions {
+    position: sticky;
+    right: 0;
+    background: var(--ac-color-surface);
+    box-shadow: -4px 0 8px -4px rgba(0, 0, 0, 0.14);
+  }
+
+  .features-table th.admin-table-actions {
+    background: var(--ac-color-bg-subtle);
+  }
 }
