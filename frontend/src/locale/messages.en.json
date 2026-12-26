@@ -45,6 +45,7 @@
     "rules.icon.support": "Support ability",
     "rules.ability.noCondition": "No condition",
     "core.deckStore.private": "This deck is private: sign-in required.",
+    "core.deckStore.privateForbidden": "This deck is private.",
     "core.deck.defaultName": "New deck",
     "core.deckStore.notOnDevice": "Deck not found on this device.",
     "core.deckStore.deleteRefused": "Deletion refused: sign-in required.",

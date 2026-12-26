@@ -282,12 +282,21 @@ describe('DeckStore (guest mode)', () => {
     expect(store.opening()).toBe(false);
   });
 
-  it('shows a login hint for private decks', async () => {
-    store.load('private-id');
+  it('distinguishes 401 (sign-in required) from 403 (private deck) messages', async () => {
+    store.load('private-guest');
     TestBed.tick();
-    http.expectOne((r) => r.url.endsWith('/api/decks/private-id')).flush({}, { status: 401, statusText: 'Unauthorized' });
+    http.expectOne((r) => r.url.endsWith('/api/decks/private-guest')).flush({}, { status: 401, statusText: 'Unauthorized' });
     await settle();
-    expect(store.error()).toContain('privé');
+    expect(store.loadError()).toBe('private');
+    expect(store.error()).toBe('Ce deck est privé : connexion requise.');
+    expect(store.loading()).toBe(false);
+
+    store.load('private-other');
+    TestBed.tick();
+    http.expectOne((r) => r.url.endsWith('/api/decks/private-other')).flush({}, { status: 403, statusText: 'Forbidden' });
+    await settle();
+    expect(store.loadError()).toBe('private');
+    expect(store.error()).toBe('Ce deck est privé.');
     expect(store.loading()).toBe(false);
   });
 
