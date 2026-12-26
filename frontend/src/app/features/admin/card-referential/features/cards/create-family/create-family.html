@@ -32,12 +32,34 @@
             <div class="ac-field">
               <label class="ac-field__label" for="cr-new-set" i18n="@@cardref.common.set">Extension</label>
               <select id="cr-new-set" class="ac-select" (change)="onSetOrFactionChange(selectValue($event), undefined)">
+                @if (setReference() === '') {
+                  <option value="" selected disabled i18n="@@cardref.create.chooseSet">Choisir une extension…</option>
+                }
                 @for (s of setsOrdered(); track s.reference) {
                   <option [value]="s.reference" [selected]="s.reference === setReference()">
-                    {{ s.reference }} — {{ refLabel(s) }} ({{ s.origin === 'FanContent' ? 'FAN' : 'ALT' }})
+                    {{ setOptionLabel(s) }}
                   </option>
                 }
               </select>
+              @if (hasNoFanSets() && setReference() === '') {
+                <p class="ac-field__hint cr-field-warning" role="status">
+                  <ng-container i18n="@@cardref.create.noFanSetsHint">
+                    Aucune extension FanContent (FAN_) disponible. Créez-en une dans le catalogue ou sélectionnez explicitement une extension officielle (ALT_).
+                  </ng-container>
+                  @if (canAccessCatalog()) {
+                    {{ ' ' }}<a
+                      class="cr-inline-link"
+                      [href]="nav.sectionUrl('cardref-catalog', { tab: 'sets' })"
+                      (click)="nav.openCatalogFromLink($event, { tab: 'sets' })"
+                      i18n="@@cardref.create.openCatalogSets"
+                    >Créer une extension</a>
+                  }
+                </p>
+              } @else if (selectedSetIsOfficial()) {
+                <p class="ac-field__hint cr-field-warning" i18n="@@cardref.create.officialSetHint">
+                  Extension officielle sélectionnée : la référence créée aura le préfixe ALT_.
+                </p>
+              }
             </div>
 
             <div class="ac-field">
@@ -60,9 +82,17 @@
               />
               @if (nextNumberError(); as numErr) {
                 <p class="ac-field__hint cr-field-error" role="alert">{{ numErr }}</p>
+              } @else if (usedNumbers().length > 6) {
+                <p
+                  class="ac-field__hint"
+                  [title]="usedNumbers().join(', ')"
+                  i18n="@@cardref.create.usedHintTruncated"
+                >
+                  Déjà utilisés ({{ usedNumbers().length }}) : …, {{ usedNumbers().slice(-6).join(', ') }}
+                </p>
               } @else if (usedNumbers().length > 0) {
                 <p class="ac-field__hint" i18n="@@cardref.create.usedHint">
-                  Déjà utilisés : {{ usedNumbers().slice(-6).join(', ') }}
+                  Déjà utilisés : {{ usedNumbers().join(', ') }}
                 </p>
               }
             </div>
@@ -79,7 +109,7 @@
               <label class="ac-field__label" for="cr-new-product" i18n="@@cardref.common.product">Produit</label>
               <select id="cr-new-product" class="ac-select" (change)="productReference.set(selectValue($event))">
                 @for (p of store.referentials()?.products ?? []; track p.reference) {
-                  <option [value]="p.reference" [selected]="p.reference === productReference()">{{ p.reference }} — {{ refLabel(p) }}</option>
+                  <option [value]="p.reference" [selected]="p.reference === productReference()">{{ codeAndLabel(p) }}</option>
                 }
               </select>
             </div>

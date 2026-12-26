@@ -9,6 +9,7 @@ import {
   isValidEchoLine,
   localizedValue,
   type CardLocale,
+  type CardSet,
   type PreviewLang,
   type ReminderMode,
 } from '../../../core/models';
@@ -37,7 +38,7 @@ export class CreateFamily {
   private readonly api = inject(CardApiService);
   private readonly destroyRef = inject(DestroyRef);
   private readonly confirm = inject(ConfirmService);
-  private readonly nav = inject(AdminNavService);
+  protected readonly nav = inject(AdminNavService);
   protected readonly store = inject(ReferentialStore);
   private readonly toast = inject(ToastService);
   protected readonly inputValue = inputValue;
@@ -87,6 +88,10 @@ export class CreateFamily {
   private nextNumberSeq = 0;
   private defaultEchoTriggerPromise?: Promise<PickedFragment | null>;
 
+  protected readonly fanContentSets = computed(() =>
+    this.store.sortedSets().filter((s) => s.origin === 'FanContent'),
+  );
+
   protected readonly setsOrdered = computed(() => {
     const all = this.store.sortedSets();
     return [
@@ -94,6 +99,14 @@ export class CreateFamily {
       ...all.filter((s) => s.origin !== 'FanContent'),
     ];
   });
+
+  protected readonly hasNoFanSets = computed(
+    () => this.store.referentials() !== null && this.fanContentSets().length === 0,
+  );
+  protected readonly selectedSetIsOfficial = computed(
+    () => this.store.setByRef(this.setReference())?.origin === 'Official',
+  );
+  protected readonly canAccessCatalog = computed(() => !!this.store.context()?.sections.catalog.access);
 
   protected readonly computedReference = computed(() => {
     const setObj = this.store.setByRef(this.setReference());
@@ -178,11 +191,12 @@ export class CreateFamily {
     });
 
     // Deep-link `&new=1` can mount CreateFamily before referentials finish loading asynchronously.
+    // Prefer FanContent sets and never silently default to an Official `ALT_` set when none exist.
     effect(() => {
-      const firstSet = this.setsOrdered()[0]?.reference ?? '';
-      if (firstSet && this.setReference() === '') {
+      const firstFanSet = this.fanContentSets()[0]?.reference ?? '';
+      if (firstFanSet && this.setReference() === '') {
         untracked(() => {
-          this.setReference.set(firstSet);
+          this.setReference.set(firstFanSet);
           void this.refreshNextNumber();
         });
       }
@@ -275,6 +289,18 @@ export class CreateFamily {
 
   protected refLabel(entry: { reference: string; name?: Record<string, string> }): string {
     return localizedValue(entry.name, this.store.uiLang()) || entry.reference;
+  }
+
+  protected codeAndLabel(entry: { reference: string; name?: Record<string, string> }): string {
+    const label = localizedValue(entry.name, this.store.uiLang()).trim();
+    if (!label || label.toUpperCase() === entry.reference.trim().toUpperCase()) {
+      return entry.reference;
+    }
+    return `${entry.reference} — ${label}`;
+  }
+
+  protected setOptionLabel(set: CardSet): string {
+    return `${this.codeAndLabel(set)} (${set.origin === 'FanContent' ? 'FAN' : 'ALT'})`;
   }
 
   protected async submit(publish: boolean): Promise<void> {
