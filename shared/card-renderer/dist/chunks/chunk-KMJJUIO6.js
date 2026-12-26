@@ -9,14 +9,14 @@ import {
   normalizeBgTransform,
   renderCardElement,
   selectFrameType
-} from "./chunk-TGMDTEYA.js";
+} from "./chunk-6AHYQSBL.js";
 import {
   ALL_CARD_LOCALES,
   CARD_FONT_MANIFEST,
   DEFAULT_ASSETS_BASE,
   cleanBase,
   sanitizeCssUrl
-} from "./chunk-LOU42FUL.js";
+} from "./chunk-4PASVFYT.js";
 import {
   cardIllustrationSources,
   isAdobeRgbCdnSet,
@@ -24,7 +24,7 @@ import {
   needsAdobeRgbToSrgbCorrection,
   normalizeLocale,
   setOfReference
-} from "./chunk-ATEFEGC3.js";
+} from "./chunk-DTYSRCOG.js";
 
 // src/export.ts
 import { toCanvas } from "html-to-image";
@@ -417,4 +417,4 @@ export {
   exportCardImages,
   exportCardLocales
 };
-//# sourceMappingURL=chunk-SAUVEORF.js.map
+//# sourceMappingURL=chunk-KMJJUIO6.js.map

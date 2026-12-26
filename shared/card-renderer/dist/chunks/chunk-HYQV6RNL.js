@@ -1,7 +1,7 @@
 import {
   exportCardImages,
   exportCardLocales
-} from "./chunk-SAUVEORF.js";
+} from "./chunk-KMJJUIO6.js";
 import {
   ADOBE_RGB_FILTER_ID,
   CARD_RENDERER_STYLES,
@@ -13,14 +13,14 @@ import {
   injectCardRendererStyles,
   renderCardElement,
   resolveRarityRef
-} from "./chunk-TGMDTEYA.js";
+} from "./chunk-6AHYQSBL.js";
 import {
   DEFAULT_ASSETS_BASE,
   DEFAULT_CARDS_API,
   LruMap,
   cleanBase,
   sanitizeCssUrl
-} from "./chunk-LOU42FUL.js";
+} from "./chunk-4PASVFYT.js";
 import {
   DEFAULT_CDN_URL,
   cardImageUrl,
@@ -28,7 +28,7 @@ import {
   isAdobeRgbCdnSet,
   normalizeLocale,
   resolveLocalizedText
-} from "./chunk-ATEFEGC3.js";
+} from "./chunk-DTYSRCOG.js";
 
 // src/api-adapter.ts
 var DEFAULT_ART_CONFIG = DEFAULT_BG_TRANSFORM;
@@ -592,4 +592,4 @@ export {
   registerAlteredCardElement,
   AlteredRenderApi
 };
-//# sourceMappingURL=chunk-74GOT7NH.js.map
+//# sourceMappingURL=chunk-HYQV6RNL.js.map

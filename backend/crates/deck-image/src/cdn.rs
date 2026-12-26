@@ -299,15 +299,15 @@ pub fn unique_art_urls(
             return urls;
         }
     }
-    urls.push(format!(
-        "{official}/illustrations/{set}/{id}_U_FRAMELESS_{frame}.webp"
-    ));
     if set == "COREKS" {
         let core_id = id.replace("_COREKS_", "_CORE_");
         urls.push(format!(
             "{official}/illustrations/CORE/{core_id}_U_FRAMELESS_{frame}.webp"
         ));
     }
+    urls.push(format!(
+        "{official}/illustrations/{set}/{id}_U_FRAMELESS_{frame}.webp"
+    ));
     urls.push(format!("{official}/cards/assets/{set}/{id}_U.webp"));
     urls
 }

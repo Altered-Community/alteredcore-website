@@ -1,6 +1,6 @@
 import {
   resolveLocalizedText
-} from "./chunk-ATEFEGC3.js";
+} from "./chunk-DTYSRCOG.js";
 
 // src/internal-utils.ts
 var DEFAULT_ASSETS_BASE = "/assets/card-renderer";
@@ -402,4 +402,4 @@ export {
   effectFontPx,
   supportFontPx
 };
-//# sourceMappingURL=chunk-LOU42FUL.js.map
+//# sourceMappingURL=chunk-4PASVFYT.js.map
