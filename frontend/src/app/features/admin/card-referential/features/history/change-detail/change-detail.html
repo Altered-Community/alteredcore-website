@@ -42,8 +42,8 @@
             [disabled]="checkingRevert() || executingRevert()"
             (click)="
               b.batchId && b.changeCount > 1
-                ? startRevert('batch', b.batchId, b.targetLabel)
-                : startRevert('change', b.primaryChangeId, b.targetLabel)
+                ? startRevert('batch', b.batchId, targetLabelOf(b))
+                : startRevert('change', b.primaryChangeId, targetLabelOf(b))
             "
           >
             <ac-icon name="rotate-ccw" [size]="14" />
@@ -95,7 +95,7 @@
       @for (rt of allRevertedTargets(); track rt.id) {
         <button type="button" class="ac-chip" (click)="openChange.emit(rt.id)">
           <ac-icon name="rotate-ccw" [size]="13" />
-          <span i18n="@@cardref.history.revertsLink">Annule #{{ rt.id }} ({{ rt.targetLabel }})</span>
+          <span i18n="@@cardref.history.revertsLink">Annule #{{ rt.id }} ({{ targetLabelOf(rt) }})</span>
         </button>
       }
       @for (rb of revertedBy(); track rb.id) {
@@ -283,7 +283,7 @@
             @if (showTechnical() && item.schemaVersion && item.schemaVersion >= 2) {
               <span class="ac-tag" i18n="@@cardref.history.schemaVersion">schéma v{{ item.schemaVersion }}</span>
             }
-            <strong class="cr-change-card__target">{{ item.targetLabel }}</strong>
+            <strong class="cr-change-card__target">{{ targetLabelOf(item) }}</strong>
             @if (item.cardLevel) {
               <span class="ac-tag">{{ levelLabel(item.cardLevel) }}</span>
             }
@@ -306,7 +306,7 @@
                 type="button"
                 class="ac-button ac-button--ghost ac-button--sm"
                 [disabled]="checkingRevert() || executingRevert()"
-                (click)="startRevert('change', item.id, item.targetLabel)"
+                (click)="startRevert('change', item.id, targetLabelOf(item))"
               >
                 <ac-icon name="rotate-ccw" [size]="13" />
                 <ng-container i18n="@@cardref.history.revertLineOnly">Annuler cette ligne</ng-container>
@@ -319,7 +319,7 @@
         @if (diffs.length > 0) {
           <div class="ac-table-wrap">
             <table class="ac-table cr-diff-table">
-              <caption class="ac-sr-only" i18n="@@cardref.history.diffTableCaption">Écarts pour {{ item.targetLabel }} (#{{ item.id }})</caption>
+              <caption class="ac-sr-only" i18n="@@cardref.history.diffTableCaption">Écarts pour {{ targetLabelOf(item) }} (#{{ item.id }})</caption>
               <thead>
                 <tr>
                   <th scope="col" i18n="@@cardref.history.diffField">Champ</th>
