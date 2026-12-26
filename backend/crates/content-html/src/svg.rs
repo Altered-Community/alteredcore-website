@@ -226,6 +226,7 @@ fn validate_svg_attributes(tag: &str, elem: &BytesStart<'_>) -> bool {
     static FRAGMENT_RE: OnceLock<Regex> = OnceLock::new();
     static RASTER_DATA_RE: OnceLock<Regex> = OnceLock::new();
     static CSS_DANGEROUS_RE: OnceLock<Regex> = OnceLock::new();
+    static CSS_IMAGES_URL_FN_RE: OnceLock<Regex> = OnceLock::new();
     static CSS_URL_RE: OnceLock<Regex> = OnceLock::new();
 
     let frag_re =
@@ -238,7 +239,11 @@ fn validate_svg_attributes(tag: &str, elem: &BytesStart<'_>) -> bool {
         Regex::new(r"(?i)(?:javascript:|vbscript:|data:|expression\(|@import|behavior:|-moz-binding)")
             .unwrap()
     });
-    let css_url = CSS_URL_RE.get_or_init(|| Regex::new(r"(?i)url\s*\(([^)]*)\)").unwrap());
+    let css_images_fn = CSS_IMAGES_URL_FN_RE.get_or_init(|| {
+        Regex::new(r"(?i)(?:^|[^a-z0-9_-])(?:-[a-z0-9]+-)?(?:image-set|image|cross-fade|src)\s*\(")
+            .unwrap()
+    });
+    let css_url = CSS_URL_RE.get_or_init(|| Regex::new(r"(?i)url\s*\(([^)]*)(\)?)").unwrap());
 
     let mut seen_attrs: HashSet<String> = HashSet::new();
     for attr_res in elem.attributes() {
@@ -336,17 +341,26 @@ fn validate_svg_attributes(tag: &str, elem: &BytesStart<'_>) -> bool {
                 | "marker-mid"
                 | "marker-end"
         ) {
-            if val.contains('\\') {
+            if val.contains('\\')
+                || val.contains("/*")
+                || val.contains("*/")
+                || val
+                    .chars()
+                    .any(|c| c.is_ascii_control() && !matches!(c, '\t' | '\n' | '\r'))
+            {
                 return false;
             }
             let compact: String = val
                 .chars()
                 .filter(|c| !c.is_ascii_control() && !c.is_ascii_whitespace())
                 .collect();
-            if css_danger.is_match(&compact) {
+            if css_danger.is_match(&compact) || css_images_fn.is_match(&val) {
                 return false;
             }
             for cap in css_url.captures_iter(&val) {
+                if cap[2].is_empty() {
+                    return false;
+                }
                 let target = cap[1].trim().trim_matches(|c| c == '"' || c == '\'');
                 if !frag_re.is_match(target) {
                     return false;
@@ -600,6 +614,9 @@ mod tests {
         assert!(validate_svg_upload(
             br#"<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 10 10"/>"#
         ));
+        assert!(validate_svg_upload(
+            br##"<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 10 10"><defs><linearGradient id="g"><stop offset="0%" stop-color="#000"/></linearGradient></defs><rect style="fill:url(#g);image-rendering:crisp-edges;background-image:none" width="10" height="10"/></svg>"##
+        ));
     }
 
     #[test]
@@ -634,6 +651,21 @@ mod tests {
             br#"<svg xmlns="http://www.w3.org/2000/svg"><rect style="fill:\75rl(#a)"/></svg>"#,
             br#"<svg xmlns="http://www.w3.org/2000/svg"><image href="&#x6a;avascript:alert(1)"/></svg>"#,
             br#"<svg xmlns="http://www.w3.org/2000/svg"><style>body{display:none}</style></svg>"#,
+            br#"<svg xmlns="http://www.w3.org/2000/svg"><style>rect{background-image:image-set("https://evil.example/a.png" 1x)}</style><rect width="10" height="10"/></svg>"#,
+            br#"<svg xmlns="http://www.w3.org/2000/svg"><rect style="background-image:image-set('https://evil.example/a.png' 1x)" width="10" height="10"/></svg>"#,
+            br#"<svg xmlns="http://www.w3.org/2000/svg"><rect style="background-image: -webkit-image-set('https://evil.example/a.png' 1x)" width="10" height="10"/></svg>"#,
+            br#"<svg xmlns="http://www.w3.org/2000/svg"><rect style="background: no-repeat image-set('https://evil.example/a.png' 1x)" width="10" height="10"/></svg>"#,
+            br#"<svg xmlns="http://www.w3.org/2000/svg"><rect style="background-image:image('https://evil.example/a.png')" width="10" height="10"/></svg>"#,
+            br#"<svg xmlns="http://www.w3.org/2000/svg"><rect style="background-image:cross-fade('https://evil.example/a.png', 'https://evil.example/b.png')" width="10" height="10"/></svg>"#,
+            br#"<svg xmlns="http://www.w3.org/2000/svg"><rect style="background-image:-webkit-cross-fade('https://evil.example/a.png', 'https://evil.example/b.png', 50%)" width="10" height="10"/></svg>"#,
+            br#"<svg xmlns="http://www.w3.org/2000/svg"><rect style="background-image:src('https://evil.example/a.png')" width="10" height="10"/></svg>"#,
+            br#"<svg xmlns="http://www.w3.org/2000/svg"><rect style="background-image:IMAGE-SET ('https://evil.example/a.png' 1x)" width="10" height="10"/></svg>"#,
+            br#"<svg xmlns="http://www.w3.org/2000/svg"><rect style="background-image:&#x69;mage-set('https://evil.example/a.png' 1x)" width="10" height="10"/></svg>"#,
+            br#"<svg xmlns="http://www.w3.org/2000/svg"><rect fill="image-set('https://evil.example/a.png' 1x)" width="10" height="10"/></svg>"#,
+            br#"<svg xmlns="http://www.w3.org/2000/svg"><rect style="fill:ur/**/l(https://evil.example/a.png)" width="10" height="10"/></svg>"#,
+            br#"<svg xmlns="http://www.w3.org/2000/svg"><rect style="/* comment */ fill:red" width="10" height="10"/></svg>"#,
+            br#"<svg xmlns="http://www.w3.org/2000/svg"><rect style="background:url(https://evil.example/unclosed" width="10" height="10"/></svg>"#,
+            br#"<svg xmlns="http://www.w3.org/2000/svg"><rect style="fill:url(#g) url(https://evil.example/unclosed" width="10" height="10"/></svg>"#,
             br#"<svg xmlns="http://www.w3.org/2000/svg" evilattr="1"/>"#,
             br#"<svg xmlns="http://www.w3.org/2000/svg" id="a" id="b"/>"#,
             br#"<svg xmlns="http://www.w3.org/2000/svg">&unknown;</svg>"#,

@@ -180,6 +180,13 @@ describe('HistorySection', () => {
     ) as HTMLButtonElement;
     expect(detailsBtn.getAttribute('aria-label')).toContain('Kélon');
     expect(detailsBtn.getAttribute('aria-label')).toContain('#50');
+
+    // Switching UI lang to English localizes card names from cardFamilyName instead of hardcoded French targetLabel
+    store.context.set({ ...buildContext(true), lang: 'en' });
+    fixture.detectChanges();
+    const headline = fixture.nativeElement.querySelector('.cr-action-card__headline strong')?.textContent?.trim();
+    expect(headline).toBe('Kelon · ALT_CORE_B_AX_04_C');
+    expect(detailsBtn.getAttribute('aria-label')).toContain('Kelon · ALT_CORE_B_AX_04_C');
   });
 
   it('navigates cleanly on synchronous detail revert outcomes', async () => {

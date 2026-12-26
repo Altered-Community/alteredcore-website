@@ -2,6 +2,7 @@
 var DEFAULT_CDN_URL = "https://cdn.alteredcore.org";
 var SUPPORTED_LOCALES = ["en", "fr", "es", "de", "it"];
 var ADOBE_RGB_CDN_SETS = /* @__PURE__ */ new Set(["CORE", "COREKS", "ALIZE", "BISE", "CYCLONE", "EOLE"]);
+var PRE_EXALTED_CDN_SETS = /* @__PURE__ */ new Set(["CORE", "COREKS", "ALIZE", "BISE", "CYCLONE"]);
 var ADOBE_RGB_CDN_ART_RE = /(?:^|\/)(?:illustrations|cards\/assets)\/([A-Z0-9]+)\/[^/?#]+\.webp(?:[?#]|$)/i;
 function isAdobeRgbCdnSet(set) {
   return Boolean(set && ADOBE_RGB_CDN_SETS.has(set.trim().toUpperCase()));
@@ -242,9 +243,12 @@ function cardIllustrationSources(card, frameVariant = "T1", opts = {}) {
       const refUpper = ref.toUpperCase();
       const setUpper = set.toUpperCase();
       const parts = refUpper.split("_");
-      const bgref = parts.length >= 6 ? `${parts.slice(0, 5).join("_")}_${parts[5].charAt(0)}` : refUpper;
+      const isPreExaltedE = parts.length >= 6 && parts[5].startsWith("E") && PRE_EXALTED_CDN_SETS.has(setUpper);
+      const artRarity = isPreExaltedE ? "C" : parts[5]?.charAt(0);
+      const bgref = parts.length >= 6 && artRarity ? `${parts.slice(0, 5).join("_")}_${artRarity}` : refUpper;
+      const assetRef = isPreExaltedE ? bgref : refUpper;
       const segSet = safeSegment(setUpper);
-      const segRef = safeSegment(refUpper);
+      const segRef = safeSegment(assetRef);
       const segBg = safeSegment(bgref);
       if (segSet && segRef && segBg) {
         if (setUpper === "COREKS") {
@@ -311,4 +315,4 @@ export {
   cardIllustrationSources,
   communitySetLogoUrl
 };
-//# sourceMappingURL=chunk-ATEFEGC3.js.map
+//# sourceMappingURL=chunk-DTYSRCOG.js.map

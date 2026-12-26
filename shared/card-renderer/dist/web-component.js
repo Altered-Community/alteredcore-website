@@ -4,11 +4,11 @@ import {
   clearCardFetchCache,
   fetchCardBatched,
   registerAlteredCardElement
-} from "./chunks/chunk-BGEJQDHC.js";
-import "./chunks/chunk-Q64Q5G2S.js";
-import "./chunks/chunk-ZVZZMELQ.js";
-import "./chunks/chunk-LOU42FUL.js";
-import "./chunks/chunk-ATEFEGC3.js";
+} from "./chunks/chunk-5YWAWXE2.js";
+import "./chunks/chunk-HYSESWPB.js";
+import "./chunks/chunk-NGSJIH6Z.js";
+import "./chunks/chunk-4PASVFYT.js";
+import "./chunks/chunk-DTYSRCOG.js";
 export {
   AlteredCardElement,
   AlteredRenderApi,

@@ -231,4 +231,39 @@ describe('DeckBar', () => {
     expect(deck.rename).toHaveBeenCalledWith('Nouveau nom');
     fixture.destroy();
   });
+
+  it('places hero/settings chips outside .art in reduced mode so button.portrait stays unobstructed', () => {
+    const deck = makeDeckMock();
+    TestBed.configureTestingModule({
+      providers: [provideRouter([]), { provide: DeckStore, useValue: deck }],
+    });
+    const fixture = TestBed.createComponent(DeckBar);
+    fixture.componentRef.setInput('legality', LEGAL);
+    fixture.componentRef.setInput('editable', true);
+    fixture.componentRef.setInput('reduced', true);
+    const changeHeroSpy = vi.fn();
+    const settingsSpy = vi.fn();
+    fixture.componentInstance.changeHero.subscribe(changeHeroSpy);
+    fixture.componentInstance.openSettings.subscribe(settingsSpy);
+    fixture.detectChanges();
+
+    const el = fixture.nativeElement as HTMLElement;
+    const art = el.querySelector('.art')!;
+    expect(art.querySelector('button.portrait')).not.toBeNull();
+    expect(art.querySelector('.chips')).toBeNull();
+
+    const chips = el.querySelectorAll<HTMLButtonElement>('.identity > .chips .chip');
+    expect(chips).toHaveLength(2);
+    chips[0].click();
+    chips[1].click();
+    expect(changeHeroSpy).toHaveBeenCalledTimes(1);
+    expect(settingsSpy).toHaveBeenCalledTimes(1);
+
+    // Full (non-reduced) bar keeps .chips overlaid inside .art where the larger 150px portrait leaves the center clear.
+    fixture.componentRef.setInput('reduced', false);
+    fixture.detectChanges();
+    expect(art.querySelector('.chips')).not.toBeNull();
+    expect(el.querySelector('.identity > .chips')).toBeNull();
+    fixture.destroy();
+  });
 });

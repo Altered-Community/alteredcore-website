@@ -148,4 +148,26 @@ describe('CardApiService', () => {
     errReq.flush(new Blob(), { status: 404, statusText: 'Not Found' });
     await expect(errPromise).rejects.toMatchObject({ status: 404 });
   });
+
+  it('forwards host locale query param on history list, change, and batch endpoints', async () => {
+    const listPromise = api.getHistory({ page: 1 });
+    const listReq = httpMock.expectOne((r) => r.url.includes(encodeURIComponent('/api/admin/history')));
+    expect(listReq.request.url).toContain('locale=fr');
+    listReq.flush(JSON.stringify({ total: 0, page: 1, pageSize: 30, draftCount: 0, items: [] }));
+    await listPromise;
+
+    const changePromise = api.getHistoryChange(7);
+    const changeReq = httpMock.expectOne((r) => r.url.includes(encodeURIComponent('/api/admin/history/changes/7')));
+    expect(changeReq.request.url).toContain('locale=fr');
+    changeReq.flush(JSON.stringify({ change: {}, batch: {}, revertedTarget: null, revertedBy: [] }));
+    await changePromise;
+
+    const batchPromise = api.getHistoryBatch('01950f00-1234-7000-8000-000000000010');
+    const batchReq = httpMock.expectOne((r) =>
+      r.url.includes(encodeURIComponent('/api/admin/history/batches/01950f00-1234-7000-8000-000000000010')),
+    );
+    expect(batchReq.request.url).toContain('locale=fr');
+    batchReq.flush(JSON.stringify({ batch: {}, revertedTargets: [], revertedBy: [] }));
+    await batchPromise;
+  });
 });

@@ -43,8 +43,8 @@ pub struct FeatureEndpointSpec {
     pub auth: FeatureAuthLevel,
     pub service: Option<&'static str>,
     pub requires_features: &'static [&'static str],
-    /// When `true`, handler performs its own multipart/granular CSRF validation (still
-    /// enforces `X-CSRF-Token` or multipart `csrf_token` field before mutating anything).
+    /// When `true`, handler performs its own CSRF validation (enforcing `X-CSRF-Token`
+    /// before mutating or buffering multipart uploads).
     pub custom_csrf: bool,
     pub no_store: bool,
 }
@@ -645,8 +645,8 @@ async fn handle_feature_api(
             .into_response();
     }
 
-    // Multipart upload endpoints (`custom_csrf == true`) enforce auth BEFORE parsing large
-    // multipart payloads, then validate CSRF inside the handler (from header or multipart field).
+    // Multipart upload endpoints (`custom_csrf == true`) enforce auth and `X-CSRF-Token`
+    // BEFORE touching/parsing the multipart payload so invalid-CSRF requests never buffer RAM.
     if spec.domain == "card-referential"
         && matches!(spec.canonical_endpoint, "upload-images" | "upload-logo")
     {
@@ -656,6 +656,14 @@ async fn handle_feature_api(
             } else {
                 ApiError::unauthenticated(true).into_response()
             };
+        }
+        let csrf = headers.get("x-csrf-token").and_then(|v| v.to_str().ok());
+        if !ctx.data.csrf_valid(csrf) {
+            return card_referential::cr_error_response(
+                StatusCode::FORBIDDEN,
+                "csrf",
+                "Invalid CSRF token.",
+            );
         }
         let multipart = match Multipart::from_request(req, &state).await {
             Ok(mp) => mp,

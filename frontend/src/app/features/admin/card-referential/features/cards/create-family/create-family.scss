@@ -6,6 +6,16 @@
   color: var(--ac-color-danger);
 }
 
+.cr-field-warning {
+  color: var(--ac-color-warning);
+}
+
+.cr-inline-link {
+  color: var(--ac-color-link);
+  text-decoration: underline;
+  font-weight: 600;
+}
+
 .cr-align-bottom {
   justify-content: flex-end;
   align-self: end;

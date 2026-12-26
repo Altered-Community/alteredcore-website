@@ -18,7 +18,7 @@ import {
   splitEffectRawLines,
   splitFeatCompletedEffect,
   supportFontPx
-} from "./chunk-LOU42FUL.js";
+} from "./chunk-4PASVFYT.js";
 import {
   cardIllustrationSources,
   communitySetLogoUrl,
@@ -28,7 +28,7 @@ import {
   rarityFromReference,
   resolveLocalizedText,
   setOfReference
-} from "./chunk-ATEFEGC3.js";
+} from "./chunk-DTYSRCOG.js";
 
 // src/frames.ts
 var CARD_WIDTH = 744;
@@ -2469,4 +2469,4 @@ export {
   buildQrSvg,
   renderCardElement
 };
-//# sourceMappingURL=chunk-ZVZZMELQ.js.map
+//# sourceMappingURL=chunk-NGSJIH6Z.js.map
