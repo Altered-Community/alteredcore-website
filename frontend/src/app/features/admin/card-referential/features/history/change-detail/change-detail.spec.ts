@@ -429,9 +429,12 @@ describe('ChangeDetail', () => {
     const store = TestBed.inject(ReferentialStore);
     expect(fixture.nativeElement.querySelector('a.ac-button')).not.toBeNull();
     store.context.update((ctx) =>
-      ctx ? { ...ctx, sections: { ...ctx.sections, cards: { ...ctx.sections.cards, access: false } } } : ctx,
+      ctx ? { ...ctx, lang: 'en', sections: { ...ctx.sections, cards: { ...ctx.sections.cards, access: false } } } : ctx,
     );
     fixture.detectChanges();
     expect(fixture.nativeElement.querySelector('a.ac-button')).toBeNull();
+    expect(fixture.nativeElement.querySelector('.cr-change-card__target')?.textContent?.trim()).toBe(
+      'Kelon · ALT_CORE_B_AX_04_C',
+    );
   });
 });

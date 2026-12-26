@@ -457,18 +457,30 @@ export class CardApiService {
   }
 
   getHistory(params: HistoryQueryParams, signal?: AbortSignal): Promise<HistoryListResponse> {
-    return this.proxy<HistoryListResponse>('GET', '/api/admin/history', params, undefined, signal);
+    return this.proxy<HistoryListResponse>(
+      'GET',
+      '/api/admin/history',
+      { locale: this.host.lang, ...params },
+      undefined,
+      signal,
+    );
   }
 
   getHistoryChange(id: number, signal?: AbortSignal): Promise<ChangeDetailResponse> {
-    return this.proxy<ChangeDetailResponse>('GET', `/api/admin/history/changes/${id}`, undefined, undefined, signal);
+    return this.proxy<ChangeDetailResponse>(
+      'GET',
+      `/api/admin/history/changes/${id}`,
+      { locale: this.host.lang },
+      undefined,
+      signal,
+    );
   }
 
   getHistoryBatch(batchId: string, signal?: AbortSignal): Promise<BatchDetailResponse> {
     return this.proxy<BatchDetailResponse>(
       'GET',
       `/api/admin/history/batches/${encodeURIComponent(batchId)}`,
-      undefined,
+      { locale: this.host.lang },
       undefined,
       signal,
     );

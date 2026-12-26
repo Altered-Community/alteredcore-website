@@ -5,6 +5,7 @@ import {
   isAltReference,
   isFanReference,
   isValidEchoLine,
+  localizedTargetLabel,
   localizedValue,
   printShortLabel,
   raritySegmentOf,
@@ -71,6 +72,46 @@ describe('models helpers', () => {
     expect(localizedValue({ en_US: 'Kelon' }, 'fr')).toBe('Kelon');
     expect(localizedValue({ it_IT: 'Kelone' }, 'en')).toBe('Kelone');
     expect(localizedValue(undefined, 'en')).toBe('');
+  });
+
+  it('localizes history target labels from cardFamilyName with fallback to targetLabel', () => {
+    const fam = {
+      targetLabel: "L'Affamé (#808)",
+      cardFamilyId: 808,
+      cardFamilyName: { fr_FR: "L'Affamé", en_US: 'The Hungry' },
+      entityType: 'card_family',
+      entityKey: '808',
+    };
+    expect(localizedTargetLabel(fam, 'en')).toBe('The Hungry (#808)');
+    expect(localizedTargetLabel(fam, 'fr')).toBe("L'Affamé (#808)");
+
+    const printGroup = {
+      targetLabel: 'Kélon · ALT_CORE_B_AX_04_C',
+      cardFamilyId: 302,
+      cardFamilyName: { fr_FR: 'Kélon', en_US: 'Kelon' },
+      printReference: 'ALT_CORE_B_AX_04_C',
+      changes: [{ entityType: 'print', entityKey: 'ALT_CORE_B_AX_04_C' }],
+    };
+    expect(localizedTargetLabel(printGroup, 'en')).toBe('Kelon · ALT_CORE_B_AX_04_C');
+    expect(localizedTargetLabel(printGroup, 'fr')).toBe('Kélon · ALT_CORE_B_AX_04_C');
+
+    expect(
+      localizedTargetLabel(
+        { targetLabel: 'Lore · Kélon', cardFamilyName: { fr_FR: 'Kélon', en_US: 'Kelon' }, entityType: 'lore_story', entityKey: 'abc' },
+        'en',
+      ),
+    ).toBe('Lore · Kelon');
+
+    expect(
+      localizedTargetLabel(
+        { targetLabel: 'Ruling · Kélon', cardFamilyName: { fr_FR: 'Kélon', en_US: 'Kelon' }, entityType: 'ruling', entityKey: 'abc' },
+        'en',
+      ),
+    ).toBe('Ruling · Kelon');
+
+    expect(
+      localizedTargetLabel({ targetLabel: 'Set QAFORGE', cardFamilyName: null, entityType: 'set', entityKey: 'QAFORGE' }, 'en'),
+    ).toBe('Set QAFORGE');
   });
 
   it('resolves [KEYWORD] and $[KEYWORD] tokens per locale with reminders', () => {
