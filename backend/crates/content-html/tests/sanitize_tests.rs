@@ -352,3 +352,31 @@ fn blocks_entity_encoded_xss_and_iframe_srcdoc_and_deduplicates_rel() {
     assert!(out.contains("data:image/png;base64,"));
 }
 
+#[test]
+fn strips_inline_css_position_and_z_index_ui_redressing() {
+    let html = r#"<p style="position:fixed;top:0;left:0;width:100%;height:100%;z-index:99999;background:red">overlay</p>"#;
+    let out = sanitize_html_content(html);
+    assert!(!out.to_ascii_lowercase().contains("position"), "got: {out}");
+    assert!(!out.to_ascii_lowercase().contains("z-index"), "got: {out}");
+    assert!(out.contains("background: red"), "benign styles should remain, got: {out}");
+
+    let rules = Default::default();
+    for payload in [
+        "position: fixed; z-index: 99999; text-align: center",
+        "POSITION: sticky; Z-INDEX: 10; font-weight: bold",
+        "pos/**/ition: absolute; z-in/**/dex: 500; margin: 4px",
+    ] {
+        let cleaned = sanitize_inline_style(payload, &rules);
+        assert!(
+            !cleaned.to_ascii_lowercase().contains("position")
+                && !cleaned.to_ascii_lowercase().contains("z-index"),
+            "must strip position & z-index for '{payload}', got: '{cleaned}'"
+        );
+    }
+    assert_eq!(
+        sanitize_inline_style("position: fixed; text-align: center", &rules),
+        "text-align: center"
+    );
+}
+
+

@@ -71,13 +71,39 @@ fn if_none_match_hit(headers: &HeaderMap, etag: &str) -> bool {
         })
 }
 
+#[derive(Clone, Copy, Default)]
+struct ServeOptions {
+    is_angular_dist: bool,
+    allow_font_cors: bool,
+    sandbox_svg: bool,
+}
+
+fn apply_static_security_headers(headers: &mut HeaderMap, ext: &str, opts: ServeOptions) {
+    if opts.allow_font_cors && FONT_EXTS.contains(&ext) {
+        headers.insert(
+            header::ACCESS_CONTROL_ALLOW_ORIGIN,
+            HeaderValue::from_static("*"),
+        );
+    }
+    if opts.sandbox_svg && ext == "svg" {
+        headers.insert(
+            header::CONTENT_SECURITY_POLICY,
+            HeaderValue::from_static("sandbox"),
+        );
+        headers.insert(
+            header::X_CONTENT_TYPE_OPTIONS,
+            HeaderValue::from_static("nosniff"),
+        );
+    }
+}
+
 async fn serve_from_dir(
     root: PathBuf,
     rel_path: String,
     method: Method,
     headers: HeaderMap,
     query: Option<String>,
-    is_angular_dist: bool,
+    opts: ServeOptions,
 ) -> Response {
     let Some(file_path) = resolve_safe_static_file(&root, &rel_path) else {
         return StatusCode::NOT_FOUND.into_response();
@@ -96,7 +122,8 @@ async fn serve_from_dir(
         .and_then(|e| e.to_str())
         .map(str::to_ascii_lowercase)
         .unwrap_or_default();
-    let cache_control = compute_cache_control(&rel_path, &ext, query.as_deref(), is_angular_dist);
+    let cache_control =
+        compute_cache_control(&rel_path, &ext, query.as_deref(), opts.is_angular_dist);
 
     if if_none_match_hit(&headers, &etag) {
         let mut resp = Response::new(Body::empty());
@@ -108,6 +135,7 @@ async fn serve_from_dir(
             resp.headers_mut()
                 .insert(header::CACHE_CONTROL, HeaderValue::from_static(cc));
         }
+        apply_static_security_headers(resp.headers_mut(), &ext, opts);
         return resp;
     }
 
@@ -136,6 +164,7 @@ async fn serve_from_dir(
         resp.headers_mut()
             .insert(header::CACHE_CONTROL, HeaderValue::from_static(cc));
     }
+    apply_static_security_headers(resp.headers_mut(), &ext, opts);
     resp
 }
 
@@ -175,7 +204,18 @@ pub async fn serve_uploads(
     AxumPath(rel): AxumPath<String>,
     RawQuery(q): RawQuery,
 ) -> Response {
-    serve_from_dir(state.config.uploads_dir.clone(), rel, method, headers, q, false).await
+    serve_from_dir(
+        state.config.uploads_dir.clone(),
+        rel,
+        method,
+        headers,
+        q,
+        ServeOptions {
+            sandbox_svg: true,
+            ..ServeOptions::default()
+        },
+    )
+    .await
 }
 
 pub async fn serve_assets(
@@ -191,7 +231,10 @@ pub async fn serve_assets(
         method,
         headers,
         q,
-        false,
+        ServeOptions {
+            allow_font_cors: true,
+            ..ServeOptions::default()
+        },
     )
     .await
 }
@@ -209,7 +252,10 @@ pub async fn serve_design_system(
         method,
         headers,
         q,
-        false,
+        ServeOptions {
+            allow_font_cors: true,
+            ..ServeOptions::default()
+        },
     )
     .await
 }
@@ -227,7 +273,7 @@ pub async fn serve_css(
         method,
         headers,
         q,
-        false,
+        ServeOptions::default(),
     )
     .await
 }
@@ -245,7 +291,7 @@ pub async fn serve_js(
         method,
         headers,
         q,
-        false,
+        ServeOptions::default(),
     )
     .await
 }
@@ -263,7 +309,11 @@ pub async fn serve_frontend_dist(
         method,
         headers,
         q,
-        true,
+        ServeOptions {
+            is_angular_dist: true,
+            allow_font_cors: true,
+            ..ServeOptions::default()
+        },
     )
     .await
 }
@@ -289,7 +339,7 @@ pub async fn serve_ownership_boosters(
         method,
         headers,
         q,
-        false,
+        ServeOptions::default(),
     )
     .await
 }
@@ -308,7 +358,7 @@ pub async fn serve_stack_logo(
         method,
         headers,
         q,
-        false,
+        ServeOptions::default(),
     )
     .await
 }
@@ -367,7 +417,7 @@ mod tests {
             Method::GET,
             HeaderMap::new(),
             None,
-            false,
+            ServeOptions::default(),
         )
         .await;
         assert_eq!(resp.status(), StatusCode::OK);
@@ -390,10 +440,154 @@ mod tests {
             Method::GET,
             inm,
             None,
-            false,
+            ServeOptions::default(),
         )
         .await;
         assert_eq!(not_mod.status(), StatusCode::NOT_MODIFIED);
         assert_eq!(not_mod.headers().get(header::ETAG).unwrap(), etag.as_str());
+    }
+
+    #[tokio::test]
+    async fn design_system_fonts_send_cors_header_on_200_and_304() {
+        let dir = tempfile::tempdir().unwrap();
+        let fonts = dir.path().join("fonts/figtree");
+        std::fs::create_dir_all(&fonts).unwrap();
+        std::fs::write(fonts.join("figtree.woff2"), b"wOF2").unwrap();
+        std::fs::write(dir.path().join("tokens.css"), b":root{}").unwrap();
+
+        let opts = ServeOptions {
+            allow_font_cors: true,
+            ..ServeOptions::default()
+        };
+        let font_resp = serve_from_dir(
+            dir.path().to_path_buf(),
+            "fonts/figtree/figtree.woff2".into(),
+            Method::GET,
+            HeaderMap::new(),
+            None,
+            opts,
+        )
+        .await;
+        assert_eq!(font_resp.status(), StatusCode::OK);
+        assert_eq!(
+            font_resp.headers().get(header::ACCESS_CONTROL_ALLOW_ORIGIN).unwrap(),
+            "*"
+        );
+        let etag = font_resp
+            .headers()
+            .get(header::ETAG)
+            .unwrap()
+            .to_str()
+            .unwrap()
+            .to_string();
+
+        let mut inm = HeaderMap::new();
+        inm.insert(header::IF_NONE_MATCH, HeaderValue::from_str(&etag).unwrap());
+        let not_mod = serve_from_dir(
+            dir.path().to_path_buf(),
+            "fonts/figtree/figtree.woff2".into(),
+            Method::GET,
+            inm,
+            None,
+            opts,
+        )
+        .await;
+        assert_eq!(not_mod.status(), StatusCode::NOT_MODIFIED);
+        assert_eq!(
+            not_mod.headers().get(header::ACCESS_CONTROL_ALLOW_ORIGIN).unwrap(),
+            "*"
+        );
+
+        let css_resp = serve_from_dir(
+            dir.path().to_path_buf(),
+            "tokens.css".into(),
+            Method::GET,
+            HeaderMap::new(),
+            None,
+            opts,
+        )
+        .await;
+        assert_eq!(css_resp.status(), StatusCode::OK);
+        assert!(
+            css_resp
+                .headers()
+                .get(header::ACCESS_CONTROL_ALLOW_ORIGIN)
+                .is_none()
+        );
+    }
+
+    #[tokio::test]
+    async fn uploaded_svgs_send_csp_sandbox_on_200_and_304() {
+        let dir = tempfile::tempdir().unwrap();
+        std::fs::write(
+            dir.path().join("icon.svg"),
+            b"<svg xmlns=\"http://www.w3.org/2000/svg\"/>",
+        )
+        .unwrap();
+        std::fs::write(dir.path().join("photo.webp"), b"RIFF").unwrap();
+
+        let opts = ServeOptions {
+            sandbox_svg: true,
+            ..ServeOptions::default()
+        };
+        let svg_resp = serve_from_dir(
+            dir.path().to_path_buf(),
+            "icon.svg".into(),
+            Method::GET,
+            HeaderMap::new(),
+            None,
+            opts,
+        )
+        .await;
+        assert_eq!(svg_resp.status(), StatusCode::OK);
+        assert_eq!(
+            svg_resp.headers().get(header::CONTENT_SECURITY_POLICY).unwrap(),
+            "sandbox"
+        );
+        assert_eq!(
+            svg_resp.headers().get(header::X_CONTENT_TYPE_OPTIONS).unwrap(),
+            "nosniff"
+        );
+        let etag = svg_resp
+            .headers()
+            .get(header::ETAG)
+            .unwrap()
+            .to_str()
+            .unwrap()
+            .to_string();
+
+        let mut inm = HeaderMap::new();
+        inm.insert(header::IF_NONE_MATCH, HeaderValue::from_str(&etag).unwrap());
+        let not_mod = serve_from_dir(
+            dir.path().to_path_buf(),
+            "icon.svg".into(),
+            Method::GET,
+            inm,
+            None,
+            opts,
+        )
+        .await;
+        assert_eq!(not_mod.status(), StatusCode::NOT_MODIFIED);
+        assert_eq!(
+            not_mod.headers().get(header::CONTENT_SECURITY_POLICY).unwrap(),
+            "sandbox"
+        );
+
+        let webp_resp = serve_from_dir(
+            dir.path().to_path_buf(),
+            "photo.webp".into(),
+            Method::GET,
+            HeaderMap::new(),
+            None,
+            opts,
+        )
+        .await;
+        assert_eq!(webp_resp.status(), StatusCode::OK);
+        assert!(
+            webp_resp
+                .headers()
+                .get(header::CONTENT_SECURITY_POLICY)
+                .is_none()
+        );
     }
 }
