@@ -7,10 +7,10 @@ import {
   exportCardLocales,
   extractHeroPortraitCanvas,
   inferAdobeRgbSourceForBlob
-} from "./chunks/chunk-Q64Q5G2S.js";
-import "./chunks/chunk-ZVZZMELQ.js";
-import "./chunks/chunk-LOU42FUL.js";
-import "./chunks/chunk-ATEFEGC3.js";
+} from "./chunks/chunk-HYSESWPB.js";
+import "./chunks/chunk-NGSJIH6Z.js";
+import "./chunks/chunk-4PASVFYT.js";
+import "./chunks/chunk-DTYSRCOG.js";
 export {
   buildEmbeddedFontCss,
   canvasToBlob,

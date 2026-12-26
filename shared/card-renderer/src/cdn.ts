@@ -7,6 +7,7 @@ export const DEFAULT_CDN_URL = 'https://cdn.alteredcore.org';
 const SUPPORTED_LOCALES: readonly CardLocale[] = ['en', 'fr', 'es', 'de', 'it'];
 
 const ADOBE_RGB_CDN_SETS = new Set(['CORE', 'COREKS', 'ALIZE', 'BISE', 'CYCLONE', 'EOLE']);
+const PRE_EXALTED_CDN_SETS = new Set(['CORE', 'COREKS', 'ALIZE', 'BISE', 'CYCLONE']);
 const ADOBE_RGB_CDN_ART_RE = /(?:^|\/)(?:illustrations|cards\/assets)\/([A-Z0-9]+)\/[^/?#]+\.webp(?:[?#]|$)/i;
 
 export function isAdobeRgbCdnSet(set: string | null | undefined): boolean {
@@ -353,13 +354,19 @@ export function cardIllustrationSources(
         }
       }
     } else if (ref && set) {
-      // Non-unique frameless illustration (matches Altered-Card-Renderer backgroundUrl) + T1/T3 & cards/assets backup
+      // Non-unique frameless illustration (matches Altered-Card-Renderer backgroundUrl) + T1/T3 & cards/assets backup.
+      // Pre-Exalted official sets (`CORE`..`CYCLONE`) never published `_E` artwork on the Equinox CDN; map `_E`
+      // directly to `_C` so missing/phantom Exalted refs avoid guaranteed-404 CORS failures.
       const refUpper = ref.toUpperCase();
       const setUpper = set.toUpperCase();
       const parts = refUpper.split('_');
-      const bgref = parts.length >= 6 ? `${parts.slice(0, 5).join('_')}_${parts[5].charAt(0)}` : refUpper;
+      const isPreExaltedE =
+        parts.length >= 6 && parts[5].startsWith('E') && PRE_EXALTED_CDN_SETS.has(setUpper);
+      const artRarity = isPreExaltedE ? 'C' : parts[5]?.charAt(0);
+      const bgref = parts.length >= 6 && artRarity ? `${parts.slice(0, 5).join('_')}_${artRarity}` : refUpper;
+      const assetRef = isPreExaltedE ? bgref : refUpper;
       const segSet = safeSegment(setUpper);
-      const segRef = safeSegment(refUpper);
+      const segRef = safeSegment(assetRef);
       const segBg = safeSegment(bgref);
       if (segSet && segRef && segBg) {
         if (setUpper === 'COREKS') {
