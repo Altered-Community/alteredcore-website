@@ -8,15 +8,8 @@
         }
       </button>
     }
-    @if (editable()) {
-      <span class="chips">
-        <button type="button" class="chip" aria-haspopup="dialog" [attr.aria-label]="labels.changeHero" [title]="labels.changeHero" (click)="changeHero.emit()">
-          <ac-icon name="arrow-left-right" [size]="16" />
-        </button>
-        <button type="button" class="chip" aria-haspopup="dialog" [attr.aria-label]="labels.settings" [title]="labels.settings" (click)="openSettings.emit()">
-          <ac-icon name="sliders-horizontal" [size]="16" />
-        </button>
-      </span>
+    @if (editable() && !reduced()) {
+      <ng-container [ngTemplateOutlet]="editChips" />
     }
   </div>
   <div class="text" [style.border-left-color]="border()">
@@ -79,6 +72,9 @@
     }
     }
   </div>
+  @if (editable() && reduced()) {
+    <ng-container [ngTemplateOutlet]="editChips" />
+  }
 </div>
 
 <span class="sep curve" aria-hidden="true"></span>
@@ -124,6 +120,17 @@
 <div class="actions">
   <ng-content select="[barActions]" />
 </div>
+
+<ng-template #editChips>
+  <span class="chips">
+    <button type="button" class="chip" aria-haspopup="dialog" [attr.aria-label]="labels.changeHero" [title]="labels.changeHero" (click)="changeHero.emit()">
+      <ac-icon name="arrow-left-right" [size]="16" />
+    </button>
+    <button type="button" class="chip" aria-haspopup="dialog" [attr.aria-label]="labels.settings" [title]="labels.settings" (click)="openSettings.emit()">
+      <ac-icon name="sliders-horizontal" [size]="16" />
+    </button>
+  </span>
+</ng-template>
 
 <ng-template #legalityBadge>
   @if (legality().state === 'legal') {
