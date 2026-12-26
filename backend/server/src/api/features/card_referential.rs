@@ -7,6 +7,7 @@ pub use policy::{
 };
 pub use upstream::cr_error_response;
 
+use std::collections::HashSet;
 use std::sync::Arc;
 
 use axum::extract::Multipart;
@@ -38,6 +39,8 @@ const MAX_WRITE_BODY_BYTES: usize = 1_048_576; // 1 MiB
 const SOURCE_ART_MAX_BYTES: usize = 20_971_520; // 20 MiB
 const UPLOAD_MAX_SIZE: usize = 5 * 1024 * 1024; // 5 MiB
 const UPLOAD_MAX_SIZE_SVG: usize = 2 * 1024 * 1024; // 2 MiB
+const MAX_UPLOAD_MULTIPART_FIELDS: usize = 32;
+const MAX_UPLOAD_TOTAL_BYTES: usize = 25 * 1024 * 1024; // 25 MiB
 
 const UPLOAD_IMAGE_FILE_KEYS: &[&str] = &[
     "sd_en", "sd_fr", "sd_es", "sd_de", "sd_it", "hd_en", "hd_fr", "hd_es", "hd_de", "hd_it",
@@ -529,6 +532,12 @@ pub async fn handle_upload_images(
     query: &MultiQuery,
     mut multipart: Multipart,
 ) -> Response {
+    // Verify CSRF header BEFORE permission details or consuming/buffering any multipart fields.
+    let csrf_token = headers.get("x-csrf-token").and_then(|v| v.to_str().ok());
+    if !ctx.data.csrf_valid(csrf_token) {
+        return cr_error_response(StatusCode::FORBIDDEN, "csrf", "Invalid CSRF token.");
+    }
+
     if !ctx.admin.has_section("cardref-cards") && !ctx.admin.has_section("cardref-releases") {
         return cr_error_response(
             StatusCode::FORBIDDEN,
@@ -558,17 +567,24 @@ pub async fn handle_upload_images(
         );
     }
 
-    let mut csrf_token = headers
-        .get("x-csrf-token")
-        .and_then(|v| v.to_str().ok())
-        .map(str::to_string);
     let mut reference = query
         .scalar("reference")
         .map(|s| s.trim().to_string())
         .unwrap_or_default();
+    if !reference.is_empty() && !is_valid_print_ref(&reference) {
+        return cr_error_response(
+            StatusCode::UNPROCESSABLE_ENTITY,
+            "invalid_reference",
+            "Invalid print reference.",
+        );
+    }
+
     let mut art_config: Option<String> = None;
     let mut reason: Option<String> = None;
     let mut files: Vec<(String, String, &'static str, Vec<u8>)> = Vec::new();
+    let mut seen_file_keys: HashSet<String> = HashSet::new();
+    let mut field_count: usize = 0;
+    let mut total_file_bytes: usize = 0;
 
     loop {
         let field = match multipart.next_field().await {
@@ -576,19 +592,17 @@ pub async fn handle_upload_images(
             Ok(None) => break,
             Err(err) => return multipart_error_response(err),
         };
+        field_count += 1;
+        if field_count > MAX_UPLOAD_MULTIPART_FIELDS {
+            return cr_error_response(
+                StatusCode::UNPROCESSABLE_ENTITY,
+                "too_many_fields",
+                "Too many multipart fields in upload payload.",
+            );
+        }
         let Some(name) = field.name().map(str::to_string) else {
             continue;
         };
-        if name == "csrf_token" {
-            let t = match field.text().await {
-                Ok(t) => t,
-                Err(err) => return multipart_error_response(err),
-            };
-            if csrf_token.is_none() {
-                csrf_token = Some(t);
-            }
-            continue;
-        }
         if name == "reference" {
             let t = match field.text().await {
                 Ok(t) => t,
@@ -628,6 +642,13 @@ pub async fn handle_upload_images(
         if !UPLOAD_IMAGE_FILE_KEYS.contains(&name.as_str()) {
             continue;
         }
+        if !seen_file_keys.insert(name.clone()) {
+            return cr_error_response(
+                StatusCode::UNPROCESSABLE_ENTITY,
+                "duplicate_slot",
+                &format!("Duplicate image slot key: {name}."),
+            );
+        }
         if name == "source" && !can_edit_cards {
             return cr_error_response(
                 StatusCode::FORBIDDEN,
@@ -652,6 +673,14 @@ pub async fn handle_upload_images(
                 &format!("Uploaded file for {name} must be non-empty and within 5 MiB."),
             );
         }
+        total_file_bytes = total_file_bytes.saturating_add(bytes.len());
+        if total_file_bytes > MAX_UPLOAD_TOTAL_BYTES {
+            return cr_error_response(
+                StatusCode::PAYLOAD_TOO_LARGE,
+                "payload_too_large",
+                "Upload payload exceeds maximum allowed size.",
+            );
+        }
         let Some(mime) = detect_image_magic_mime(&bytes) else {
             return cr_error_response(
                 StatusCode::UNPROCESSABLE_ENTITY,
@@ -662,9 +691,6 @@ pub async fn handle_upload_images(
         files.push((name, fname, mime, bytes.to_vec()));
     }
 
-    if !ctx.data.csrf_valid(csrf_token.as_deref()) {
-        return cr_error_response(StatusCode::FORBIDDEN, "csrf", "Invalid CSRF token.");
-    }
     if !is_valid_print_ref(&reference) {
         return cr_error_response(
             StatusCode::UNPROCESSABLE_ENTITY,
@@ -717,6 +743,12 @@ pub async fn handle_upload_logo(
     query: &MultiQuery,
     mut multipart: Multipart,
 ) -> Response {
+    // Verify CSRF header BEFORE permission details or consuming/buffering any multipart fields.
+    let csrf_token = headers.get("x-csrf-token").and_then(|v| v.to_str().ok());
+    if !ctx.data.csrf_valid(csrf_token) {
+        return cr_error_response(StatusCode::FORBIDDEN, "csrf", "Invalid CSRF token.");
+    }
+
     if !ctx.admin.has_section("cardref-catalog") {
         return cr_error_response(
             StatusCode::FORBIDDEN,
@@ -738,16 +770,20 @@ pub async fn handle_upload_logo(
         );
     }
 
-    let mut csrf_token = headers
-        .get("x-csrf-token")
-        .and_then(|v| v.to_str().ok())
-        .map(str::to_string);
     let mut reference = query
         .scalar("reference")
         .map(|s| s.trim().to_ascii_uppercase())
         .unwrap_or_default();
+    if !reference.is_empty() && !is_valid_set_ref(&reference) {
+        return cr_error_response(
+            StatusCode::UNPROCESSABLE_ENTITY,
+            "invalid_reference",
+            "Invalid set reference.",
+        );
+    }
     let mut reason: Option<String> = None;
     let mut logo_file: Option<(String, Vec<u8>)> = None;
+    let mut field_count: usize = 0;
 
     loop {
         let field = match multipart.next_field().await {
@@ -755,19 +791,17 @@ pub async fn handle_upload_logo(
             Ok(None) => break,
             Err(err) => return multipart_error_response(err),
         };
+        field_count += 1;
+        if field_count > MAX_UPLOAD_MULTIPART_FIELDS {
+            return cr_error_response(
+                StatusCode::UNPROCESSABLE_ENTITY,
+                "too_many_fields",
+                "Too many multipart fields in upload payload.",
+            );
+        }
         let Some(name) = field.name().map(str::to_string) else {
             continue;
         };
-        if name == "csrf_token" {
-            let t = match field.text().await {
-                Ok(t) => t,
-                Err(err) => return multipart_error_response(err),
-            };
-            if csrf_token.is_none() {
-                csrf_token = Some(t);
-            }
-            continue;
-        }
         if name == "reference" {
             let t = match field.text().await {
                 Ok(t) => t,
@@ -789,7 +823,14 @@ pub async fn handle_upload_logo(
             }
             continue;
         }
-        if matches!(name.as_str(), "logo" | "file") && logo_file.is_none() {
+        if matches!(name.as_str(), "logo" | "file") {
+            if logo_file.is_some() {
+                return cr_error_response(
+                    StatusCode::UNPROCESSABLE_ENTITY,
+                    "duplicate_slot",
+                    "Duplicate logo file field.",
+                );
+            }
             let fname = field
                 .file_name()
                 .and_then(|f| std::path::Path::new(f).file_name())
@@ -804,9 +845,6 @@ pub async fn handle_upload_logo(
         }
     }
 
-    if !ctx.data.csrf_valid(csrf_token.as_deref()) {
-        return cr_error_response(StatusCode::FORBIDDEN, "csrf", "Invalid CSRF token.");
-    }
     if !is_valid_set_ref(&reference) {
         return cr_error_response(
             StatusCode::UNPROCESSABLE_ENTITY,
