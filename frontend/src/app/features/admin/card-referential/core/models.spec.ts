@@ -112,6 +112,24 @@ describe('models helpers', () => {
     expect(
       localizedTargetLabel({ targetLabel: 'Set QAFORGE', cardFamilyName: null, entityType: 'set', entityKey: 'QAFORGE' }, 'en'),
     ).toBe('Set QAFORGE');
+
+    // Family-deletion / LIFO-revert batch where print_effects/print precede card_family in ascending changes[]
+    const familyDeleteBatch = {
+      targetLabel: 'Carte Test (#808)',
+      primaryChangeId: 12,
+      cardFamilyId: 808,
+      cardFamilyName: { fr_FR: 'Carte Test', en_US: 'Test Card' },
+      printReference: 'FAN_QAFORGE_B_AX_01_C',
+      changes: [
+        { id: 10, entityType: 'print_effects', entityKey: 'FAN_QAFORGE_B_AX_01_C' },
+        { id: 11, entityType: 'print', entityKey: 'FAN_QAFORGE_B_AX_01_C' },
+        { id: 12, entityType: 'card_family', entityKey: '808' },
+      ],
+    };
+    expect(localizedTargetLabel(familyDeleteBatch, 'en')).toBe('Test Card (#808)');
+    expect(localizedTargetLabel(familyDeleteBatch, 'fr')).toBe('Carte Test (#808)');
+    // Without primaryChangeId, still prefers card_family over earlier print_effects/print rows
+    expect(localizedTargetLabel({ ...familyDeleteBatch, primaryChangeId: null }, 'en')).toBe('Test Card (#808)');
   });
 
   it('resolves [KEYWORD] and $[KEYWORD] tokens per locale with reminders', () => {

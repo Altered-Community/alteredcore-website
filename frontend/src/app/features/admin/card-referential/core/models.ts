@@ -695,20 +695,26 @@ export function localizedValue(dict: Record<string, string> | undefined | null, 
 export function localizedTargetLabel(
   item: {
     targetLabel: string;
+    primaryChangeId?: number | null;
     cardFamilyName?: Record<string, string> | null;
     cardFamilyId?: number | null;
     printReference?: string | null;
     entityType?: string;
     entityKey?: string;
-    changes?: readonly { entityType: string; entityKey: string }[];
+    changes?: readonly { id?: number; entityType: string; entityKey: string }[];
   },
   uiLang: 'en' | 'fr',
 ): string {
   const name = localizedValue(item.cardFamilyName, uiLang).trim();
   if (!name) return item.targetLabel;
 
-  const entityType = item.entityType ?? item.changes?.[0]?.entityType;
-  const entityKey = item.entityKey ?? item.changes?.[0]?.entityKey;
+  const primary =
+    (item.primaryChangeId != null ? item.changes?.find((c) => c.id === item.primaryChangeId) : undefined) ??
+    item.changes?.find((c) => c.entityType === 'card_family') ??
+    item.changes?.find((c) => c.entityType === 'print' || c.entityType === 'unique_print') ??
+    item.changes?.[0];
+  const entityType = item.entityType ?? primary?.entityType;
+  const entityKey = item.entityKey ?? primary?.entityKey;
 
   if (entityType === 'card_family') {
     const id = entityKey || (item.cardFamilyId != null ? String(item.cardFamilyId) : '');
