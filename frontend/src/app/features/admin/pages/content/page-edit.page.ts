@@ -1,4 +1,4 @@
-import { Component, DestroyRef, computed, inject, signal } from '@angular/core';
+import { Component, DestroyRef, ElementRef, afterRenderEffect, computed, inject, signal, viewChild } from '@angular/core';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { ActivatedRoute, Router, RouterLink } from '@angular/router';
 import type { CanComponentDeactivate } from '../../../../app.routes';
@@ -29,8 +29,10 @@ export class AdminPageEditPage implements CanComponentDeactivate {
   private readonly router = inject(Router);
   private readonly destroyRef = inject(DestroyRef);
   private readonly unsaved = useUnsavedChangesGuard(() => this.isDirty());
+  private readonly errorBanner = viewChild<ElementRef<HTMLElement>>('errorBanner');
   private loadSeq = 0;
   private readonly initialSnapshot = signal<string | null>(null);
+  private readonly errorScrollTick = signal(0);
 
   protected readonly id = signal<number | null>(null);
   protected readonly isEdit = computed(() => this.id() !== null);
@@ -89,6 +91,15 @@ export class AdminPageEditPage implements CanComponentDeactivate {
         this.loading.set(false);
         this.isVisible.set(this.canPublish());
         this.initialSnapshot.set(this.formSnapshot());
+      }
+    });
+
+    afterRenderEffect(() => {
+      const tick = this.errorScrollTick();
+      const banner = this.errorBanner()?.nativeElement;
+      if (tick > 0 && banner && this.errors().length > 0 && typeof banner.scrollIntoView === 'function') {
+        const reduced = !!banner.ownerDocument.defaultView?.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
+        banner.scrollIntoView({ behavior: reduced ? 'auto' : 'smooth', block: 'start' });
       }
     });
   }
@@ -180,13 +191,21 @@ export class AdminPageEditPage implements CanComponentDeactivate {
       validationErrors.push(
         $localize`:@@admin.pages.errSlug:Le slug doit contenir uniquement des lettres minuscules, chiffres et tirets.`,
       );
+    } else if (slug.length > 100) {
+      validationErrors.push($localize`:@@admin.pages.errSlugMax:Le slug ne peut pas dépasser 100 caractères.`);
     }
     if (!titleEn) {
       validationErrors.push($localize`:@@admin.pages.errTitleEn:Le titre anglais est requis.`);
+    } else if (titleEn.length > 255) {
+      validationErrors.push($localize`:@@admin.pages.errTitleEnMax:Le titre anglais ne peut pas dépasser 255 caractères.`);
+    }
+    if (titleFr.length > 255) {
+      validationErrors.push($localize`:@@admin.pages.errTitleFrMax:Le titre français ne peut pas dépasser 255 caractères.`);
     }
 
     if (validationErrors.length > 0) {
       this.errors.set(validationErrors);
+      this.errorScrollTick.update((n) => n + 1);
       return;
     }
 
@@ -217,6 +236,7 @@ export class AdminPageEditPage implements CanComponentDeactivate {
       this.errors.set([
         extractApiError(err, $localize`:@@admin.pages.saveError:Impossible d’enregistrer la page.`),
       ]);
+      this.errorScrollTick.update((n) => n + 1);
     } finally {
       this.saving.set(false);
     }

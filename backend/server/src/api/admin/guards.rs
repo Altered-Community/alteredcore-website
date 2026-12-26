@@ -528,6 +528,21 @@ pub fn clamp_sort_order(v: i32) -> i32 {
     v.clamp(-32768, 32767)
 }
 
+/// Escape SQL `LIKE` wildcard characters (`\`, `%`, `_`) for MySQL's default backslash escape.
+pub fn escape_like_pattern(raw: &str) -> String {
+    let mut out = String::with_capacity(raw.len());
+    for ch in raw.chars() {
+        match ch {
+            '\\' | '%' | '_' => {
+                out.push('\\');
+                out.push(ch);
+            }
+            _ => out.push(ch),
+        }
+    }
+    out
+}
+
 /// Convert text into a clean ASCII lowercase hyphenated slug.
 pub fn slugify(input: &str) -> String {
     let mut out = String::with_capacity(input.len());

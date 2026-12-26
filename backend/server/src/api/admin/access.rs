@@ -28,9 +28,9 @@ use crate::state::HostState;
 
 use super::{
     AdminPanel, AdminRead, AdminReadDb, AdminWrite, AdminWriteDb, admin_error,
-    admin_validation_error, cap, group_exceeds_caller, is_true_super_admin, parse_admin_json,
-    require_admin_csrf, require_db, require_true_super_admin, row_datetime_opt, row_i64,
-    row_opt_i64, section, slugify,
+    admin_validation_error, cap, escape_like_pattern, group_exceeds_caller, is_true_super_admin,
+    parse_admin_json, require_admin_csrf, require_db, require_true_super_admin, row_datetime_opt,
+    row_i64, row_opt_i64, section, slugify,
 };
 
 pub fn router() -> Router<Arc<HostState>> {
@@ -122,7 +122,11 @@ async fn list_users(
     let search = query.q.as_deref().unwrap_or("").trim().to_string();
     let group_filter = query.group.as_deref().unwrap_or("").trim().to_string();
 
-    let str_binds = if search.is_empty() { Vec::new() } else { vec![format!("%{search}%"); 3] };
+    let str_binds = if search.is_empty() {
+        Vec::new()
+    } else {
+        vec![format!("%{}%", escape_like_pattern(&search)); 3]
+    };
     let gid_bind = group_filter.parse::<i64>().ok();
 
     macro_rules! filtered {
