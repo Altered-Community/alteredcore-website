@@ -1,4 +1,4 @@
-import { addBlockedReason, allowedInFormat, cardCount, cardFormatVerdict, copyOverruns, listed, maxAddable, maxCopiesFor, rarityLimits, uniqueLimit, type FormatRules } from './format-rules';
+import { addBlockedReason, allowedInFormat, cardCount, cardFormatVerdict, copyOverruns, frontierFormatFromSeason, listed, maxAddable, maxCopiesFor, rarityLimits, uniqueLimit, type FormatRules } from './format-rules';
 
 const rules = (patch: Partial<FormatRules> = {}, limits: Partial<FormatRules['limits']> = {}): FormatRules => ({
   code: 'standard',
@@ -148,5 +148,14 @@ describe('format rules (GET /api/formats)', () => {
     expect(cardFormatVerdict({ reference: 'FAN_RUA1_A_LY_102_C' }, fanRules)).toBe(false);
     expect(cardFormatVerdict({ reference: 'FAN_RUA1_A_LY_103_R1' }, fanRules)).toBe(false);
     expect(cardFormatVerdict({ reference: 'FAN_RUA1_A_LY_104_C' }, fanRules)).toBe(true);
+  });
+
+  it('derives season-scoped Frontier format ids from DeckApi season codes', () => {
+    expect(frontierFormatFromSeason('S5')).toBe('frontier_s05');
+    expect(frontierFormatFromSeason('s12')).toBe('frontier_s12');
+    expect(frontierFormatFromSeason('frontier_s04')).toBe('frontier_s04');
+    expect(frontierFormatFromSeason('frontier')).toBeUndefined();
+    expect(frontierFormatFromSeason('')).toBeUndefined();
+    expect(frontierFormatFromSeason(null)).toBeUndefined();
   });
 });

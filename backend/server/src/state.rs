@@ -1,8 +1,9 @@
 use std::collections::{HashMap, VecDeque};
 use std::fmt;
 use std::sync::{Arc, Mutex as StdMutex, Weak};
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
+use axum::http::header;
 use content_html::ShortcodeRegistry;
 use deck_image::{
     AssetPaths, CdnConfig, DeckImageCache, DeckImageRenderer, HttpImageLoader,
@@ -18,7 +19,7 @@ use safe_http::{SafeClientConfig, SafeHttpPolicy, SystemDnsResolver, build_safe_
 use tracing::warn;
 
 use crate::auth::cipher::AuthTokenCipher;
-use crate::auth::session::SessionStore;
+use crate::auth::session::{SessionStore, unix_now};
 use crate::config::AppConfig;
 use crate::db::Database;
 use crate::db::settings::SettingsCache;
@@ -58,6 +59,30 @@ pub struct CachedTokensCss {
     dark: HashMap<String, Option<String>>,
 }
 
+const FRONTIER_FORMAT_CACHE_TTL: Duration = Duration::from_secs(300);
+const FRONTIER_FORMAT_ERROR_TTL: Duration = Duration::from_secs(30);
+
+#[derive(Debug, Clone)]
+struct CachedFrontierFormat {
+    format_id: Option<String>,
+    fetched_at: Instant,
+}
+
+/// True when `id` is syntactically valid for a SearchApi format identifier.
+pub fn is_valid_uniques_format_id(id: &str) -> bool {
+    !id.is_empty()
+        && id.len() <= 32
+        && id
+            .bytes()
+            .all(|b| b.is_ascii_alphanumeric() || matches!(b, b'_' | b'.' | b'-'))
+}
+
+/// True when `id` is a valid, season-scoped Frontier format ID accepted by SearchApi
+/// (bare `"frontier"` is rejected by SearchApi with HTTP 400).
+pub fn is_season_scoped_frontier_format(id: &str) -> bool {
+    is_valid_uniques_format_id(id) && !id.eq_ignore_ascii_case("frontier")
+}
+
 /// Shared application state injected into every Axum handler via `State<Arc<HostState>>`.
 pub struct HostState {
     pub config: AppConfig,
@@ -88,6 +113,8 @@ pub struct HostState {
     pub dcv_hydrate_last_fail: StdMutex<i64>,
     pub rss_refresh_lock: Arc<tokio::sync::Mutex<()>>,
     pub shortcodes_lock: Arc<tokio::sync::Mutex<()>>,
+    frontier_format_lock: Arc<tokio::sync::Mutex<()>>,
+    frontier_format_cache: StdMutex<Option<CachedFrontierFormat>>,
     // Cached static/config artifacts (loaded lazily once per HostState):
     spa_manifest_cache: StdMutex<Option<Arc<AppManifest>>>,
     ds_component_files_cache: StdMutex<Option<Arc<Vec<String>>>>,
@@ -382,6 +409,8 @@ impl HostState {
             dcv_hydrate_last_fail: StdMutex::new(0),
             rss_refresh_lock: Arc::new(tokio::sync::Mutex::new(())),
             shortcodes_lock: Arc::new(tokio::sync::Mutex::new(())),
+            frontier_format_lock: Arc::new(tokio::sync::Mutex::new(())),
+            frontier_format_cache: StdMutex::new(None),
             spa_manifest_cache: StdMutex::new(None),
             ds_component_files_cache: StdMutex::new(None),
             tokens_css_cache: StdMutex::new(None),
@@ -582,5 +611,125 @@ impl HostState {
             .lock()
             .unwrap_or_else(|e| e.into_inner());
         *guard = None;
+    }
+
+    /// Update the in-process Frontier season cache immediately (e.g. after CardApi season activation).
+    pub fn set_cached_frontier_format(&self, format_id: &str) {
+        let trimmed = format_id.trim();
+        let value = is_season_scoped_frontier_format(trimmed).then(|| trimmed.to_string());
+        let mut guard = self
+            .frontier_format_cache
+            .lock()
+            .unwrap_or_else(|e| e.into_inner());
+        *guard = Some(CachedFrontierFormat {
+            format_id: value,
+            fetched_at: Instant::now(),
+        });
+    }
+
+    /// Resolve the active season-scoped Frontier format ID for SearchApi (`frontier_s05`, etc.).
+    ///
+    /// When `CARDAPI_URL` is configured, fetches and caches `allowlistId` from
+    /// `GET {CARDAPI_URL}/api/formats/frontier/current-season` (and writes it through to
+    /// `site_settings`). Never returns the invalid bare `"frontier"` sentinel.
+    pub async fn resolve_uniques_frontier_format(
+        &self,
+        settings: &HashMap<String, String>,
+    ) -> Option<String> {
+        let setting_val = settings
+            .get("uniques_frontier_format")
+            .map(|s| s.trim())
+            .filter(|s| is_season_scoped_frontier_format(s))
+            .map(str::to_string);
+
+        let cardapi_base = self
+            .config
+            .services
+            .cardapi_url
+            .trim()
+            .trim_end_matches('/');
+        if cardapi_base.is_empty() {
+            return setting_val;
+        }
+
+        // Fast path: settings already synced recently by CardApi activation or a previous lookup.
+        if let Some(ref val) = setting_val
+            && let Some(synced_ts) = settings
+                .get("uniques_frontier_format_synced_at")
+                .and_then(|s| s.trim().parse::<i64>().ok())
+            && unix_now().saturating_sub(synced_ts) < FRONTIER_FORMAT_CACHE_TTL.as_secs() as i64
+        {
+            return Some(val.clone());
+        }
+
+        if let Some(cached) = self.fresh_cached_frontier_format() {
+            return cached.or(setting_val);
+        }
+
+        let _guard = self.frontier_format_lock.lock().await;
+        if let Some(cached) = self.fresh_cached_frontier_format() {
+            return cached.or(setting_val);
+        }
+
+        let fetched = self.fetch_cardapi_frontier_format(cardapi_base).await;
+        {
+            let mut cache = self
+                .frontier_format_cache
+                .lock()
+                .unwrap_or_else(|e| e.into_inner());
+            *cache = Some(CachedFrontierFormat {
+                format_id: fetched.clone(),
+                fetched_at: Instant::now(),
+            });
+        }
+
+        if let Some(ref format_id) = fetched {
+            let now_str = unix_now().to_string();
+            if let Err(err) = self
+                .settings
+                .set_many(&[
+                    ("uniques_frontier_format", Some(format_id.as_str())),
+                    ("uniques_frontier_format_synced_at", Some(now_str.as_str())),
+                ])
+                .await
+            {
+                warn!(error = %err, "failed to persist synced uniques_frontier_format setting");
+            }
+            return Some(format_id.clone());
+        }
+
+        setting_val
+    }
+
+    fn fresh_cached_frontier_format(&self) -> Option<Option<String>> {
+        let guard = self
+            .frontier_format_cache
+            .lock()
+            .unwrap_or_else(|e| e.into_inner());
+        let entry = guard.as_ref()?;
+        let ttl = if entry.format_id.is_some() {
+            FRONTIER_FORMAT_CACHE_TTL
+        } else {
+            FRONTIER_FORMAT_ERROR_TTL
+        };
+        (entry.fetched_at.elapsed() < ttl).then(|| entry.format_id.clone())
+    }
+
+    async fn fetch_cardapi_frontier_format(&self, cardapi_base: &str) -> Option<String> {
+        let url = format!("{cardapi_base}/api/formats/frontier/current-season");
+        let resp = self
+            .http
+            .get(&url)
+            .header(header::ACCEPT, "application/json")
+            .timeout(Duration::from_secs(2))
+            .send()
+            .await
+            .ok()?;
+        if !resp.status().is_success() {
+            return None;
+        }
+        let body: serde_json::Value = resp.json().await.ok()?;
+        let id = body.get("allowlistId").and_then(serde_json::Value::as_str)?.trim();
+        is_season_scoped_frontier_format(id).then(|| id.to_string())
     }
 }

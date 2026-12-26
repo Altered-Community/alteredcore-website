@@ -12,7 +12,7 @@ use crate::state::HostState;
 use super::analytics::extract_tracked_page_slug;
 use super::manifest::{
     AppManifest, PreloadLink, build_spa_shell_document_stylesheets, ds_density_script, ds_url,
-    file_mtime_secs, is_uniques_format_id, read_local_logo_dimensions,
+    file_mtime_secs, read_local_logo_dimensions,
 };
 use super::seo::{RouteMeta, resolve_nav_url, resolve_url_lang};
 use super::{SPA_APP_CONTRACT_VERSION, html_escape, safe_json_for_script};
@@ -273,15 +273,11 @@ pub async fn build_site_bootstrap_payload(
 
     if let Some(obj) = payload.as_object_mut() {
         if cards_active {
-            let frontier = settings
-                .get("uniques_frontier_format")
-                .map(|s| s.trim())
-                .filter(|s| is_uniques_format_id(s))
-                .unwrap_or("frontier");
-            obj.insert(
-                "uniquesFrontierFormat".into(),
-                Value::String(frontier.to_string()),
-            );
+            let frontier = state
+                .resolve_uniques_frontier_format(&settings)
+                .await
+                .unwrap_or_default();
+            obj.insert("uniquesFrontierFormat".into(), Value::String(frontier));
         }
         if policy.is_feature_active("ownership") {
             let ow = state.config.services.ownership_web_url.trim().trim_end_matches('/');

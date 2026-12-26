@@ -1,7 +1,7 @@
 import { FACTION_OPTIONS, type AbilityRef, type EffectBlock, type SetInfo } from '../../../ui/metier/card-models';
 import { TOKEN_CARD_TYPES, type CardOrder, type CardSearchParams, type DeckFormat } from './models';
 import type { EffectSlot } from './card-catalog.service';
-import { hostConfig } from '../../../core/host/host-config';
+import { hostConfig, resolvedUniquesFrontierFormat } from '../../../core/host/host-config';
 import { assetUrl } from '../../../core/asset-url';
 import { siteLocale } from '../../../core/i18n/locale-state';
 import { parseCostExpression, parseNumericFilter } from './numeric-filter';
@@ -425,7 +425,7 @@ export function toSearchParams(
     isErrated: filters.isErrated || undefined,
     artists: filters.artists,
     outOfFaction: outOfFactionParam(filters),
-    format: filters.environment === 'frontier' ? hostConfig().uniquesFrontierFormat : undefined,
+    format: filters.environment === 'frontier' ? resolvedUniquesFrontierFormat(hostConfig().uniquesFrontierFormat) : undefined,
     effects: filters.effects.map(effectIds),
     support: effectIds(filters.support),
   };

@@ -247,14 +247,6 @@ pub fn shell_preloads(manifest: &AppManifest, ui_lang: &str) -> Vec<PreloadLink>
     out
 }
 
-pub(super) fn is_uniques_format_id(id: &str) -> bool {
-    !id.is_empty()
-        && id.len() <= 32
-        && id
-            .bytes()
-            .all(|b| b.is_ascii_alphanumeric() || matches!(b, b'_' | b'.' | b'-'))
-}
-
 /// Minimal header-only PNG/GIF/WebP dimension reader for `logoWidth`/`logoHeight`.
 pub(super) fn read_local_logo_dimensions(
     static_dir: &Path,

@@ -192,6 +192,7 @@ pub async fn handle_cardapi(
             .settings
             .set("uniques_frontier_format_synced_at", Some(&now_str))
             .await;
+        state.set_cached_frontier_format(pool);
     }
 
     relay_cardapi_json(res)

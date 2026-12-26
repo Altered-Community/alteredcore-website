@@ -709,16 +709,15 @@ fn adapt_card_v2(card: &SearchCard) -> Value {
 
 /// `GET` / `HEAD` / `OPTIONS /api/cards/frontier-format` — exact port of `features/cards/api/frontier-format.php`.
 pub async fn handle_frontier_format(
-    _state: &Arc<HostState>,
+    state: &Arc<HostState>,
     _ctx: &SessionContext,
     method: &Method,
     settings: &HashMap<String, String>,
 ) -> Response {
-    let format_id = settings
-        .get("uniques_frontier_format")
-        .map(|s| s.trim())
-        .filter(|s| !s.is_empty())
-        .unwrap_or("frontier_s04");
+    let format_id = state
+        .resolve_uniques_frontier_format(settings)
+        .await
+        .unwrap_or_default();
 
     let mut resp = if *method == Method::OPTIONS {
         StatusCode::NO_CONTENT.into_response()

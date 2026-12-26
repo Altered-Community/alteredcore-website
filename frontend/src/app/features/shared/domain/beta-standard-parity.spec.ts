@@ -1,4 +1,5 @@
 import { convertToParamMap } from '@angular/router';
+import { resetRuntimeConfigForTests, setRuntimeConfigForTests } from '../../../core/bootstrap/site-bootstrap.service';
 import { buildUnifiedSearchParams, effectTypeRank, toAbilityRefs } from './card-catalog.service';
 import {
   cardTypeCodes,
@@ -43,55 +44,60 @@ describe('Beta (Re:Builder) ↔ Standard (core-altered-cards) behavioral parity'
   });
 
   it('produces the exact /api/v2/search query shape of standard CardSearchQuery for unified search', () => {
-    const betaFilters = {
-      ...defaultFilters('all'),
-      q: 'kelon',
-      factions: ['AX'],
-      sets: ['CORE', 'ALIZE'],
-      rarities: ['COMMON', 'UNIQUE'],
-      types: ['CHARACTER', 'SPELL'],
-      subtypes: ['ELEMENTAL'],
-      mainCost: '1-3',
-      recallCost: '>=13',
-      forestPower: '2',
-      noEffect: true,
-      environment: 'frontier' as const,
-      effects: [{ id: 'e1', triggers: [{ id: 22, text: 'H' }], conditions: [], effects: [{ id: 90, text: 'O' }] }],
-      support: { id: 'support', triggers: [], conditions: [], effects: [{ id: 41, text: 'S' }] },
-      order: 'mainCost-asc' as const,
-    };
-    const qs = buildUnifiedSearchParams(toSearchParams(betaFilters, null, 2, 36)).toString();
-    expect(paramsToSortedEntries(qs)).toEqual(
-      paramsToSortedEntries(
-        [
-          'page=2',
-          'limit=36',
-          'sort=mainCost%3Aasc',
-          'faction[]=AX',
-          'cardType[]=CHARACTER',
-          'cardType[]=SPELL',
-          'rarity[]=COMMON',
-          'rarity[]=UNIQUE',
-          'set[]=CORE',
-          'set[]=ALIZE',
-          'subTypes[]=ELEMENTAL',
-          'variation[]=standard',
-          'mainCost[]=1',
-          'mainCost[]=2',
-          'mainCost[]=3',
-          'recallCost[]=13',
-          'recallCost[]=14',
-          'recallCost[]=15',
-          'forestPower[]=2',
-          'hasNoEffect=true',
-          'effect[0][t]=22',
-          'effect[0][o]=90',
-          'support[o]=41',
-          'format=frontier',
-          'q=kelon',
-        ].join('&'),
-      ),
-    );
+    setRuntimeConfigForTests({ uniquesFrontierFormat: 'frontier_s05' });
+    try {
+      const betaFilters = {
+        ...defaultFilters('all'),
+        q: 'kelon',
+        factions: ['AX'],
+        sets: ['CORE', 'ALIZE'],
+        rarities: ['COMMON', 'UNIQUE'],
+        types: ['CHARACTER', 'SPELL'],
+        subtypes: ['ELEMENTAL'],
+        mainCost: '1-3',
+        recallCost: '>=13',
+        forestPower: '2',
+        noEffect: true,
+        environment: 'frontier' as const,
+        effects: [{ id: 'e1', triggers: [{ id: 22, text: 'H' }], conditions: [], effects: [{ id: 90, text: 'O' }] }],
+        support: { id: 'support', triggers: [], conditions: [], effects: [{ id: 41, text: 'S' }] },
+        order: 'mainCost-asc' as const,
+      };
+      const qs = buildUnifiedSearchParams(toSearchParams(betaFilters, null, 2, 36)).toString();
+      expect(paramsToSortedEntries(qs)).toEqual(
+        paramsToSortedEntries(
+          [
+            'page=2',
+            'limit=36',
+            'sort=mainCost%3Aasc',
+            'faction[]=AX',
+            'cardType[]=CHARACTER',
+            'cardType[]=SPELL',
+            'rarity[]=COMMON',
+            'rarity[]=UNIQUE',
+            'set[]=CORE',
+            'set[]=ALIZE',
+            'subTypes[]=ELEMENTAL',
+            'variation[]=standard',
+            'mainCost[]=1',
+            'mainCost[]=2',
+            'mainCost[]=3',
+            'recallCost[]=13',
+            'recallCost[]=14',
+            'recallCost[]=15',
+            'forestPower[]=2',
+            'hasNoEffect=true',
+            'effect[0][t]=22',
+            'effect[0][o]=90',
+            'support[o]=41',
+            'format=frontier_s05',
+            'q=kelon',
+          ].join('&'),
+        ),
+      );
+    } finally {
+      resetRuntimeConfigForTests();
+    }
   });
 
   it('matches standard numeric filter grammar across exact, list, range, bounds, and >15 clamping', () => {

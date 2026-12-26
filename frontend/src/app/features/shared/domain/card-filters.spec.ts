@@ -135,7 +135,7 @@ describe('unified search effects & formats (toSearchParams + buildUnifiedSearchP
     expect(hp.has('effectMode')).toBe(false);
   });
 
-  it('maps q, hero faction, sets, costs and Frontier into unified search params', () => {
+  it('maps q, hero faction, sets, costs and omits unconfigured/bare Frontier format', () => {
     const f = { ...defaultFilters('all'), q: ' kelon ', mainCost: '1-2', recallCost: '4', environment: 'frontier' as const };
     const p = toSearchParams(f, 'AX', 1, 36);
     expect(p).toMatchObject({
@@ -143,7 +143,7 @@ describe('unified search effects & formats (toSearchParams + buildUnifiedSearchP
       factions: ['AX'],
       mainCosts: { kind: 'values', values: [1, 2] },
       recallCosts: { kind: 'values', values: [4] },
-      format: 'frontier',
+      format: undefined,
     });
     const hp = buildUnifiedSearchParams(p);
     expect(hp.get('page')).toBe('1');
@@ -151,15 +151,25 @@ describe('unified search effects & formats (toSearchParams + buildUnifiedSearchP
     expect(hp.get('q')).toBe('kelon');
     expect(hp.getAll('faction[]')).toEqual(['AX']);
     expect(hp.getAll('mainCost[]')).toEqual(['1', '2']);
-    expect(hp.get('format')).toBe('frontier');
+    expect(hp.get('format')).toBeNull();
     expect(toSearchParams(defaultFilters('all'), null, 1, 36).format).toBeUndefined();
+
+    // Even if host config carries legacy bare 'frontier', never emit invalid format=frontier to SearchApi
+    setRuntimeConfigForTests({ uniquesFrontierFormat: 'frontier' });
+    try {
+      const bare = toSearchParams(f, 'AX', 1, 36);
+      expect(bare.format).toBeUndefined();
+      expect(buildUnifiedSearchParams(bare).get('format')).toBeNull();
+    } finally {
+      resetRuntimeConfigForTests();
+    }
   });
 
   it('sends the site\'s current Frontier season id (AlteredCore.uniquesFrontierFormat)', () => {
-    setRuntimeConfigForTests({ uniquesFrontierFormat: 'frontier_s04' });
+    setRuntimeConfigForTests({ uniquesFrontierFormat: 'frontier_s05' });
     try {
       const p = toSearchParams({ ...defaultFilters('all'), environment: 'frontier' as const }, null, 1, 36);
-      expect(buildUnifiedSearchParams(p).get('format')).toBe('frontier_s04');
+      expect(buildUnifiedSearchParams(p).get('format')).toBe('frontier_s05');
     } finally {
       resetRuntimeConfigForTests();
     }

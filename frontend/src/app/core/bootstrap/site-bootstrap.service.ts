@@ -58,7 +58,7 @@ function defaultBootstrapPayload(): SiteBootstrapPayload {
       decks: '',
       ownership: '',
     },
-    uniquesFrontierFormat: 'frontier',
+    uniquesFrontierFormat: '',
     flags: {
       isAdmin: false,
       collectionMode: false,

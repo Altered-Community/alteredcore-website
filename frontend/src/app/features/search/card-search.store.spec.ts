@@ -1,3 +1,4 @@
+import { resetRuntimeConfigForTests, setRuntimeConfigForTests } from '../../core/bootstrap/site-bootstrap.service';
 import { defaultFilters } from '../shared/domain/card-filters';
 import { flushFormats } from '../shared/domain/formats.testing';
 import { provideHttpClient } from '@angular/common/http';
@@ -107,25 +108,30 @@ describe('CardSearchStore (infinite scroll)', () => {
   });
 
   it('defaults to Frontier environment for Frontier decks, syncs on format switch, and forwards effects/format', async () => {
-    store.configure('all', 'AX', 'frontier');
-    expect(store.filters().environment).toBe('frontier');
-    const firstReq = pending()[0];
-    expect(firstReq.request.params.get('format')).toBe('frontier');
-    await answer(firstReq, 1, 1);
+    setRuntimeConfigForTests({ uniquesFrontierFormat: 'frontier_s05' });
+    try {
+      store.configure('all', 'AX', 'frontier');
+      expect(store.filters().environment).toBe('frontier');
+      const firstReq = pending()[0];
+      expect(firstReq.request.params.get('format')).toBe('frontier_s05');
+      await answer(firstReq, 1, 1);
 
-    // Switching the deck to Standard drops Frontier while keeping other filters
-    store.patch({ q: 'kelon', rarities: ['COMMON', 'UNIQUE'] });
-    const patchedReq = pending().at(-1)!;
-    expect(patchedReq.request.params.get('format')).toBe('frontier');
-    expect(patchedReq.request.params.getAll('rarity[]')).toEqual(['COMMON', 'UNIQUE']);
-    await answer(patchedReq, 1, 1);
+      // Switching the deck to Standard drops Frontier while keeping other filters
+      store.patch({ q: 'kelon', rarities: ['COMMON', 'UNIQUE'] });
+      const patchedReq = pending().at(-1)!;
+      expect(patchedReq.request.params.get('format')).toBe('frontier_s05');
+      expect(patchedReq.request.params.getAll('rarity[]')).toEqual(['COMMON', 'UNIQUE']);
+      await answer(patchedReq, 1, 1);
 
-    store.configure('all', 'AX', 'standard');
-    expect(store.filters()).toMatchObject({ environment: 'all', q: 'kelon' });
-    const stdReq = pending().at(-1)!;
-    expect(stdReq.request.params.has('format')).toBe(false);
-    await answer(stdReq, 1, 1);
-    expect(store.total()).toBe(PAGE_SIZE.all);
+      store.configure('all', 'AX', 'standard');
+      expect(store.filters()).toMatchObject({ environment: 'all', q: 'kelon' });
+      const stdReq = pending().at(-1)!;
+      expect(stdReq.request.params.has('format')).toBe(false);
+      await answer(stdReq, 1, 1);
+      expect(store.total()).toBe(PAGE_SIZE.all);
+    } finally {
+      resetRuntimeConfigForTests();
+    }
   });
 
   it('flags a page that is still loading after SLOW_MS, and clears it on response', async () => {

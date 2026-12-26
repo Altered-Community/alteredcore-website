@@ -195,15 +195,23 @@ async fn fetch_formats_manifest(state: &HostState) -> Option<Vec<Value>> {
 pub(super) async fn get_uniques_format(
     admin: AdminRead<section::UniquesFormat>,
 ) -> Result<Json<Value>, AppError> {
-    let raw = admin
+    let settings = admin.state.settings.all().await;
+    let resolved = admin
         .state
-        .settings
-        .get("uniques_frontier_format", "frontier")
+        .resolve_uniques_frontier_format(&settings)
         .await;
-    let current = if is_valid_uniques_format_id(raw.trim()) {
-        raw.trim().to_string()
+    let current = if let Some(id) = resolved {
+        id
     } else {
-        "frontier".to_string()
+        let raw = settings
+            .get("uniques_frontier_format")
+            .map(String::as_str)
+            .unwrap_or("frontier");
+        if is_valid_uniques_format_id(raw.trim()) {
+            raw.trim().to_string()
+        } else {
+            "frontier".to_string()
+        }
     };
     let card_api_drives = !admin.state.config.services.cardapi_url.trim().is_empty();
     let deck_api_configured = !admin.state.config.services.decks_api_url.trim().is_empty()
