@@ -18,6 +18,7 @@ import { allowedInFormat } from '../shared/domain/format-rules';
 import { FormatsService } from '../shared/domain/formats.service';
 import { OwnedCardsService } from '../shared/domain/owned-cards.service';
 import { AuthSession } from '../../core/host/auth-session';
+import { hostConfig, resolvedUniquesFrontierFormat } from '../../core/host/host-config';
 
 export const PAGE_SIZE: Record<CardSource, number> = { all: 36, collection: 36, owned: 36, favorites: 36 };
 
@@ -36,6 +37,8 @@ interface SearchQuery {
   browse: boolean;
   /** The formats' rules are loaded (decks API): « légales » filters with them from then on. */
   rulesLoaded: boolean;
+  /** Resolved SearchApi Frontier season id when filtering by Frontier; reactive to async hostConfig updates. */
+  frontierFormat: string | undefined;
   filters: SearchFilters;
   /** Bumped by `restart()` so that applying the same filters still refetches from page 1. */
   run: number;
@@ -126,6 +129,10 @@ export class CardSearchStore {
       format,
       browse: this.browse(),
       rulesLoaded: legalFormat(source, filters, format) !== null && this.formats.loaded(),
+      frontierFormat:
+        source === 'all' && filters.environment === 'frontier'
+          ? resolvedUniquesFrontierFormat(hostConfig().uniquesFrontierFormat)
+          : undefined,
       filters,
       run: this.run(),
     };
@@ -337,7 +344,10 @@ export class CardSearchStore {
         }),
       );
     }
-    const params = toSearchParams(query.filters, query.faction, page, size, query.browse);
+    const params = {
+      ...toSearchParams(query.filters, query.faction, page, size, query.browse),
+      format: query.frontierFormat,
+    };
     return this.catalog.search(params).pipe(
       map((res): ResultPage => ({
         member: res.member,

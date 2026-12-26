@@ -1,3 +1,4 @@
+import { hostConfig, setHostConfig } from '../../core/host/host-config';
 import { resetRuntimeConfigForTests, setRuntimeConfigForTests } from '../../core/bootstrap/site-bootstrap.service';
 import { defaultFilters } from '../shared/domain/card-filters';
 import { flushFormats } from '../shared/domain/formats.testing';
@@ -129,6 +130,28 @@ describe('CardSearchStore (infinite scroll)', () => {
       expect(stdReq.request.params.has('format')).toBe(false);
       await answer(stdReq, 1, 1);
       expect(store.total()).toBe(PAGE_SIZE.all);
+    } finally {
+      resetRuntimeConfigForTests();
+    }
+  });
+
+  it('restarts from page 1 with the active Frontier season once hostConfig.uniquesFrontierFormat resolves asynchronously', async () => {
+    setRuntimeConfigForTests({ uniquesFrontierFormat: '' });
+    try {
+      store.configure('all', 'AX', 'frontier');
+      expect(store.filters().environment).toBe('frontier');
+      const initialReq = pending()[0];
+      expect(initialReq.request.params.has('format')).toBe(false);
+      await answer(initialReq, 1, 2);
+      expect(store.page()).toBe(1);
+
+      // FormatsService or host.update() resolves the active Frontier season asynchronously.
+      setHostConfig({ ...hostConfig(), uniquesFrontierFormat: 'frontier_s05' });
+      const refreshedReq = pending()[0];
+      expect(refreshedReq.request.params.get('format')).toBe('frontier_s05');
+      expect(refreshedReq.request.params.get('page')).toBe('1');
+      await answer(refreshedReq, 1, 1);
+      expect(store.page()).toBe(1);
     } finally {
       resetRuntimeConfigForTests();
     }
