@@ -8,7 +8,7 @@ import { hostConfig } from '../../../core/host/host-config';
 import { CardCatalogService } from './card-catalog.service';
 import { DeckAutosaveQueue } from './deck-autosave-queue';
 import { DeckCreateFailurePrompt } from './deck-create-failure';
-import { legalityFromApi, UNKNOWN_LEGALITY, type DeckLegality } from './deck-legality';
+import { filterLegalityForFormat, legalityFromApi, UNKNOWN_LEGALITY, type DeckLegality } from './deck-legality';
 import { DeckPrintModel, heroLine, heroPins, plainHero } from './deck-print-model';
 import { deckWriteCards, printKey } from './deck-prints';
 import { cardIssues, deckProblems, guestLegality } from './deck-problems';
@@ -167,9 +167,12 @@ export class DeckStore {
    * The decks API's verdict; `unknown` before the API has validated the deck. A guest deck, which it never validates,
    * has the editor's.
    */
-  readonly legality = computed<DeckLegality>(
-    () => this.apiLegality() ?? (this.isGuest() && this.rules() ? guestLegality(this.problems(), this.rules()) : UNKNOWN_LEGALITY),
-  );
+  readonly legality = computed<DeckLegality>(() => {
+    const rules = this.rules();
+    const api = this.apiLegality();
+    if (api) return filterLegalityForFormat(api, rules);
+    return this.isGuest() && rules ? guestLegality(this.problems(), rules) : UNKNOWN_LEGALITY;
+  });
   /** The legality problems of each card, by `printKey`: every card behind a problem has it, whatever the rule. */
   readonly cardIssues = computed(() => cardIssues(this.problems(), this.apiLegality() ?? UNKNOWN_LEGALITY, !!this.rules()));
   readonly groups = computed(() => groupLines(this.lines()));
