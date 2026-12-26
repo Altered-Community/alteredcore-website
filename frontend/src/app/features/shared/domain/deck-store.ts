@@ -854,7 +854,9 @@ export class DeckStore {
 function loadErrorMessage(kind: DeckLoadError, status: number): string {
   switch (kind) {
     case 'private':
-      return $localize`:@@core.deckStore.private:Ce deck est privé : connexion requise.`;
+      return status === 403
+        ? $localize`:@@core.deckStore.privateForbidden:Ce deck est privé.`
+        : $localize`:@@core.deckStore.private:Ce deck est privé : connexion requise.`;
     case 'notFound':
       return $localize`:@@core.deckStore.notFound:Deck introuvable.`;
     case 'network':

@@ -1,4 +1,4 @@
-import { HttpClient, provideHttpClient, withInterceptors } from '@angular/common/http';
+import { HttpClient, HttpErrorResponse, provideHttpClient, withInterceptors } from '@angular/common/http';
 import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
 import { TestBed } from '@angular/core/testing';
 import { lastValueFrom } from 'rxjs';
@@ -111,5 +111,63 @@ describe('prefetchInitialRoute & prefetchInterceptor', () => {
     expect(() => prefetchInitialRoute(makeBootstrap(), '/pages/decks/%E0%A4%A', '')).not.toThrow();
     expect(requested).toEqual([]);
     expect(deckApiUrl('https://decks.test///', 'abc', 'fr')).toBe('https://decks.test/api/decks/abc?locale=fr');
+  });
+
+  it('replays prefetched 401/403/404 errors once without firing a duplicate GET, while falling back on 5xx', async () => {
+    for (const [status, statusText, id] of [
+      [401, 'Unauthorized', 'priv-guest'],
+      [403, 'Forbidden', 'priv-other'],
+      [404, 'Not Found', 'missing-id'],
+    ] as const) {
+      TestBed.resetTestingModule();
+      clearPrefetched();
+      globalThis.fetch = (() =>
+        Promise.resolve(
+          new Response(JSON.stringify({ detail: statusText }), {
+            status,
+            statusText,
+            headers: { 'Content-Type': 'application/json' },
+          }),
+        )) as unknown as typeof fetch;
+
+      setRuntimeConfigForTests({ services: { decks: 'https://decks.test' }, uiLang: 'en' });
+      prefetchInitialRoute(makeBootstrap({ uiLang: 'en' }), `/pages/decks/${id}/edit`, '');
+
+      TestBed.configureTestingModule({
+        providers: [provideHttpClient(withInterceptors([prefetchInterceptor])), provideHttpClientTesting()],
+      });
+      const api = TestBed.inject(DecksApiService);
+      const http = TestBed.inject(HttpTestingController);
+
+      let caught: unknown;
+      try {
+        await lastValueFrom(api.get(id, 'en'));
+      } catch (err) {
+        caught = err;
+      }
+      expect(caught).toBeInstanceOf(HttpErrorResponse);
+      expect((caught as HttpErrorResponse).status).toBe(status);
+      http.expectNone(deckApiUrl('https://decks.test', id, 'en'));
+      http.verify();
+    }
+
+    // Transient 5xx is NOT cached so the real request can retry cleanly.
+    TestBed.resetTestingModule();
+    clearPrefetched();
+    globalThis.fetch = (() =>
+      Promise.resolve(new Response('bad gateway', { status: 502, statusText: 'Bad Gateway' }))) as unknown as typeof fetch;
+    setRuntimeConfigForTests({ services: { decks: 'https://decks.test' }, uiLang: 'en' });
+    prefetchInitialRoute(makeBootstrap({ uiLang: 'en' }), '/pages/decks/flaky-id', '');
+
+    TestBed.configureTestingModule({
+      providers: [provideHttpClient(withInterceptors([prefetchInterceptor])), provideHttpClientTesting()],
+    });
+    const api = TestBed.inject(DecksApiService);
+    const http = TestBed.inject(HttpTestingController);
+    const retryPromise = lastValueFrom(api.get('flaky-id', 'en'));
+    await new Promise((r) => setTimeout(r, 0));
+    http.expectOne(deckApiUrl('https://decks.test', 'flaky-id', 'en')).flush({ id: 'flaky-id', name: 'Recovered' });
+    expect((await retryPromise).name).toBe('Recovered');
+    http.verify();
   });
 });

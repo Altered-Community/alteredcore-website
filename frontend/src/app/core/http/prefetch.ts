@@ -13,6 +13,8 @@ export interface PrefetchedAnswer {
 }
 
 const PREFETCH_TTL_MS = 30_000;
+/** Deterministic client-error statuses cached once so opening a private/missing deck does not fire a duplicate GET. */
+const CACHEABLE_ERROR_STATUSES = new Set([401, 403, 404]);
 
 interface PendingEntry {
   promise: Promise<PrefetchedAnswer | null>;
@@ -27,7 +29,7 @@ export function prefetch(url: string): void {
     promise: fetch(url, { credentials: 'same-origin', headers: { Accept: 'application/json' } })
       .then(async (res) => {
         const body = await res.text();
-        if (!res.ok) return null;
+        if (!res.ok && !CACHEABLE_ERROR_STATUSES.has(res.status)) return null;
         const headers: Record<string, string> = {};
         res.headers.forEach((value, name) => (headers[name] = value));
         return { status: res.status, statusText: res.statusText, headers, url: res.url, body };
