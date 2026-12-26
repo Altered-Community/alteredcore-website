@@ -147,4 +147,77 @@ describe('RulesPage', () => {
       Element.prototype.scrollIntoView = origScrollIntoView;
     }
   });
+
+  it('highlights child #phase-* headings over their wrapping <section id="jour"> in TOC scroll-spy', async () => {
+    let ioCallback: IntersectionObserverCallback | null = null;
+    const observed = new Set<Element>();
+    const origIO = window.IntersectionObserver;
+
+    class MockIntersectionObserver implements IntersectionObserver {
+      readonly root = null;
+      readonly rootMargin = '';
+      readonly scrollMargin = '';
+      readonly thresholds: readonly number[] = [];
+      constructor(cb: IntersectionObserverCallback) {
+        ioCallback = cb;
+      }
+      observe(target: Element): void {
+        observed.add(target);
+      }
+      unobserve(target: Element): void {
+        observed.delete(target);
+      }
+      disconnect(): void {
+        observed.clear();
+      }
+      takeRecords(): IntersectionObserverEntry[] {
+        return [];
+      }
+    }
+
+    (window as unknown as { IntersectionObserver: typeof IntersectionObserver }).IntersectionObserver =
+      MockIntersectionObserver;
+    setup('fr');
+    const fixture = TestBed.createComponent(RulesPage);
+    try {
+      fixture.detectChanges();
+      const el = fixture.nativeElement as HTMLElement;
+      await waitForContent(el);
+      fixture.detectChanges();
+
+      expect(ioCallback).not.toBeNull();
+      const jourSection = el.querySelector<HTMLElement>('section#jour')!;
+      const midiHeading = el.querySelector<HTMLElement>('h3#phase-midi')!;
+      const midiBlock = midiHeading.closest<HTMLElement>('.rule-block')!;
+      expect(observed.has(jourSection)).toBe(true);
+      expect(observed.has(midiBlock)).toBe(true);
+
+      // Both `<section id="jour">` and the child `#phase-midi` block intersect simultaneously:
+      // child `#phase-midi` MUST take precedence over `#jour`.
+      ioCallback!(
+        [
+          { target: jourSection, isIntersecting: true } as unknown as IntersectionObserverEntry,
+          { target: midiBlock, isIntersecting: true } as unknown as IntersectionObserverEntry,
+        ],
+        {} as IntersectionObserver,
+      );
+      fixture.detectChanges();
+
+      expect(el.querySelector('a[href="#phase-midi"]')?.getAttribute('aria-current')).toBe('true');
+      expect(el.querySelector('a[href="#jour"]')?.getAttribute('aria-current')).toBeNull();
+
+      // Leaving `#phase-midi` while still in `#jour` falls back to `#jour`
+      ioCallback!(
+        [{ target: midiBlock, isIntersecting: false } as unknown as IntersectionObserverEntry],
+        {} as IntersectionObserver,
+      );
+      fixture.detectChanges();
+
+      expect(el.querySelector('a[href="#jour"]')?.getAttribute('aria-current')).toBe('true');
+      expect(el.querySelector('a[href="#phase-midi"]')?.getAttribute('aria-current')).toBeNull();
+    } finally {
+      fixture.destroy();
+      (window as unknown as { IntersectionObserver: typeof IntersectionObserver }).IntersectionObserver = origIO;
+    }
+  });
 });
