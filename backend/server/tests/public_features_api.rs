@@ -1369,3 +1369,129 @@ async fn deck_image_coalesces_search_api_batch_and_sets_no_store_when_incomplete
         "incomplete deck-image render must NEVER be publicly cached"
     );
 }
+
+#[tokio::test]
+async fn frontier_format_resolves_from_cardapi_and_never_emits_bare_frontier() {
+    let cardapi_hits = Arc::new(AtomicUsize::new(0));
+    let hits_clone = Arc::clone(&cardapi_hits);
+    let mock_cardapi = Router::new().route(
+        "/api/formats/frontier/current-season",
+        get(move || {
+            let hits = Arc::clone(&hits_clone);
+            async move {
+                hits.fetch_add(1, Ordering::SeqCst);
+                axum::Json(json!({
+                    "format": "frontier",
+                    "season": "S5",
+                    "label": "Saison 5",
+                    "allowlistId": "frontier_s05"
+                }))
+            }
+        }),
+    );
+    let cardapi_url = spawn_mock_server(mock_cardapi).await;
+
+    // 1. With CARDAPI_URL set and empty settings -> resolves live `frontier_s05` & caches it
+    let state = make_public_state(
+        HashMap::from([("CARDAPI_URL".into(), cardapi_url)]),
+        HashMap::new(),
+    );
+    let app = build_router(Arc::clone(&state));
+
+    let boot = app
+        .clone()
+        .oneshot(
+            Request::get("/api/v1/site/bootstrap")
+                .body(Body::empty())
+                .unwrap(),
+        )
+        .await
+        .unwrap();
+    assert_eq!(boot.status(), StatusCode::OK);
+    assert_eq!(body_json(boot).await["uniquesFrontierFormat"], "frontier_s05");
+
+    let ff = app
+        .clone()
+        .oneshot(
+            Request::get("/api/cards/frontier-format")
+                .body(Body::empty())
+                .unwrap(),
+        )
+        .await
+        .unwrap();
+    assert_eq!(ff.status(), StatusCode::OK);
+    assert_eq!(body_json(ff).await["frontierFormat"], "frontier_s05");
+    assert_eq!(
+        cardapi_hits.load(Ordering::SeqCst),
+        1,
+        "CardApi current-season lookup must be cached across requests"
+    );
+
+    // 2. Without CARDAPI_URL and with bare/empty setting -> never emits invalid bare `"frontier"`
+    let unconfigured = make_public_state(
+        HashMap::new(),
+        HashMap::from([("uniques_frontier_format".into(), "frontier".into())]),
+    );
+    let unconfigured_app = build_router(unconfigured);
+    let boot2 = unconfigured_app
+        .oneshot(
+            Request::get("/api/v1/site/bootstrap")
+                .body(Body::empty())
+                .unwrap(),
+        )
+        .await
+        .unwrap();
+    assert_eq!(boot2.status(), StatusCode::OK);
+    assert_eq!(body_json(boot2).await["uniquesFrontierFormat"], "");
+}
+
+#[tokio::test]
+async fn tournament_detail_rejects_non_numeric_id_and_maps_upstream_400_to_400() {
+    let mock_game = Router::new().route(
+        "/api/tournaments",
+        get(|| async {
+            (
+                StatusCode::BAD_REQUEST,
+                axum::Json(json!({ "error": "Invalid tournamentParentId" })),
+            )
+        }),
+    );
+    let game_url = spawn_mock_server(mock_game).await;
+
+    let state = make_public_state(
+        HashMap::from([
+            ("KC_URL".into(), "https://auth.example.test".into()),
+            ("KC_REALM".into(), "players".into()),
+            ("KC_CLIENT_ID".into(), "main-site".into()),
+            ("TOURNAMENTS_API_URL".into(), game_url),
+        ]),
+        HashMap::new(),
+    );
+    let (cookie, _csrf) = seed_session(&state, kc_user_session(1, "sub-1", "bob@example.test")).await;
+    let app = build_router(state);
+
+    // Non-numeric ID -> 400 Bad Request immediately (never 502)
+    let bad_id = app
+        .clone()
+        .oneshot(
+            Request::get("/api/tournaments/detail?id=notanumber")
+                .header(header::COOKIE, &cookie)
+                .body(Body::empty())
+                .unwrap(),
+        )
+        .await
+        .unwrap();
+    assert_eq!(bad_id.status(), StatusCode::BAD_REQUEST);
+
+    // Numeric ID where upstream GameApi returns 400 -> mapped cleanly to 400 Bad Request (not 502)
+    let upstream_400 = app
+        .oneshot(
+            Request::get("/api/tournaments/detail?id=99999999999999999999")
+                .header(header::COOKIE, &cookie)
+                .body(Body::empty())
+                .unwrap(),
+        )
+        .await
+        .unwrap();
+    assert_eq!(upstream_400.status(), StatusCode::BAD_REQUEST);
+}
