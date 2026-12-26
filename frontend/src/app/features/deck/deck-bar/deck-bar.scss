@@ -233,13 +233,15 @@
   flex-basis: 96px;
 }
 :host(.reduced) .chips {
-  right: var(--ac-space-1-5);
-  bottom: var(--ac-space-1-5);
-  gap: var(--ac-space-1);
+  position: static;
+  align-self: center;
+  flex-shrink: 0;
+  gap: var(--ac-space-1-5);
 }
 :host(.reduced) .chip {
   width: var(--ac-control-sm);
   height: var(--ac-control-sm);
+  box-shadow: none;
 }
 :host(.reduced) .text {
   padding: var(--ac-space-2) var(--ac-space-3);
@@ -272,20 +274,20 @@
     display: none;
   }
 }
-/* Reduced bar: the curve, then the terrain totals, then the rarities; the name keeps about 200 px (1386, 1208 and 997 px
-   narrower than the bar). */
-@container deck-bar (max-width: 1567px) {
+/* Reduced bar: the curve, then the terrain totals, then the rarities; the name keeps about 200 px alongside the
+   non-overlapping hero/settings chips. */
+@container deck-bar (max-width: 1643px) {
   :host(.reduced) :is(ac-cost-curve, .curve-skeleton, .sep.curve) {
     display: none;
   }
 }
-@container deck-bar (max-width: 1389px) {
+@container deck-bar (max-width: 1465px) {
   :host(.reduced) :is(.terrain, .terrain-skeleton),
   :host(.reduced) .sep:has(+ :is(.terrain, .terrain-skeleton)) {
     display: none;
   }
 }
-@container deck-bar (max-width: 1178px) {
+@container deck-bar (max-width: 1254px) {
   :host(.reduced) :is(.cards, .limits-skeleton),
   :host(.reduced) .sep {
     display: none;
