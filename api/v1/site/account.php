@@ -149,10 +149,13 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
            ->execute([':l' => $langPref, ':id' => $userId]);
     }
     $acceptLang = spaSiteStr($_SERVER['HTTP_ACCEPT_LANGUAGE'] ?? '');
-    $browserLang = preg_match('/\b(en|fr|es|it|de)\b/i', $acceptLang, $langMatch)
-        ? strtolower($langMatch[1])
-        : DEFAULT_LANG;
+    $browserLang = function_exists('negotiateAcceptLanguage')
+        ? negotiateAcceptLanguage($acceptLang, DEFAULT_LANG)
+        : (preg_match('/\b(en|fr|es|it|de)\b/i', $acceptLang, $langMatch)
+            ? strtolower($langMatch[1])
+            : DEFAULT_LANG);
     $_SESSION['lang'] = $langPref ?: $browserLang;
+    unset($_SESSION['lang_explicit']);
     $newLang = getLang();
     $newUiLang = getUiLang();
     session_write_close();

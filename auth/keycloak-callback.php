@@ -156,5 +156,7 @@ $_SESSION['kc_email']        = $email;
 $_SESSION['kc_username']     = $username;
 $_SESSION['kc_id_token']     = $tokens['id_token'] ?? '';
 
+syncSessionLangForUser($localUserId, $db);
+
 header('Location: ' . $returnUrl);
 exit;
