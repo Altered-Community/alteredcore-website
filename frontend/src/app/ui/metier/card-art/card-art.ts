@@ -5,6 +5,18 @@ import { factionColor } from '../factions';
 import { hostConfig, type LocalArt } from '../../../core/host/host-config';
 import { scroller } from '../../../core/host/scroller';
 import { cardLocale } from '../../../core/i18n/locale-state';
+import { LruCache } from '../../../core/lru-cache';
+
+/**
+ * Images the CDN does not have, for the session: a promo hero has no frameless art, and each new portrait (the editor
+ * renders its bar again with every view) would ask for it again, and flash, before the next source. Only the sources
+ * tried before one that loaded: offline, where every source fails, nothing is remembered.
+ */
+const missingSources = new LruCache<string, true>(4000);
+
+export function resetMissingSourcesForTests(): void {
+  missingSources.clear();
+}
 
 /**
  * Card / hero visual with lazy loading and a fallback chain; hatch placeholder in the faction colour,
@@ -62,7 +74,10 @@ export class AcCardArt implements OnInit, OnDestroy {
       equal: (a, b) => a.length === b.length && a.every((src, i) => src === b[i]),
     },
   );
-  private readonly attempt = linkedSignal({ source: this.chain, computation: () => 0 });
+  private readonly attempt = linkedSignal({
+    source: this.chain,
+    computation: (chain) => Math.max(0, chain.findIndex((src) => !missingSources.get(src))),
+  });
   private readonly missingEmitted = linkedSignal({ source: this.chain, computation: () => false });
   private readonly url = computed(() => this.chain()[this.attempt()] ?? null);
   /**
@@ -141,10 +156,7 @@ export class AcCardArt implements OnInit, OnDestroy {
       if (!img || this.loaded() || !img.complete || !img.naturalWidth) return;
       this.instant.set(true);
       this.loaded.set(true);
-      if (!this.isFallbackUrl(this.src()) && !this.loadedEmitted()) {
-        this.loadedEmitted.set(true);
-        this.imageLoaded.emit();
-      }
+      this.reportLoaded();
     });
   }
 
@@ -161,10 +173,14 @@ export class AcCardArt implements OnInit, OnDestroy {
     this.loaded.set(true);
     const url = this.url();
     if (url && url === this.src()) localArtFor(url)?.keep(url);
-    if (!this.isFallbackUrl(this.src()) && !this.loadedEmitted()) {
-      this.loadedEmitted.set(true);
-      this.imageLoaded.emit();
-    }
+    this.reportLoaded();
+  }
+
+  private reportLoaded(): void {
+    if (this.isFallbackUrl(this.src()) || this.loadedEmitted()) return;
+    this.loadedEmitted.set(true);
+    for (const src of this.chain().slice(0, this.attempt())) missingSources.set(src, true);
+    this.imageLoaded.emit();
   }
 
   next(): void {
