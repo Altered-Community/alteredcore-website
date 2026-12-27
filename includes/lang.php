@@ -56,8 +56,10 @@ function negotiateAcceptLanguage(string $accept, ?string $default = null): strin
 
 /**
  * Synchronizes `$_SESSION['lang']` with the authenticated user's persisted `{users}.lang_pref`.
- * If the user has an explicit preference, it overwrites any pre-login session language;
- * otherwise `$_SESSION['lang']` is cleared so `initLang()` re-negotiates from `Accept-Language`.
+ * - If the user has an explicit DB preference, it overwrites any pre-login session language.
+ * - Otherwise (`lang_pref` is NULL / Auto): preserve an explicit pre-login choice (`?lang=` or
+ *   language switcher) so signing in mid-flow does not flip the UI language, while clearing
+ *   auto-negotiated or legacy session values so `initLang()` re-negotiates from `Accept-Language`.
  */
 function syncSessionLangForUser(int $userId, ?object $db = null): void {
     if ($userId <= 0) {
@@ -77,13 +79,18 @@ function syncSessionLangForUser(int $userId, ?object $db = null): void {
             $pref = $st->fetchColumn();
             if (is_string($pref) && in_array($pref, SUPPORTED_LANGS, true)) {
                 $_SESSION['lang'] = $pref;
+                unset($_SESSION['lang_explicit']);
                 return;
             }
         }
     } catch (Throwable $e) {
         // Ignore DB errors when loading optional language preference.
     }
-    unset($_SESSION['lang']);
+    if (!empty($_SESSION['lang_explicit']) && isset($_SESSION['lang']) && in_array($_SESSION['lang'], SUPPORTED_LANGS, true)) {
+        unset($_SESSION['lang_explicit']);
+        return;
+    }
+    unset($_SESSION['lang'], $_SESSION['lang_explicit']);
 }
 
 function initLang(): void {
@@ -97,6 +104,11 @@ function initLang(): void {
     // Explicit lang change via ?lang= (session-only on GET; DB persistence uses CSRF-protected POST /api/v1/site/lang or /account)
     if (isset($_GET['lang']) && in_array($_GET['lang'], SUPPORTED_LANGS, true)) {
         $_SESSION['lang'] = $_GET['lang'];
+        if ($isLoggedIn) {
+            unset($_SESSION['lang_explicit']);
+        } else {
+            $_SESSION['lang_explicit'] = true;
+        }
         return;
     }
 
@@ -115,6 +127,7 @@ function initLang(): void {
                 $pref = $st->fetchColumn();
                 if (is_string($pref) && in_array($pref, SUPPORTED_LANGS, true)) {
                     $_SESSION['lang'] = $pref;
+                    unset($_SESSION['lang_explicit']);
                     return;
                 }
             }
@@ -124,6 +137,7 @@ function initLang(): void {
     // Fall back to browser language header (RFC 9110 q-weighted negotiation)
     $accept   = (string)($_SERVER['HTTP_ACCEPT_LANGUAGE'] ?? '');
     $_SESSION['lang'] = negotiateAcceptLanguage($accept);
+    unset($_SESSION['lang_explicit']);
 }
 
 function getLang(): string {

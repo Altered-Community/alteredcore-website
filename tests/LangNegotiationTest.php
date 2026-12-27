@@ -107,6 +107,26 @@ $_SESSION = ['lang' => 'fr'];
 syncSessionLangForUser(42, new LangTestFakeDb(null));
 $__out['sync_null_set'] = isset($_SESSION['lang']);
 
+// Explicit pre-login guest choice (?lang=fr) survives login into an Auto (NULL lang_pref) account
+$GLOBALS['__testUid'] = 0;
+$_SESSION = [];
+$_GET = ['lang' => 'fr'];
+$_SERVER['HTTP_ACCEPT_LANGUAGE'] = 'en-US,en;q=0.9';
+initLang();
+$__out['guest_explicit_flag'] = !empty($_SESSION['lang_explicit']);
+syncSessionLangForUser(42, new LangTestFakeDb(null));
+$__out['sync_null_keeps_explicit'] = $_SESSION['lang'] ?? null;
+$__out['sync_null_clears_flag']    = isset($_SESSION['lang_explicit']);
+
+// Explicit pre-login guest choice (?lang=fr) is still overridden when DB has explicit lang_pref='en'
+$GLOBALS['__testUid'] = 0;
+$_SESSION = [];
+$_GET = ['lang' => 'fr'];
+initLang();
+syncSessionLangForUser(42, new LangTestFakeDb('en'));
+$__out['sync_en_overrides_explicit'] = $_SESSION['lang'] ?? null;
+$__out['sync_en_clears_flag']        = isset($_SESSION['lang_explicit']);
+
 $_SESSION = ['lang' => 'fr'];
 syncSessionLangForUser(42, new LangTestFakeDb('xx'));
 $__out['sync_invalid_set'] = isset($_SESSION['lang']);
@@ -147,7 +167,12 @@ assertSame('en', $neg['tie_order'] ?? null, 'first tag wins equal q-value tie');
 assertSame('es', $neg['es_beats_fr'] ?? null, 'supported secondary language beats lower-q French');
 
 assertSame('en', $iso['data']['sync_en'] ?? null, 'syncSessionLangForUser applies persisted DB lang_pref over stale pre-login session lang');
-assertSame(false, $iso['data']['sync_null_set'] ?? null, 'syncSessionLangForUser clears stale session lang when DB lang_pref is NULL (Auto)');
+assertSame(false, $iso['data']['sync_null_set'] ?? null, 'syncSessionLangForUser clears stale auto-detected session lang when DB lang_pref is NULL (Auto)');
+assertSame(true, $iso['data']['guest_explicit_flag'] ?? null, 'initLang marks guest ?lang= selection as explicit');
+assertSame('fr', $iso['data']['sync_null_keeps_explicit'] ?? null, 'syncSessionLangForUser preserves explicit guest ?lang= choice when DB lang_pref is NULL (Auto)');
+assertSame(false, $iso['data']['sync_null_clears_flag'] ?? null, 'syncSessionLangForUser consumes lang_explicit flag after preserving guest choice');
+assertSame('en', $iso['data']['sync_en_overrides_explicit'] ?? null, 'syncSessionLangForUser overrides even explicit guest ?lang= when user has persisted DB lang_pref');
+assertSame(false, $iso['data']['sync_en_clears_flag'] ?? null, 'syncSessionLangForUser clears lang_explicit when applying persisted DB lang_pref');
 assertSame(false, $iso['data']['sync_invalid_set'] ?? null, 'syncSessionLangForUser clears stale session lang when DB lang_pref is unsupported');
 assertSame('fr', $iso['data']['sync_zero'] ?? null, 'syncSessionLangForUser ignores non-positive userId');
 assertSame('en', $iso['data']['init_guest_bilingual'] ?? null, 'initLang selects English for guest with Accept-Language: en-US,en;q=0.9,fr;q=0.5');
@@ -159,7 +184,7 @@ $cipherKey = 'lang-restore-test-key-32bytes!!!';
 $now       = 1750000000;
 $epoch     = str_repeat('a', 64);
 
-$kcSession = ['lang' => 'fr', 'csrf_token' => 'old-csrf'];
+$kcSession = ['lang' => 'fr', 'lang_explicit' => true, 'csrf_token' => 'old-csrf'];
 $kcCookies = [];
 $kcSeedMgr = new AuthSessionManager(
     ['ENCRYPTION_KEY' => $cipherKey, 'KC_URL' => 'https://auth.example.test', 'KC_REALM' => 'players'],
@@ -237,9 +262,10 @@ $kcMgrWithDb = new AuthSessionManager(
 $kcMgrWithDb->setRememberCookie(7);
 assertSame(true, $kcMgrWithDb->restoreKcSession(), 'restoreKcSession succeeds with valid kc_remember');
 assertSame(false, isset($kcSession['lang']), 'restoreKcSession clears stale pre-auth session lang so initLang loads DB lang_pref');
+assertSame(false, isset($kcSession['lang_explicit']), 'restoreKcSession clears stale lang_explicit flag');
 
 $rawLocalTok  = bin2hex(random_bytes(32));
-$localSession = ['lang' => 'fr', 'csrf_token' => 'old-csrf'];
+$localSession = ['lang' => 'fr', 'lang_explicit' => true, 'csrf_token' => 'old-csrf'];
 $localCookies = ['local_remember' => $rawLocalTok];
 $localDb = new class($now) {
     private int $now;
@@ -277,6 +303,7 @@ $localMgr = new AuthSessionManager(
 );
 assertSame(true, $localMgr->restoreLocalSession(), 'restoreLocalSession succeeds with valid local_remember');
 assertSame(false, isset($localSession['lang']), 'restoreLocalSession clears stale pre-auth session lang so initLang loads DB lang_pref');
+assertSame(false, isset($localSession['lang_explicit']), 'restoreLocalSession clears stale lang_explicit flag');
 
 // ── 3. Wiring guards across auth callbacks, spa-entry, lang.php, account.php ─
 

@@ -155,6 +155,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             ? strtolower($langMatch[1])
             : DEFAULT_LANG);
     $_SESSION['lang'] = $langPref ?: $browserLang;
+    unset($_SESSION['lang_explicit']);
     $newLang = getLang();
     $newUiLang = getUiLang();
     session_write_close();
