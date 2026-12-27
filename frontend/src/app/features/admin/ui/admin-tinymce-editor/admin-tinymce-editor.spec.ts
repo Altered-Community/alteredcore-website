@@ -6,7 +6,7 @@ import { ThemeService } from '../../../../core/theme/theme.service';
 import { AcOverlayService } from '../../../../ui/overlay';
 import { AdminApiService } from '../../core/admin-api.service';
 import type { AdminMediaFile, AdminShortcodeDef } from '../../core/admin.models';
-import { AdminTinymceEditor } from './admin-tinymce-editor';
+import { AdminTinymceEditor, resetTinyMceLoaderForTests } from './admin-tinymce-editor';
 
 interface MockDialogApi {
   getData(): Record<string, string | boolean>;
@@ -185,6 +185,7 @@ describe('AdminTinymceEditor', () => {
 
   beforeEach(() => {
     setRuntimeConfigForTests({ baseUrl: '/sub' });
+    resetTinyMceLoaderForTests();
     removeTinyMceScripts();
     delete tinyMceWindow().tinymce;
     document.documentElement.removeAttribute('data-theme');
@@ -201,7 +202,6 @@ describe('AdminTinymceEditor', () => {
     TestBed.resetTestingModule();
   });
 
-  // Runs before any test that resolves the module-level tinyMceLoadPromise so the existing-script path is exercised.
   it('reuses a pre-existing <script data-ac-tinymce> and removes it on error so loading can retry', async () => {
     const existing = document.createElement('script');
     existing.src = '/sub/js/tinymce/tinymce.min.js';
@@ -224,7 +224,6 @@ describe('AdminTinymceEditor', () => {
     fixture.destroy();
   });
 
-  // Also runs with tinyMceLoadPromise initially null (previous error reset it) and verifies retry + concurrent dedup.
   it('removes a failed <script data-ac-tinymce> on error, retries with a fresh script, and shares the in-flight load', async () => {
     configure();
     const firstFixture = TestBed.createComponent(AdminTinymceEditor);
