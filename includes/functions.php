@@ -1,6 +1,7 @@
 <?php
 require_once __DIR__ . '/db.php';
 require_once __DIR__ . '/url.php';
+require_once __DIR__ . '/lang.php';
 require_once __DIR__ . '/news-people.php';
 require_once __DIR__ . '/service-client.php';
 require_once __DIR__ . '/auth-session.php';
@@ -409,55 +410,6 @@ function validateSvgUpload(string $svg): bool {
     }
 
     return true;
-}
-
-function initLang(): void {
-    if (session_status() === PHP_SESSION_NONE) session_start();
-
-    // Validate the session first so stale session IDs neither read nor write DB preferences,
-    // while a valid kc_remember/local_remember cookie restores $_SESSION['user_id'] in time.
-    $userId     = kcCurrentUserId();
-    $isLoggedIn = $userId > 0;
-
-    // Explicit lang change via ?lang= (session-only on GET; DB persistence uses CSRF-protected POST /api/v1/site/lang or /account)
-    if (isset($_GET['lang']) && in_array($_GET['lang'], ['en', 'fr', 'es', 'it', 'de'], true)) {
-        $_SESSION['lang'] = $_GET['lang'];
-        return;
-    }
-
-    if (isset($_SESSION['lang'])) return;
-
-    // For logged-in users: load preference from DB (KC and local auth)
-    if ($isLoggedIn) {
-        try {
-            $st = getDB()->prepare(q("SELECT lang_pref FROM {users} WHERE id = :id"));
-            $st->execute([':id' => $userId]);
-            $pref = $st->fetchColumn();
-            if ($pref && in_array($pref, ['en', 'fr', 'es', 'it', 'de'], true)) {
-                $_SESSION['lang'] = $pref;
-                return;
-            }
-        } catch (Exception $e) { /* ignore */ }
-    }
-
-    // Fall back to browser language header
-    $accept   = $_SERVER['HTTP_ACCEPT_LANGUAGE'] ?? '';
-    $detected = DEFAULT_LANG;
-    foreach (['fr', 'es', 'it', 'de'] as $_bl) {
-        if (stripos($accept, $_bl) !== false) { $detected = $_bl; break; }
-    }
-    $_SESSION['lang'] = $detected;
-}
-
-function getLang(): string {
-    if (session_status() === PHP_SESSION_NONE) session_start();
-    return $_SESSION['lang'] ?? DEFAULT_LANG;
-}
-
-// UI lang : falls back to 'en' for languages without translation files (es, it, de)
-function getUiLang(): string {
-    $lang = getLang();
-    return in_array($lang, ['en', 'fr'], true) ? $lang : 'en';
 }
 
 function t(string $key): string {
