@@ -7,12 +7,15 @@ use std::io::Read;
 use std::path::Path;
 use std::sync::LazyLock;
 
-use regex::{Captures, Regex};
+use regex::Regex;
 
 use crate::dom::{self, Handle, Node, NodeData};
-use crate::html_util::{decode_html_entities, escape_go_template, escape_html, parse_php_int, youtube_video_id};
+use crate::html_util::{
+    decode_html_entities, escape_go_template, escape_shortcode_html, parse_php_int,
+    youtube_video_id,
+};
 use crate::newsletter::{NEWSLETTER_CONTENT_WIDTH, NewsletterConfig, NewsletterLang};
-use crate::shortcodes::parse_shortcode_attrs;
+use crate::shortcodes::{ShortcodeMatch, parse_shortcode_attrs, scan_shortcodes};
 
 static REL_SKIP_RE: LazyLock<Regex> =
     LazyLock::new(|| Regex::new(r"(?i)^(?:[a-z][a-z0-9+.-]*:|//|#|\{\{)").expect("valid regex"));
@@ -22,13 +25,6 @@ static HTTP_PREFIX_RE: LazyLock<Regex> =
     LazyLock::new(|| Regex::new(r"(?i)^https?://").expect("valid regex"));
 static MAILTO_RE: LazyLock<Regex> =
     LazyLock::new(|| Regex::new(r"(?i)^mailto:[^\s]+$").expect("valid regex"));
-static BTN_SC_RE: LazyLock<Regex> =
-    LazyLock::new(|| Regex::new(r"(?i)\[btn\s([^\]]+)\]").expect("valid regex"));
-static SECTION_TITLE_SC_RE: LazyLock<Regex> =
-    LazyLock::new(|| Regex::new(r"(?i)\[section-title\s([^\]]+)\]").expect("valid regex"));
-static CARD_DROP_SC_RE: LazyLock<Regex> = LazyLock::new(|| {
-    Regex::new(r"(?i)\[(?:card|altered-card|altered-card-unique)\s[^\]]*\]").expect("valid regex")
-});
 static COMPACT_STRIP_RE: LazyLock<Regex> =
     LazyLock::new(|| Regex::new(r"[\x00-\x20]+").expect("valid regex"));
 static DANGEROUS_STYLE_RE: LazyLock<Regex> = LazyLock::new(|| {
@@ -200,8 +196,8 @@ pub fn newsletter_button(url: &str, label: &str, config: &NewsletterConfig) -> S
         ),
         primary = config.palette.primary,
         on_primary = config.palette.on_primary,
-        href = escape_html(&abs),
-        label = escape_html(label),
+        href = escape_shortcode_html(&abs),
+        label = escape_shortcode_html(label),
     )
 }
 
@@ -215,26 +211,36 @@ pub fn newsletter_button(url: &str, label: &str, config: &NewsletterConfig) -> S
 ///
 /// Mirrors `newsletterEmailContent()` in `includes/newsletter_email.php`.
 pub fn render_newsletter_content(html: &str, config: &NewsletterConfig) -> String {
-    // 1. Expand email-compatible shortcodes & drop card shortcodes.
-    let step1 = BTN_SC_RE.replace_all(html, |caps: &Captures<'_>| {
-        let attrs = parse_shortcode_attrs(&caps[1]);
-        let url = attrs.get("url").map(String::as_str).unwrap_or("");
-        if url.is_empty() {
-            return String::new();
+    // 1. Expand email-compatible shortcodes & drop card shortcodes in a single HTML-aware pass.
+    let expanded = scan_shortcodes(html, |tag_lower, _raw, has_space, attr_str| {
+        if !has_space {
+            return ShortcodeMatch::NotMatched;
         }
-        let raw_text = attrs.get("text").map(String::as_str).unwrap_or(url);
-        let label = decode_html_entities(raw_text);
-        newsletter_button(url, &label, config)
+        match tag_lower {
+            "btn" if !attr_str.is_empty() => {
+                let attrs = parse_shortcode_attrs(attr_str);
+                let url = attrs.get("url").map(String::as_str).unwrap_or("");
+                if url.is_empty() {
+                    return ShortcodeMatch::Replaced(String::new());
+                }
+                let raw_text = attrs.get("text").map(String::as_str).unwrap_or(url);
+                let label = decode_html_entities(raw_text);
+                ShortcodeMatch::Replaced(newsletter_button(url, &label, config))
+            }
+            "section-title" if !attr_str.is_empty() => {
+                let attrs = parse_shortcode_attrs(attr_str);
+                let text = decode_html_entities(attrs.get("text").map(String::as_str).unwrap_or(""));
+                ShortcodeMatch::Replaced(format!("<h2>{}</h2>", escape_shortcode_html(&text)))
+            }
+            "card" | "altered-card" | "altered-card-unique" => {
+                ShortcodeMatch::Replaced(String::new())
+            }
+            _ => ShortcodeMatch::NotMatched,
+        }
     });
-    let step2 = SECTION_TITLE_SC_RE.replace_all(&step1, |caps: &Captures<'_>| {
-        let attrs = parse_shortcode_attrs(&caps[1]);
-        let text = decode_html_entities(attrs.get("text").map(String::as_str).unwrap_or(""));
-        format!("<h2>{}</h2>", escape_html(&text))
-    });
-    let step3 = CARD_DROP_SC_RE.replace_all(&step2, "");
 
     // 2. Parse HTML fragment into DOM.
-    let root = dom::parse_html_fragment(&step3);
+    let root = dom::parse_html_fragment(&expanded);
 
     // 3. Remove forbidden elements and their subtrees.
     remove_forbidden_elements(&root);

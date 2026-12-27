@@ -582,30 +582,20 @@ pub(super) fn extract_deck_id_for_meta(
     }
 }
 
-/// Fetch public deck preview OG/oEmbed metadata from Decks API (matching `features/rebuilder/spa-hooks.php` + `preview.php`).
-pub(super) async fn fetch_deck_route_meta(
-    state: &HostState,
+/// Parse DeckApi JSON into SSR OG/oEmbed route metadata.
+///
+/// Returns `None` for non-public decks (defense-in-depth alongside DeckApi auth) or decks with an
+/// empty name. Hashes `updatedAt` (falling back to `createdAt` when `updatedAt` is `null` or empty)
+/// to match `deck_image::deck_preview_version`.
+pub(crate) fn parse_deck_route_meta(
+    deck: &Value,
     deck_id: &str,
     lang: &str,
+    base_url: &str,
 ) -> Option<RouteMeta> {
-    let decks_base = state.config.services.decks_api_url.trim().trim_end_matches('/');
-    if decks_base.is_empty() {
+    if !deck.get("isPublic").and_then(Value::as_bool).unwrap_or(false) {
         return None;
     }
-    let url = format!("{decks_base}/api/decks/{deck_id}");
-    let resp = state
-        .http
-        .get(&url)
-        .header(header::ACCEPT, "application/json")
-        .header(header::ACCEPT_LANGUAGE, lang)
-        .timeout(std::time::Duration::from_secs(4))
-        .send()
-        .await
-        .ok()?;
-    if !resp.status().is_success() {
-        return None;
-    }
-    let deck: Value = resp.json().await.ok()?;
     let name = deck.get("name").and_then(Value::as_str)?.trim().to_string();
     if name.is_empty() {
         return None;
@@ -615,9 +605,6 @@ pub(super) async fn fetch_deck_route_meta(
         og_title: name,
         ..Default::default()
     };
-    if !deck.get("isPublic").and_then(Value::as_bool).unwrap_or(false) {
-        return Some(meta);
-    }
 
     let preview_lang = if matches!(lang, "en" | "fr" | "es" | "it" | "de") {
         lang
@@ -635,13 +622,17 @@ pub(super) async fn fetch_deck_route_meta(
 
     let updated = deck
         .get("updatedAt")
-        .or_else(|| deck.get("createdAt"))
         .and_then(Value::as_str)
+        .filter(|s| !s.is_empty())
+        .or_else(|| {
+            deck.get("createdAt")
+                .and_then(Value::as_str)
+                .filter(|s| !s.is_empty())
+        })
         .unwrap_or("");
     let ver = &hex::encode(Md5::digest(updated.as_bytes()))[..10];
     meta.image = format!(
-        "{}/api/cards/deck-image?id={deck_id}&lang={preview_lang}&v={ver}",
-        state.config.base_url
+        "{base_url}/api/cards/deck-image?id={deck_id}&lang={preview_lang}&v={ver}"
     );
 
     let author = deck
@@ -652,11 +643,38 @@ pub(super) async fn fetch_deck_route_meta(
         .filter(|s| !s.is_empty());
     if author.is_some() {
         meta.oembed_url = format!(
-            "{}/api/cards/deck-oembed?id={deck_id}&lang={preview_lang}",
-            state.config.base_url
+            "{base_url}/api/cards/deck-oembed?id={deck_id}&lang={preview_lang}"
         );
     }
     Some(meta)
+}
+
+/// Fetch public deck preview OG/oEmbed metadata from Decks API (matching `features/rebuilder/spa-hooks.php` + `preview.php`).
+pub(super) async fn fetch_deck_route_meta(
+    state: &HostState,
+    deck_id: &str,
+    lang: &str,
+) -> Option<RouteMeta> {
+    let decks_base = state.config.services.decks_api_url.trim().trim_end_matches('/');
+    if decks_base.is_empty() {
+        return None;
+    }
+    // Pass `trackView=false` so SSR OG fetches & social bots do not double-count deck views.
+    let url = format!("{decks_base}/api/decks/{deck_id}?trackView=false");
+    let resp = state
+        .http
+        .get(&url)
+        .header(header::ACCEPT, "application/json")
+        .header(header::ACCEPT_LANGUAGE, lang)
+        .timeout(std::time::Duration::from_secs(4))
+        .send()
+        .await
+        .ok()?;
+    if !resp.status().is_success() {
+        return None;
+    }
+    let deck: Value = resp.json().await.ok()?;
+    parse_deck_route_meta(&deck, deck_id, lang, &state.config.base_url)
 }
 
 pub(super) async fn load_banner_bg_image(db: Option<&crate::db::Database>) -> Option<String> {
@@ -811,5 +829,65 @@ mod tests {
             qr.as_deref(),
             Some("/pages/card?ref=ALT_CORE_B_AX_01_C&card_lang=fr")
         );
+    }
+
+    #[test]
+    fn parse_deck_route_meta_hashes_created_at_when_updated_at_null_and_blocks_private() {
+        let deck_id = "01960000-0000-7000-8000-000000000001";
+        let created = "2026-12-27T15:00:00Z";
+        let expected_created_ver = &hex::encode(Md5::digest(created.as_bytes()))[..10];
+        assert_ne!(expected_created_ver, "d41d8cd98f");
+
+        // Brand-new public deck with updatedAt: null must fall back to createdAt
+        let newly_created = serde_json::json!({
+            "name": "Fresh Axiom",
+            "isPublic": true,
+            "updatedAt": null,
+            "createdAt": created,
+            "stats": { "hero": { "name": "Sierra & Oddball" } },
+            "owner": { "pseudo": "Alice" }
+        });
+        let meta = parse_deck_route_meta(&newly_created, deck_id, "en", "").expect("public deck");
+        assert_eq!(meta.title, "Fresh Axiom");
+        assert_eq!(meta.description, "Sierra & Oddball");
+        assert_eq!(
+            meta.image,
+            format!("/api/cards/deck-image?id={deck_id}&lang=en&v={expected_created_ver}")
+        );
+        assert_eq!(
+            meta.oembed_url,
+            format!("/api/cards/deck-oembed?id={deck_id}&lang=en")
+        );
+
+        // Updated public deck hashes updatedAt
+        let updated = "2026-12-28T09:30:00Z";
+        let expected_updated_ver = &hex::encode(Md5::digest(updated.as_bytes()))[..10];
+        let edited = serde_json::json!({
+            "name": "Edited Axiom",
+            "isPublic": true,
+            "updatedAt": updated,
+            "createdAt": created
+        });
+        let meta_edited = parse_deck_route_meta(&edited, deck_id, "fr", "/sub").expect("edited deck");
+        assert_eq!(
+            meta_edited.image,
+            format!("/sub/api/cards/deck-image?id={deck_id}&lang=fr&v={expected_updated_ver}")
+        );
+
+        // Private deck (isPublic: false) returns None (defense-in-depth, zero title leak)
+        let private_deck = serde_json::json!({
+            "name": "Secret Tech",
+            "isPublic": false,
+            "updatedAt": null,
+            "createdAt": created
+        });
+        assert_eq!(parse_deck_route_meta(&private_deck, deck_id, "en", ""), None);
+
+        // Missing isPublic also returns None
+        let missing_flag = serde_json::json!({
+            "name": "Unflagged Deck",
+            "createdAt": created
+        });
+        assert_eq!(parse_deck_route_meta(&missing_flag, deck_id, "en", ""), None);
     }
 }

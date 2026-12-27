@@ -43,7 +43,10 @@ services:
       CDN_URL: "https://cdn.alteredcore.org"
       OWNERSHIP_API_URL: "${OWNERSHIP_API_URL:-http://ownership:8080}"
       OWNERSHIP_WEB_URL: ""
-      COLLECTION_API_URL: "http://ownership:8080"
+      # Local/CI stack only: `http://ownership:8080` is `docker/stack/ownership-mock` (which mocks
+      # physical collection CRUD for Playwright `rebuilder.spec.ts`). Real AlteredOwnership is a
+      # separate digital ownership ledger and must NEVER be used as COLLECTION_API_URL in Aspire/prod.
+      COLLECTION_API_URL: "${COLLECTION_API_URL:-http://ownership:8080}"
       BASE_URL: ""
       SITE_NAME: "AlteredCore"
       TRUSTED_PROXIES: "${TRUSTED_PROXIES:-127.0.0.1/32,10.0.0.0/8,172.16.0.0/12,192.168.0.0/16}"

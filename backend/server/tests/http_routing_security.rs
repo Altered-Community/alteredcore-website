@@ -934,3 +934,225 @@ async fn spa_shell_i18n_ui_lang_fallback_and_case_insensitive_query_lang() {
     let upper_html = body_string(upper_fr).await;
     assert!(upper_html.contains(r#"<html lang="fr""#));
 }
+
+#[tokio::test]
+async fn robots_txt_and_sitemap_xml_serve_public_crawler_routes() {
+    let state = make_state(
+        HashMap::from([("SITE_URL".into(), "https://altered.re".into())]),
+        HashMap::from([
+            ("features_disabled".into(), r#"["events"]"#.into()),
+            ("plugin_pages_hidden".into(), r#"["deck-vote"]"#.into()),
+        ]),
+    );
+    let app = build_router(state);
+
+    // 1. /robots.txt
+    let robots = app
+        .clone()
+        .oneshot(Request::get("/robots.txt").body(Body::empty()).unwrap())
+        .await
+        .unwrap();
+    assert_eq!(robots.status(), StatusCode::OK);
+    assert_eq!(
+        robots.headers().get(header::CONTENT_TYPE).unwrap(),
+        "text/plain; charset=UTF-8"
+    );
+    assert!(robots.headers().get("x-robots-tag").is_none());
+    let robots_body = body_string(robots).await;
+    assert!(robots_body.contains("User-agent: *"));
+    assert!(robots_body.contains("Disallow: /admin/"));
+    assert!(robots_body.contains("Disallow: /api/"));
+    assert!(robots_body.contains("Sitemap: https://altered.re/sitemap.xml"));
+    assert!(!robots_body.contains("localhost"));
+
+    // 2. /sitemap.xml
+    let sitemap = app
+        .clone()
+        .oneshot(Request::get("/sitemap.xml").body(Body::empty()).unwrap())
+        .await
+        .unwrap();
+    assert_eq!(sitemap.status(), StatusCode::OK);
+    assert_eq!(
+        sitemap.headers().get(header::CONTENT_TYPE).unwrap(),
+        "application/xml; charset=UTF-8"
+    );
+    assert!(sitemap.headers().get("x-robots-tag").is_none());
+    let xml = body_string(sitemap).await;
+    assert!(xml.starts_with("<?xml version=\"1.0\" encoding=\"UTF-8\"?>"));
+    assert!(xml.contains("<urlset xmlns=\"http://www.sitemaps.org/schemas/sitemap/0.9\">"));
+    assert!(xml.contains("<loc>https://altered.re/</loc>"));
+    assert!(xml.contains("<loc>https://altered.re/pages/news</loc>"));
+    assert!(xml.contains("<loc>https://altered.re/pages/cards</loc>"));
+    assert!(xml.contains("<loc>https://altered.re/pages/decks</loc>"));
+    assert!(xml.contains("<loc>https://altered.re/pages/rules</loc>"));
+    // Disabled / hidden / admin / auth / private pages must not be listed
+    assert!(!xml.contains("/pages/events"));
+    assert!(!xml.contains("/pages/deck-vote"));
+    assert!(!xml.contains("/pages/re-bga-json-download"));
+    assert!(!xml.contains("/pages/login"));
+    assert!(!xml.contains("/pages/account"));
+    assert!(!xml.contains("/pages/ownership"));
+    assert!(!xml.contains("/pages/collection"));
+    assert!(!xml.contains("/admin"));
+    assert!(!xml.contains("localhost"));
+
+    // 3. Without SITE_URL, Vary: Host is emitted and Host header is honored
+    let dynamic_state = make_state(HashMap::new(), HashMap::new());
+    let dynamic_app = build_router(dynamic_state);
+    let dyn_robots = dynamic_app
+        .clone()
+        .oneshot(
+            Request::get("/robots.txt")
+                .header(header::HOST, "website.altered.local.gd")
+                .body(Body::empty())
+                .unwrap(),
+        )
+        .await
+        .unwrap();
+    assert_eq!(dyn_robots.status(), StatusCode::OK);
+    assert_eq!(dyn_robots.headers().get(header::VARY).unwrap(), "Host");
+    let dyn_body = body_string(dyn_robots).await;
+    assert!(dyn_body.contains("Sitemap: http://website.altered.local.gd/sitemap.xml"));
+    assert!(!dyn_body.contains("localhost"));
+}
+
+#[tokio::test]
+async fn ssr_deck_meta_skips_view_count_hashes_created_at_and_guards_private_decks() {
+    use std::sync::Mutex;
+
+    use axum::Router;
+    use axum::extract::{Path, Query};
+    use axum::routing::get;
+    use md5::{Digest, Md5};
+    use serde_json::json;
+
+    type RecordedDeckQuery = (String, HashMap<String, String>);
+    let seen_queries: Arc<Mutex<Vec<RecordedDeckQuery>>> = Arc::new(Mutex::new(Vec::new()));
+    let seen_clone = Arc::clone(&seen_queries);
+
+    let created_at = "2026-12-27T15:00:00Z";
+    let expected_ver = hex::encode(Md5::digest(created_at.as_bytes()))[..10].to_string();
+    assert_ne!(expected_ver, "d41d8cd98f");
+
+    let pub_id = "01960000-0000-7000-8000-000000000001";
+    let priv_id = "01960000-0000-7000-8000-000000000002";
+
+    let mock_decks = Router::new().route(
+        "/api/decks/{id}",
+        get(
+            move |Path(id): Path<String>, Query(q): Query<HashMap<String, String>>| {
+                let seen = Arc::clone(&seen_clone);
+                async move {
+                    seen.lock().unwrap().push((id.clone(), q));
+                    if id == priv_id {
+                        axum::Json(json!({
+                            "id": id,
+                            "name": "Top Secret Private Deck",
+                            "isPublic": false,
+                            "updatedAt": null,
+                            "createdAt": created_at,
+                        }))
+                    } else {
+                        axum::Json(json!({
+                            "id": id,
+                            "name": "Fresh Public Axiom",
+                            "isPublic": true,
+                            "updatedAt": null,
+                            "createdAt": created_at,
+                            "stats": { "hero": { "name": "Sierra & Oddball" } },
+                            "owner": { "pseudo": "Alice" },
+                        }))
+                    }
+                }
+            },
+        ),
+    );
+    let decks_url = common::spawn_mock_server(mock_decks).await;
+
+    let dir = tempfile::tempdir().unwrap();
+    std::fs::create_dir_all(dir.path().join("frontend/dist")).unwrap();
+    std::fs::create_dir_all(dir.path().join("design-system/tokens")).unwrap();
+    std::fs::create_dir_all(dir.path().join("design-system/css/components")).unwrap();
+    std::fs::write(
+        dir.path().join("design-system/tokens/tokens.css"),
+        ":root { --ac-header-bg: #1a6fd9; --ac-color-bg-app: #f0f6ff; }\n",
+    )
+    .unwrap();
+    std::fs::write(
+        dir.path().join("frontend/dist/app-manifest.json"),
+        r#"{"version":2,"base":"browser/","js":["main-TEST1234.js"],"css":[],"preload":{}}"#,
+    )
+    .unwrap();
+
+    let state = make_state(
+        HashMap::from([
+            (
+                "AC_STATIC_DIR".into(),
+                dir.path().to_string_lossy().into_owned(),
+            ),
+            ("SITE_URL".into(), "https://altered.re".into()),
+            ("DECKS_API_URL".into(), decks_url),
+        ]),
+        HashMap::new(),
+    );
+    let app = build_router(state);
+
+    // 1. Newly created public deck: SSR passes trackView=false and hashes createdAt (not empty string)
+    let pub_resp = app
+        .clone()
+        .oneshot(
+            Request::get(format!("/pages/decks/{pub_id}"))
+                .body(Body::empty())
+                .unwrap(),
+        )
+        .await
+        .unwrap();
+    assert_eq!(pub_resp.status(), StatusCode::OK);
+    let pub_html = body_string(pub_resp).await;
+    assert!(pub_html.contains("Fresh Public Axiom"));
+    assert!(
+        pub_html.contains(&format!("/api/cards/deck-image?id={pub_id}&amp;lang=en&amp;v={expected_ver}")),
+        "expected og:image with createdAt hash v={expected_ver}, got:\n{pub_html}"
+    );
+    assert!(!pub_html.contains("v=d41d8cd98f"));
+
+    // 2. Private deck (defense-in-depth): SSR returns generic page without leaking private deck name
+    let priv_resp = app
+        .clone()
+        .oneshot(
+            Request::get(format!("/pages/decks/{priv_id}"))
+                .body(Body::empty())
+                .unwrap(),
+        )
+        .await
+        .unwrap();
+    assert_eq!(priv_resp.status(), StatusCode::OK);
+    let priv_html = body_string(priv_resp).await;
+    assert!(
+        !priv_html.contains("Top Secret Private Deck"),
+        "private deck name must never leak into SSR HTML"
+    );
+
+    // 3. oEmbed preview fetch also passes trackView=false
+    let oembed_resp = app
+        .clone()
+        .oneshot(
+            Request::get(format!("/api/cards/deck-oembed?id={pub_id}&lang=en"))
+                .body(Body::empty())
+                .unwrap(),
+        )
+        .await
+        .unwrap();
+    assert_eq!(oembed_resp.status(), StatusCode::OK);
+
+    // Every DeckApi fetch made by SSR / oEmbed must include trackView=false
+    let queries = seen_queries.lock().unwrap();
+    assert_eq!(queries.len(), 3, "expected 3 DeckApi calls: {queries:?}");
+    for (id, q) in queries.iter() {
+        assert_eq!(
+            q.get("trackView").map(String::as_str),
+            Some("false"),
+            "DeckApi call for {id} must pass trackView=false, got {q:?}"
+        );
+    }
+}

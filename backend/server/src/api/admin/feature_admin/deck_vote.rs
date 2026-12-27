@@ -453,7 +453,7 @@ pub(super) async fn refresh_deck_vote_decks(
         );
         let mut lang_map = serde_json::Map::new();
         for lang in ["fr", "en"] {
-            let url = format!("{base}/api/decks/{encoded_uuid}?locale={lang}");
+            let url = format!("{base}/api/decks/{encoded_uuid}?locale={lang}&trackView=false");
             if let Ok(resp) = client
                 .get(&url)
                 .header(header::ACCEPT, "application/json")

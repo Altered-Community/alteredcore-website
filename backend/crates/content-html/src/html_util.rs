@@ -82,6 +82,26 @@ pub fn escape_html_strict(input: &str) -> String {
     out
 }
 
+/// Strictly escape HTML special characters and neutralize shortcode delimiters (`[` / `]`) so
+/// values emitted inside shortcode HTML attributes or text nodes can never trigger another
+/// shortcode expansion pass.
+pub(crate) fn escape_shortcode_html(input: &str) -> String {
+    let mut out = String::with_capacity(input.len());
+    for ch in input.chars() {
+        match ch {
+            '&' => out.push_str("&amp;"),
+            '<' => out.push_str("&lt;"),
+            '>' => out.push_str("&gt;"),
+            '"' => out.push_str("&quot;"),
+            '\'' => out.push_str("&#039;"),
+            '[' => out.push_str("&#91;"),
+            ']' => out.push_str("&#93;"),
+            other => out.push(other),
+        }
+    }
+    out
+}
+
 /// Returns true if `slice` (starting with `b'&'`) begins with a syntactically valid HTML entity
 /// (`&#123;`, `&#x1F;`, or `&name;`), matching PHP's `double_encode = false` preservation.
 fn looks_like_html_entity(slice: &[u8]) -> bool {
@@ -172,5 +192,12 @@ pub(crate) fn parse_php_int(raw: Option<&str>, default: i32) -> i32 {
     if idx == start_digits {
         return 0;
     }
-    s[..idx].parse::<i32>().unwrap_or(0)
+    match s[..idx].parse::<i32>() {
+        Ok(n) => n,
+        Err(e) => match e.kind() {
+            std::num::IntErrorKind::PosOverflow => i32::MAX,
+            std::num::IntErrorKind::NegOverflow => i32::MIN,
+            _ => 0,
+        },
+    }
 }

@@ -234,7 +234,7 @@ pub(super) async fn fetch_deck_json(
     };
     let enc_id = raw_url_encode(deck_id);
     let enc_lang = raw_url_encode(lang);
-    let url = format!("{base}/api/decks/{enc_id}?locale={enc_lang}");
+    let url = format!("{base}/api/decks/{enc_id}?locale={enc_lang}&trackView=false");
 
     let res = if use_auth {
         authed_service_request(state, ctx, Method::GET, &url, None, 4).await
