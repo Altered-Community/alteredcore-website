@@ -1107,6 +1107,7 @@ async fn handle_account_save_preferences(
         negotiate_accept_language(&ctx.meta.accept_language, &state.config.default_lang);
     let new_lang = lang_pref.clone().unwrap_or(browser_lang);
     ctx.data.lang = Some(new_lang.clone());
+    ctx.data.lang_explicit = false;
     ctx.lang = new_lang.clone();
     ctx.dirty = true;
     let new_ui_lang = ctx.ui_lang();

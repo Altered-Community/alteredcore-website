@@ -14,7 +14,7 @@ use tracing::warn;
 use crate::auth::cipher::{random_hex, sha256_hex};
 use crate::auth::extractors::{
     ManagedSession, OptionalConnectInfo, OptionalSessionSlot, RequestMeta, ResolvedUser,
-    SessionContext,
+    SessionContext, sync_session_lang_for_user,
 };
 use crate::auth::session::{
     SessionData, build_expired_cookie, build_global_logout_cookie, build_http_cookie,
@@ -230,6 +230,8 @@ async fn restore_local_session(
         }
 
         session.csrf_token = None;
+        session.lang = None;
+        session.lang_explicit = false;
         session.clear_admin();
         session.local_logged_in = true;
         session.local_logged_in_at = now.max(logout_at + 1);
@@ -460,6 +462,7 @@ async fn start_local_session(
     ctx.data.local_logged_in = true;
     ctx.data.local_logged_in_at = login_ts;
     ctx.data.user_id = Some(user_id);
+    sync_session_lang_for_user(state, ctx, user_id).await;
     ctx.dirty = true;
     login_ts
 }

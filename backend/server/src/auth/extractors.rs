@@ -194,9 +194,10 @@ pub fn compute_client_ip_hash(
     sha256_hex(&ip)
 }
 
-/// RFC 9110 q-weighted `Accept-Language` negotiation matching `includes/functions.php::initLang()`.
+pub const SUPPORTED_LANGS: &[&str] = &["en", "fr", "es", "it", "de"];
+
+/// RFC 9110 q-weighted `Accept-Language` negotiation matching `includes/lang.php::negotiateAcceptLanguage()`.
 pub fn negotiate_accept_language(accept: &str, default_lang: &str) -> String {
-    const SUPPORTED: &[&str] = &["en", "fr", "es", "it", "de"];
     let mut best_lang = default_lang.to_string();
     let mut best_q = -1.0f64;
 
@@ -213,21 +214,87 @@ pub fn negotiate_accept_language(accept: &str, default_lang: &str) -> String {
             let trimmed = param.trim();
             if let Some((k, v)) = trimmed.split_once('=')
                 && k.trim().eq_ignore_ascii_case("q")
-                && let Ok(parsed) = v.trim().parse::<f64>()
             {
-                q = parsed;
+                if let Ok(parsed) = v.trim().parse::<f64>()
+                    && parsed.is_finite()
+                {
+                    q = parsed.clamp(0.0, 1.0);
+                }
                 break;
             }
         }
         if q <= 0.0 {
             continue;
         }
-        if SUPPORTED.contains(&primary) && q > best_q {
+        if SUPPORTED_LANGS.contains(&primary) && q > best_q {
             best_q = q;
             best_lang = primary.to_string();
         }
     }
     best_lang
+}
+
+/// Pure helper mirroring `includes/lang.php::syncSessionLangForUser()` so DB-backed and
+/// unit-test callers share identical precedence rules:
+/// 1. Explicit persisted DB `lang_pref` wins over any pre-login session language.
+/// 2. Otherwise (`NULL` / Auto / unsupported), preserve an explicit guest choice
+///    (`lang_explicit = true`) once and clear the flag.
+/// 3. Otherwise clear any stale auto-detected/legacy session language so `Accept-Language` applies.
+pub fn apply_synced_user_lang(
+    session: &mut SessionData,
+    db_pref: Option<&str>,
+    accept_language: &str,
+    default_lang: &str,
+) -> String {
+    if let Some(pref) = db_pref
+        && SUPPORTED_LANGS.contains(&pref)
+    {
+        session.lang = Some(pref.to_string());
+        session.lang_explicit = false;
+        return pref.to_string();
+    }
+    if session.lang_explicit
+        && let Some(existing) = session.lang.as_deref()
+        && SUPPORTED_LANGS.contains(&existing)
+    {
+        let kept = existing.to_string();
+        session.lang_explicit = false;
+        return kept;
+    }
+    session.lang = None;
+    session.lang_explicit = false;
+    negotiate_accept_language(accept_language, default_lang)
+}
+
+/// Synchronize session language after interactive login (Keycloak callback or local auth)
+/// with the authenticated user's persisted `{users}.lang_pref`.
+pub async fn sync_session_lang_for_user(
+    state: &HostState,
+    ctx: &mut SessionContext,
+    user_id: i64,
+) {
+    if user_id <= 0 {
+        return;
+    }
+    let db_pref: Option<String> = if let Some(ref db) = state.db {
+        let sql = db.q(sql!("SELECT lang_pref FROM {users} WHERE id = ? LIMIT 1"));
+        sqlx::query_scalar::<_, Option<String>>(&sql)
+            .bind(user_id)
+            .fetch_optional(db.pool())
+            .await
+            .ok()
+            .flatten()
+            .flatten()
+    } else {
+        None
+    };
+    ctx.lang = apply_synced_user_lang(
+        &mut ctx.data,
+        db_pref.as_deref(),
+        &ctx.meta.accept_language,
+        &state.config.default_lang,
+    );
+    ctx.dirty = true;
 }
 
 pub fn to_ui_lang(lang: &str) -> &'static str {
@@ -649,18 +716,19 @@ async fn resolve_request_lang(
     accept_language: &str,
     dirty: &mut bool,
 ) -> String {
-    const SUPPORTED: &[&str] = &["en", "fr", "es", "it", "de"];
     if let Some(ql) = query_lang
-        && SUPPORTED.contains(&ql)
+        && SUPPORTED_LANGS.contains(&ql)
     {
-        if session.lang.as_deref() != Some(ql) {
+        let want_explicit = user_id <= 0;
+        if session.lang.as_deref() != Some(ql) || session.lang_explicit != want_explicit {
             session.lang = Some(ql.to_string());
+            session.lang_explicit = want_explicit;
             *dirty = true;
         }
         return ql.to_string();
     }
     if let Some(ref existing) = session.lang
-        && SUPPORTED.contains(&existing.as_str())
+        && SUPPORTED_LANGS.contains(&existing.as_str())
     {
         return existing.clone();
     }
@@ -672,9 +740,10 @@ async fn resolve_request_lang(
             .bind(user_id)
             .fetch_optional(db.pool())
             .await
-            && SUPPORTED.contains(&pref.as_str())
+            && SUPPORTED_LANGS.contains(&pref.as_str())
         {
             session.lang = Some(pref.clone());
+            session.lang_explicit = false;
             *dirty = true;
             return pref;
         }
@@ -689,12 +758,92 @@ mod tests {
     #[test]
     fn accept_language_q_weighted_negotiation() {
         assert_eq!(
+            negotiate_accept_language("en-US,en;q=0.9,fr;q=0.5", "en"),
+            "en"
+        );
+        assert_eq!(
+            negotiate_accept_language("en-CA,en;q=0.9,fr-CA;q=0.8", "en"),
+            "en"
+        );
+        assert_eq!(
+            negotiate_accept_language("en-FR,en;q=0.9", "en"),
+            "en"
+        );
+        assert_eq!(
             negotiate_accept_language("de-DE;q=0.5, fr-FR;q=0.9, en;q=0.8", "en"),
             "fr"
         );
         assert_eq!(negotiate_accept_language("ja-JP, zh;q=0.8", "en"), "en");
         assert_eq!(negotiate_accept_language("fr;q=0, es;q=0.7", "en"), "es");
+        assert_eq!(negotiate_accept_language("fr;q=0", "en"), "en");
+        assert_eq!(negotiate_accept_language("en;q=0.8, fr;q=0.8", "fr"), "en");
+        assert_eq!(
+            negotiate_accept_language("pt-BR, es-ES;q=0.7, fr;q=0.5", "en"),
+            "es"
+        );
+        assert_eq!(negotiate_accept_language("fr;q=1.5, en;q=1.0", "en"), "fr");
+        assert_eq!(negotiate_accept_language("en;q=1.0, fr;q=1.5", "en"), "en");
+        assert_eq!(negotiate_accept_language("fr;q=NaN, en;q=0.9", "en"), "fr");
         assert_eq!(negotiate_accept_language("", "fr"), "fr");
+    }
+
+    #[test]
+    fn sync_user_lang_precedence_and_explicit_guest_choice() {
+        // Explicit DB lang_pref overrides stale session language
+        let mut s = SessionData {
+            lang: Some("fr".into()),
+            lang_explicit: false,
+            ..Default::default()
+        };
+        assert_eq!(apply_synced_user_lang(&mut s, Some("en"), "fr-FR", "en"), "en");
+        assert_eq!(s.lang.as_deref(), Some("en"));
+        assert!(!s.lang_explicit);
+
+        // Explicit DB lang_pref overrides even explicit pre-login guest choice
+        let mut s = SessionData {
+            lang: Some("fr".into()),
+            lang_explicit: true,
+            ..Default::default()
+        };
+        assert_eq!(apply_synced_user_lang(&mut s, Some("en"), "fr-FR", "en"), "en");
+        assert_eq!(s.lang.as_deref(), Some("en"));
+        assert!(!s.lang_explicit);
+
+        // Auto (NULL lang_pref) preserves explicit pre-login guest choice and consumes flag
+        let mut s = SessionData {
+            lang: Some("fr".into()),
+            lang_explicit: true,
+            ..Default::default()
+        };
+        assert_eq!(
+            apply_synced_user_lang(&mut s, None, "en-US,en;q=0.9", "en"),
+            "fr"
+        );
+        assert_eq!(s.lang.as_deref(), Some("fr"));
+        assert!(!s.lang_explicit);
+
+        // Auto (NULL lang_pref) clears non-explicit/stale session language and negotiates Accept-Language
+        let mut s = SessionData {
+            lang: Some("fr".into()),
+            lang_explicit: false,
+            ..Default::default()
+        };
+        assert_eq!(
+            apply_synced_user_lang(&mut s, None, "en-US,en;q=0.9,fr;q=0.5", "en"),
+            "en"
+        );
+        assert_eq!(s.lang, None);
+        assert!(!s.lang_explicit);
+
+        // Unsupported DB lang_pref treated as Auto
+        let mut s = SessionData {
+            lang: Some("fr".into()),
+            lang_explicit: false,
+            ..Default::default()
+        };
+        assert_eq!(apply_synced_user_lang(&mut s, Some("xx"), "es-ES", "en"), "es");
+        assert_eq!(s.lang, None);
+        assert!(!s.lang_explicit);
     }
 
     #[test]

@@ -14,7 +14,7 @@ use tracing::warn;
 use crate::auth::cipher::{constant_time_eq, random_hex};
 use crate::auth::extractors::{
     ManagedSession, OptionalConnectInfo, OptionalSessionSlot, RequestMeta, ResolvedUser,
-    SessionContext,
+    SessionContext, sync_session_lang_for_user,
 };
 use crate::auth::session::{
     KcRememberPayload, REMEMBER_TTL_SECS, SessionData, build_expired_cookie,
@@ -733,8 +733,10 @@ async fn restore_kc_session(
         (em, un)
     };
 
-    // Clear pre-auth CSRF & admin flags on restore (RAA-029).
+    // Clear pre-auth CSRF, stale guest language, & admin flags on restore (RAA-029).
     session.csrf_token = None;
+    session.lang = None;
+    session.lang_explicit = false;
     session.clear_admin();
     session.kc_logged_in = true;
     session.kc_logged_in_at = now.max(global_logout_at + 1);
@@ -1097,6 +1099,7 @@ pub async fn handle_callback(
     ctx.data.kc_username = Some(username);
     ctx.data
         .set_kc_id_token(&state.cipher, tokens.id_token.as_deref());
+    sync_session_lang_for_user(&state, &mut ctx, local_user_id).await;
     ctx.dirty = true;
 
     let mut resp = redirect_302(&return_url);

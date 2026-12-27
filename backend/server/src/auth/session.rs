@@ -20,6 +20,10 @@ pub const SESSION_CLEANUP_BATCH_SIZE: u64 = 1000;
 pub const SESSION_CLEANUP_MAX_BATCHES: usize = 100;
 pub const SESSION_CAS_MAX_RETRIES: usize = 6;
 
+fn is_false(b: &bool) -> bool {
+    !*b
+}
+
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
 pub struct FlashMessage {
     pub msg: String,
@@ -36,6 +40,8 @@ pub struct SessionData {
     pub csrf_token: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub lang: Option<String>,
+    #[serde(default, skip_serializing_if = "is_false")]
+    pub lang_explicit: bool,
 
     // Primary user ID
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -276,6 +282,7 @@ impl SessionData {
         SessionData {
             csrf_token: pick!(csrf_token),
             lang: pick!(lang),
+            lang_explicit: pick!(lang_explicit),
             user_id: pick!(user_id),
             kc_logged_in: pick!(kc_logged_in),
             kc_logged_in_at: pick!(kc_logged_in_at),

@@ -446,3 +446,108 @@ async fn anonymous_get_is_lazy_and_does_not_persist_session_or_cookie() {
     assert!(extract_set_cookie(&boot, &cookie_name).is_some());
     assert_eq!(map.read().await.len(), 2);
 }
+
+#[tokio::test]
+async fn lang_explicit_flag_distinguishes_guest_vs_authenticated_choices() {
+    let state = make_state(HashMap::new(), HashMap::new());
+    let cookie_name = state.config.session_cookie_name();
+    let app = build_router(Arc::clone(&state));
+    let now = unix_now();
+
+    // 1. Guest ?lang=fr marks session.lang_explicit = true
+    let guest_q = app
+        .clone()
+        .oneshot(
+            Request::get("/api/v1/site/home?lang=fr")
+                .header(header::ACCEPT_LANGUAGE, "en-US,en;q=0.9")
+                .body(Body::empty())
+                .unwrap(),
+        )
+        .await
+        .unwrap();
+    assert_eq!(guest_q.status(), StatusCode::OK);
+    let guest_tok = extract_set_cookie(&guest_q, &cookie_name).expect("guest session cookie");
+    let loaded = state.sessions.load(&guest_tok, now).await.expect("guest session saved");
+    assert_eq!(loaded.lang.as_deref(), Some("fr"));
+    assert!(loaded.lang_explicit);
+
+    // 2. Guest POST /api/v1/site/lang keeps lang_explicit = true
+    let boot = app
+        .clone()
+        .oneshot(
+            Request::get("/api/v1/site/bootstrap")
+                .header(header::COOKIE, format!("{cookie_name}={guest_tok}"))
+                .body(Body::empty())
+                .unwrap(),
+        )
+        .await
+        .unwrap();
+    let boot_json: Value = serde_json::from_str(&body_string(boot).await).unwrap();
+    let csrf = boot_json["csrf"].as_str().unwrap().to_string();
+
+    let guest_post = app
+        .clone()
+        .oneshot(
+            Request::builder()
+                .method(Method::POST)
+                .uri("/api/v1/site/lang")
+                .header(header::COOKIE, format!("{cookie_name}={guest_tok}"))
+                .header("x-csrf-token", &csrf)
+                .header(header::CONTENT_TYPE, "application/json")
+                .body(Body::from(r#"{"lang":"de"}"#))
+                .unwrap(),
+        )
+        .await
+        .unwrap();
+    assert_eq!(guest_post.status(), StatusCode::OK);
+    let loaded = state.sessions.load(&guest_tok, now).await.expect("guest session updated");
+    assert_eq!(loaded.lang.as_deref(), Some("de"));
+    assert!(loaded.lang_explicit);
+
+    // 3. Authenticated user POST /api/v1/site/lang and ?lang= clear lang_explicit
+    let user_tok = SessionStore::generate_token();
+    let mut user_sess = SessionData {
+        user_id: Some(7),
+        local_logged_in: true,
+        local_logged_in_at: now,
+        local_username: Some("player7".into()),
+        lang: Some("fr".into()),
+        lang_explicit: true,
+        ..Default::default()
+    };
+    let user_csrf = user_sess.ensure_csrf_token();
+    state.sessions.save(&user_tok, &user_sess, now + 3600).await.unwrap();
+
+    let auth_post = app
+        .clone()
+        .oneshot(
+            Request::builder()
+                .method(Method::POST)
+                .uri("/api/v1/site/lang")
+                .header(header::COOKIE, format!("{cookie_name}={user_tok}"))
+                .header("x-csrf-token", &user_csrf)
+                .header(header::CONTENT_TYPE, "application/json")
+                .body(Body::from(r#"{"lang":"es"}"#))
+                .unwrap(),
+        )
+        .await
+        .unwrap();
+    assert_eq!(auth_post.status(), StatusCode::OK);
+    let loaded = state.sessions.load(&user_tok, now).await.expect("user session updated");
+    assert_eq!(loaded.lang.as_deref(), Some("es"));
+    assert!(!loaded.lang_explicit);
+
+    let auth_q = app
+        .oneshot(
+            Request::get("/api/v1/site/home?lang=it")
+                .header(header::COOKIE, format!("{cookie_name}={user_tok}"))
+                .body(Body::empty())
+                .unwrap(),
+        )
+        .await
+        .unwrap();
+    assert_eq!(auth_q.status(), StatusCode::OK);
+    let loaded = state.sessions.load(&user_tok, now).await.expect("user session updated via query");
+    assert_eq!(loaded.lang.as_deref(), Some("it"));
+    assert!(!loaded.lang_explicit);
+}

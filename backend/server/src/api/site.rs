@@ -66,11 +66,12 @@ async fn handle_lang(
         return ApiError::bad_request("Unsupported language").into_response();
     }
 
+    let user_id = ctx.user_id();
     ctx.data.lang = Some(lang.to_string());
+    ctx.data.lang_explicit = user_id <= 0;
     ctx.lang = lang.to_string();
     ctx.dirty = true;
 
-    let user_id = ctx.user_id();
     if user_id > 0
         && let Some(ref db) = state.db
     {
