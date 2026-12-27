@@ -3330,7 +3330,7 @@
     "admin.communityBuilders.imageHint": "Recommended: square thumbnail or screenshot (JPG, PNG, WebP or GIF — max 5 MB).",
     "admin.communityBuilders.sectionDeckbuilder": "Deck editor integration",
     "admin.communityBuilders.fieldDeckUrl": "Deck editor URL",
-    "admin.communityBuilders.deckUrlHint": "URL to open a deck in this tool. Use {deck_id} as the placeholder for the deck UUID.",
+    "admin.communityBuilders.deckUrlHint": "URL to open a deck in this tool. Use {$INTERPOLATION} as the placeholder for the deck UUID.",
     "admin.communityBuilders.fieldDeckLogo": "“Edit” dropdown logo",
     "admin.communityBuilders.deckLogoHint": "Small logo shown next to the tool name (e.g. 32×32 px icon). Uses an external link icon by default.",
     "admin.communityBuilders.fieldDeckEnabled": "Show in Edit menu",

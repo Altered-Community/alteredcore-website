@@ -1,6 +1,6 @@
 // Checks src/locale/messages.en.json against messages extracted from the sources
 // (`ng extract-i18n` -> dist/i18n/messages.json, French).
-import { readFileSync } from 'node:fs';
+import { globSync, readFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
@@ -18,6 +18,21 @@ for (const [id, text] of Object.entries(source)) {
 }
 for (const id of Object.keys(en)) {
   if (!(id in source)) errors.push(`${id}: translation of a message that no longer exists`);
+}
+
+// Angular reads literal braces in a template's i18n message as an ICU expression and throws NG0702 when the view is
+// created: the whole page stays blank. `$localize` messages are plain text and may have them.
+const withoutPlaceholders = (text) => text.replace(/\{\$[A-Za-z0-9_]+\}/g, '');
+const literalBraces = (text) => /\{(?![^{},]*,\s*(?:plural|select|selectordinal)\s*,)[^{}]*\}/.test(
+  // ICU cases (`=1 {one}`, `other {…}`) are not literal braces: only messages that are no ICU expression are checked
+  /,\s*(?:plural|select|selectordinal)\s*,/.test(text) ? '' : withoutPlaceholders(text),
+);
+const templates = globSync('src/app/**/*.{html,ts}', { cwd: root, exclude: (f) => String(f.name ?? f).endsWith('.spec.ts') })
+  .map((file) => readFileSync(join(root, file), 'utf8'));
+for (const [id, text] of Object.entries(source)) {
+  if (!literalBraces(text) && !literalBraces(en[id] ?? '')) continue;
+  const inTemplate = new RegExp(`i18n(?:-[\\w-]+)?="[^"]*@@${id.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}"`);
+  if (templates.some((t) => inTemplate.test(t))) errors.push(`${id}: literal braces in a template message, interpolate them (« ${text} »)`);
 }
 
 if (errors.length) {
