@@ -222,7 +222,7 @@ pub(super) async fn get_uniques_format(
             .decks_api_maintenance_key
             .trim()
             .is_empty();
-    let manifest_url = admin.state.config.services.formats_manifest_url.clone();
+    let manifest_url = admin.state.config.services.public_formats_manifest_url();
     let manifest = fetch_formats_manifest(&admin.state).await;
     let in_manifest = manifest.as_ref().is_some_and(|list| {
         list.iter()
@@ -326,7 +326,12 @@ pub(super) async fn save_uniques_format(
                 }
             }
             Err(err) => {
-                json!({ "ok": false, "season": Value::Null, "error": err.to_string() })
+                tracing::warn!(error = %err, "DeckApi Frontier season sync failed");
+                json!({
+                    "ok": false,
+                    "season": Value::Null,
+                    "error": "Unable to reach DeckApi.",
+                })
             }
         }
     } else {

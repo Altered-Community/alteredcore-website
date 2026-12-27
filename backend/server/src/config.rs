@@ -178,6 +178,7 @@ pub struct ServiceUrls {
     pub tournaments_api_url: String,
     pub tournaments_api_key: String,
     pub formats_manifest_url: String,
+    pub formats_manifest_public_url: Option<String>,
     pub translate_url: String,
     pub translate_api_key: String,
     pub listmonk_url: String,
@@ -223,6 +224,7 @@ impl fmt::Debug for ServiceUrls {
             .field("tournaments_api_url", &self.tournaments_api_url)
             .field("tournaments_api_key", &"[REDACTED]")
             .field("formats_manifest_url", &self.formats_manifest_url)
+            .field("formats_manifest_public_url", &self.formats_manifest_public_url)
             .field("translate_url", &self.translate_url)
             .field("translate_api_key", &"[REDACTED]")
             .field("listmonk_url", &self.listmonk_url)
@@ -278,6 +280,26 @@ impl ServiceUrls {
         pick_public(&self.uniques_api_public_url, &self.uniques_api_url)
     }
 
+    /// Publicly safe URL for the formats manifest shown in the admin UI.
+    ///
+    /// Prefers an explicit `FORMATS_MANIFEST_PUBLIC_URL` override; otherwise returns
+    /// `FORMATS_MANIFEST_URL` only when it targets a public host/port (never exposing raw
+    /// internal Docker/private container addresses such as `http://altered-s3:8333/...`).
+    pub fn public_formats_manifest_url(&self) -> Option<String> {
+        if let Some(ref public_url) = self.formats_manifest_public_url {
+            let trimmed = public_url.trim();
+            if !trimmed.is_empty() {
+                return Some(trimmed.to_string());
+            }
+        }
+        let raw = self.formats_manifest_url.trim();
+        if !raw.is_empty() && is_public_display_url(raw) {
+            Some(raw.to_string())
+        } else {
+            None
+        }
+    }
+
     /// Proxied upstream services (`/api/v1/services/{service}/*`).
     /// Never exposed directly to browsers.
     pub fn proxy_targets(&self) -> HashMap<&'static str, String> {
@@ -305,6 +327,10 @@ impl ServiceUrls {
         let trimmed = raw.trim().trim_end_matches('/');
         (!trimmed.is_empty()).then(|| trimmed.to_string())
     }
+}
+
+fn is_public_display_url(raw: &str) -> bool {
+    safe_http::validate_url_syntax(raw, &safe_http::SafeHttpPolicy::strict()).is_ok()
 }
 
 fn pick_public(public_url: &Option<String>, internal_url: &str) -> String {
@@ -548,6 +574,10 @@ impl AppConfig {
                 &["FORMATS_MANIFEST_URL", "AC_FORMATS_MANIFEST_URL"],
                 "https://altered-reunion-formats-prod.s3.fr-par.scw.cloud/manifest.json",
             ),
+            formats_manifest_public_url: get(&[
+                "FORMATS_MANIFEST_PUBLIC_URL",
+                "AC_FORMATS_MANIFEST_PUBLIC_URL",
+            ]),
             translate_url: get_or(&["TRANSLATE_URL", "AC_TRANSLATE_URL"], ""),
             translate_api_key: get_or(&["TRANSLATE_API_KEY", "AC_TRANSLATE_API_KEY"], ""),
             listmonk_url: get_or(&["LISTMONK_URL", "AC_LISTMONK_URL"], ""),
@@ -774,6 +804,43 @@ mod tests {
             "https://cardapi.altered.re"
         );
         assert_eq!(empty_cfg.services.public_uniques(), "https://search.altered.re");
+        assert_eq!(
+            empty_cfg.services.public_formats_manifest_url().as_deref(),
+            Some("https://altered-reunion-formats-prod.s3.fr-par.scw.cloud/manifest.json")
+        );
+
+        let internal_manifest = AppConfig::from_map(&HashMap::from([(
+            "FORMATS_MANIFEST_URL".into(),
+            "http://altered-s3:8333/altered-reunion-formats/manifest.json".into(),
+        )]))
+        .unwrap();
+        assert_eq!(internal_manifest.services.public_formats_manifest_url(), None);
+
+        let loopback_manifest = AppConfig::from_map(&HashMap::from([(
+            "FORMATS_MANIFEST_URL".into(),
+            "http://127.0.0.1:8333/manifest.json".into(),
+        )]))
+        .unwrap();
+        assert_eq!(loopback_manifest.services.public_formats_manifest_url(), None);
+
+        let overridden_manifest = AppConfig::from_map(&HashMap::from([
+            (
+                "FORMATS_MANIFEST_URL".into(),
+                "http://altered-s3:8333/altered-reunion-formats/manifest.json".into(),
+            ),
+            (
+                "FORMATS_MANIFEST_PUBLIC_URL".into(),
+                "https://formats.altered.local.gd/manifest.json".into(),
+            ),
+        ]))
+        .unwrap();
+        assert_eq!(
+            overridden_manifest
+                .services
+                .public_formats_manifest_url()
+                .as_deref(),
+            Some("https://formats.altered.local.gd/manifest.json")
+        );
     }
 
     #[test]

@@ -365,8 +365,16 @@ pub async fn handle_deck_image(
         }
     }
 
-    let Ok(deck) = serde_json::from_value::<DeckInput>(deck_json) else {
-        return deck_image_fail(StatusCode::INTERNAL_SERVER_ERROR, "Image unavailable");
+    let deck = match serde_json::from_value::<DeckInput>(deck_json) {
+        Ok(d) => d,
+        Err(err) => {
+            tracing::warn!(
+                error = %err,
+                deck_id = id,
+                "failed to deserialize DeckApi response into DeckInput"
+            );
+            return deck_image_fail(StatusCode::INTERNAL_SERVER_ERROR, "Image unavailable");
+        }
     };
 
     // Expired cache revalidation fast-path

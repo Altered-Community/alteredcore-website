@@ -461,10 +461,11 @@ pub async fn handle_source_art(
     {
         Ok(r) => r,
         Err(err) => {
+            tracing::warn!(error = %err, reference, "CardApi source-art request failed");
             return cr_error_response(
                 StatusCode::BAD_GATEWAY,
                 "cardapi_unreachable",
-                &format!("Unable to reach CardApi: {err}"),
+                "Unable to reach CardApi",
             );
         }
     };

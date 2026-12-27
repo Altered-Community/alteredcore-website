@@ -1,4 +1,4 @@
-use std::collections::{HashMap, HashSet};
+use std::collections::{BTreeMap, HashSet};
 use std::sync::Arc;
 
 use axum::http::{Method, StatusCode};
@@ -20,11 +20,24 @@ use super::{
     unique_card_v2_as_ownership_item,
 };
 
+fn account_item_sort_key(item: &Value) -> (&str, bool) {
+    let reference = item
+        .get("cardReference")
+        .and_then(Value::as_str)
+        .or_else(|| item.get("reference").and_then(Value::as_str))
+        .unwrap_or("");
+    let is_foil = item
+        .get("isFoil")
+        .and_then(Value::as_bool)
+        .unwrap_or(false);
+    (reference, is_foil)
+}
+
 /// The owned Uniques that match the page's filters. They are applied by SearchApi because the
 /// Ownership API does not know the characteristics of a Unique.
 async fn fetch_owned_uniques(
     state: &HostState,
-    owned: &HashMap<String, i64>,
+    owned: &BTreeMap<String, i64>,
     query: &MultiQuery,
     locale: &str,
 ) -> reqwest::Result<Vec<Value>> {
@@ -48,13 +61,15 @@ async fn fetch_owned_uniques(
     }
 
     let cards = state.search.cards_by_refs(&refs, &filters).await?;
-    Ok(cards
+    let mut items: Vec<Value> = cards
         .iter()
         .filter_map(|card| {
             let quantity = *owned.get(&card.reference)?;
             Some(unique_card_v2_as_ownership_item(card, quantity, locale))
         })
-        .collect())
+        .collect();
+    items.sort_by(|a, b| account_item_sort_key(a).cmp(&account_item_sort_key(b)));
+    Ok(items)
 }
 
 /// Cards described by [`hydrate_cards`].
@@ -436,7 +451,7 @@ pub async fn handle_ownership_search(
                     sets.push(s);
                 }
             }
-            let mut owned_candidates: HashMap<String, i64> = HashMap::new();
+            let mut owned_candidates: BTreeMap<String, i64> = BTreeMap::new();
             for it in all_arr {
                 let ref_str = it
                     .get("reference")
@@ -488,6 +503,7 @@ pub async fn handle_ownership_search(
     items = filter_items_by_cost_relation(items, parse_cost_relation(query));
     items = filter_items_by_name(items, query.scalar("name"));
     items = filter_items_by_out_of_faction(items, parse_out_of_faction(query));
+    items.sort_by(|a, b| account_item_sort_key(a).cmp(&account_item_sort_key(b)));
 
     let payload = paginate_account_items(items, page, per_page, degraded);
     (StatusCode::OK, axum::Json(payload)).into_response()
@@ -495,6 +511,7 @@ pub async fn handle_ownership_search(
 
 #[cfg(test)]
 mod tests {
+    use std::collections::HashMap;
     use std::sync::Mutex;
 
     use axum::Router;
@@ -603,11 +620,21 @@ mod tests {
     #[tokio::test]
     async fn owned_uniques_are_asked_by_batches() {
         let (state, upstream) = state_with_upstream().await;
-        let owned: HashMap<String, i64> =
+        let owned: BTreeMap<String, i64> =
             (0..450).map(|i| (format!("ALT_CORE_B_AX_04_U_{i}"), i)).collect();
         let query = MultiQuery::parse(Some("name=kelon"));
         let items = fetch_owned_uniques(&state, &owned, &query, "en").await.unwrap();
         assert_eq!(items.len(), 450);
+        let returned_refs: Vec<&str> = items
+            .iter()
+            .map(|item| item["reference"].as_str().unwrap())
+            .collect();
+        let mut expected_refs = returned_refs.clone();
+        expected_refs.sort_unstable();
+        assert_eq!(
+            returned_refs, expected_refs,
+            "owned uniques must be returned in deterministic lexicographical order"
+        );
         for item in &items {
             let reference = item["reference"].as_str().unwrap();
             assert_eq!(item["quantity"].as_i64(), owned.get(reference).copied());

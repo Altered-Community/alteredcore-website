@@ -304,7 +304,8 @@ pub fn deck_preview_version(deck: &DeckInput) -> String {
     let ts = deck
         .updated_at
         .as_deref()
-        .or(deck.created_at.as_deref())
+        .filter(|s| !s.is_empty())
+        .or_else(|| deck.created_at.as_deref().filter(|s| !s.is_empty()))
         .unwrap_or("");
     md5_hex(ts)[..10].to_owned()
 }

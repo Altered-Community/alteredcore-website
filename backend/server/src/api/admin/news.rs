@@ -960,10 +960,17 @@ async fn handle_translate(
         target,
         format: TranslateFormat::Html,
     };
-    let translated = client
-        .translate(&req)
-        .await
-        .map_err(|err| admin_error(StatusCode::BAD_GATEWAY, &err.to_string(), "translate_failed"))?;
+    let translated = client.translate(&req).await.map_err(|err| {
+        let public_msg = match &err {
+            integrations::TranslateError::Transport(_)
+            | integrations::TranslateError::ClientInit(_) => {
+                tracing::warn!(error = %err, "LibreTranslate request failed");
+                "Translation service is currently unreachable.".to_string()
+            }
+            other => other.to_string(),
+        };
+        admin_error(StatusCode::BAD_GATEWAY, &public_msg, "translate_failed")
+    })?;
     Ok(Json(json!({ "translated": translated })))
 }
 

@@ -1495,3 +1495,221 @@ async fn tournament_detail_rejects_non_numeric_id_and_maps_upstream_400_to_400()
         .unwrap();
     assert_eq!(upstream_400.status(), StatusCode::BAD_REQUEST);
 }
+
+#[tokio::test]
+async fn deck_image_and_oembed_succeed_when_deckapi_emits_null_format_and_nullable_card_fields() {
+    let deck_id = "01960000-0000-7000-8000-000000000077";
+    let mock_decks = Router::new().route(
+        "/api/decks/{id}",
+        get(|Path(id): Path<String>| async move {
+            axum::Json(json!({
+                "id": id,
+                "name": "No-Format Deck",
+                "format": null,
+                "isPublic": true,
+                "user": [],
+                "createdAt": "2026-06-01T12:00:00+00:00",
+                "updatedAt": null,
+                "owner": { "pseudo": "Alice" },
+                "stats": {
+                    "totalCards": 3,
+                    "hero": {
+                        "reference": "ALT_CORE_B_AX_01_C",
+                        "name": null
+                    }
+                },
+                "cards": [
+                    {
+                        "cardReference": "ALT_CORE_B_AX_05_C",
+                        "quantity": 3,
+                        "name": null,
+                        "cardTypeReference": null,
+                        "mainCost": null,
+                        "recallCost": null,
+                        "oceanPower": null,
+                        "mountainPower": null,
+                        "forestPower": null
+                    }
+                ]
+            }))
+        }),
+    );
+    let decks_url = spawn_mock_server(mock_decks).await;
+
+    let state = make_public_state(
+        HashMap::from([("DECKS_API_URL".into(), decks_url)]),
+        HashMap::new(),
+    );
+    let app = build_router(state);
+
+    // 1. GET /api/cards/deck-oembed preserves author_name when format is null
+    let oembed_resp = app
+        .clone()
+        .oneshot(
+            Request::get(format!("/api/cards/deck-oembed?id={deck_id}&lang=en"))
+                .body(Body::empty())
+                .unwrap(),
+        )
+        .await
+        .unwrap();
+    assert_eq!(oembed_resp.status(), StatusCode::OK);
+    let oembed = body_json(oembed_resp).await;
+    assert_eq!(oembed["title"], "No-Format Deck");
+    assert_eq!(oembed["author_name"], "by Alice");
+
+    // 2. GET /api/cards/deck-image returns 200 JPEG (never 500)
+    let img_resp = app
+        .oneshot(
+            Request::get(format!("/api/cards/deck-image?id={deck_id}&lang=en"))
+                .body(Body::empty())
+                .unwrap(),
+        )
+        .await
+        .unwrap();
+    assert_eq!(img_resp.status(), StatusCode::OK);
+    assert_eq!(
+        img_resp
+            .headers()
+            .get(header::CONTENT_TYPE)
+            .and_then(|v| v.to_str().ok()),
+        Some("image/jpeg")
+    );
+    let jpeg = body_bytes(img_resp).await;
+    assert!(
+        jpeg.len() > 3 && jpeg[0] == 0xFF && jpeg[1] == 0xD8 && jpeg[2] == 0xFF,
+        "expected valid JPEG bytes, got {} bytes",
+        jpeg.len()
+    );
+}
+
+#[tokio::test]
+async fn ownership_search_ordering_is_deterministic_across_pages_and_empty_past_last_page() {
+    // SearchApi returns requested Uniques in reverse order to verify BFF sorts deterministically.
+    let mock_search = Router::new().route(
+        "/api/v2/search",
+        post(|Form(form): Form<FormPairs>| async move {
+            let mut refs: Vec<String> = form
+                .into_iter()
+                .filter_map(|(k, v)| (k == "ref[]").then_some(v))
+                .collect();
+            refs.reverse();
+            let cards: Vec<Value> = refs
+                .into_iter()
+                .map(|r| {
+                    json!({
+                        "reference": r,
+                        "name": { "en_US": "Owned Unique" },
+                        "faction": { "code": "AX", "name": "Axiom" },
+                        "set": { "reference": "CORE", "name": "Core" },
+                        "cardType": { "reference": "CHARACTER" },
+                        "mainCost": 2,
+                    })
+                })
+                .collect();
+            axum::Json(json!({ "iter": { "total": cards.len() }, "cards": cards }))
+        }),
+    );
+    let search_url = spawn_mock_server(mock_search).await;
+
+    // Ownership API alternates non-unique order between requests to prove BFF stabilizes pagination.
+    let call_num = Arc::new(AtomicUsize::new(0));
+    let cn = Arc::clone(&call_num);
+    let mock_ownership = Router::new().route(
+        "/api/collection",
+        get(move |uri: axum::http::Uri| {
+            let cn = Arc::clone(&cn);
+            async move {
+                let q = uri.query().unwrap_or("");
+                let is_unfiltered = !q.contains("faction") && !q.contains("rarity");
+                if is_unfiltered {
+                    axum::Json(json!([
+                        { "cardReference": "ALT_CORE_B_AX_09_U_30", "quantity": 1, "isUnique": true },
+                        { "cardReference": "ALT_CORE_B_AX_09_U_10", "quantity": 1, "isUnique": true },
+                        { "cardReference": "ALT_CORE_B_AX_09_U_20", "quantity": 1, "isUnique": true }
+                    ]))
+                } else {
+                    let n = cn.fetch_add(1, Ordering::SeqCst);
+                    let mut commons = vec![
+                        json!({ "cardReference": "ALT_CORE_B_AX_02_C", "quantity": 2, "faction": "AX", "rarity": "COMMON" }),
+                        json!({ "cardReference": "ALT_CORE_B_AX_01_C", "quantity": 3, "faction": "AX", "rarity": "COMMON" }),
+                    ];
+                    if n % 2 == 1 {
+                        commons.reverse();
+                    }
+                    axum::Json(Value::Array(commons))
+                }
+            }
+        }),
+    );
+    let ownership_url = spawn_mock_server(mock_ownership).await;
+
+    let state = make_public_state(
+        HashMap::from([
+            ("KC_URL".into(), "https://auth.example.test".into()),
+            ("KC_REALM".into(), "players".into()),
+            ("KC_CLIENT_ID".into(), "main-site".into()),
+            ("OWNERSHIP_API_URL".into(), ownership_url),
+            ("UNIQUES_API_URL".into(), search_url),
+        ]),
+        HashMap::new(),
+    );
+    let (cookie, _) = seed_session(
+        &state,
+        kc_user_session(21, "sub-owner-page", "owner-page@example.com"),
+    )
+    .await;
+    let app = build_router(state);
+
+    let expected_all = vec![
+        "ALT_CORE_B_AX_01_C",
+        "ALT_CORE_B_AX_02_C",
+        "ALT_CORE_B_AX_09_U_10",
+        "ALT_CORE_B_AX_09_U_20",
+        "ALT_CORE_B_AX_09_U_30",
+    ];
+
+    // Paginate through all 3 pages twice and verify identical, duplicate-free, sorted slices.
+    for _ in 0..2 {
+        let mut collected = Vec::new();
+        for page in 1..=3 {
+            let resp = app
+                .clone()
+                .oneshot(
+                    Request::get(format!(
+                        "/api/cards/ownership-search?faction[]=AX&page={page}&itemsPerPage=2&locale=en"
+                    ))
+                    .header(header::COOKIE, &cookie)
+                    .body(Body::empty())
+                    .unwrap(),
+                )
+                .await
+                .unwrap();
+            assert_eq!(resp.status(), StatusCode::OK);
+            let body = body_json(resp).await;
+            assert_eq!(body["totalItems"], 5);
+            assert_eq!(body["lastPage"], 3);
+            for item in body["member"].as_array().unwrap() {
+                collected.push(item["reference"].as_str().unwrap().to_string());
+            }
+        }
+        assert_eq!(collected, expected_all);
+    }
+
+    // Requesting past lastPage returns empty member (never repeats page 3)
+    let past_end = app
+        .oneshot(
+            Request::get(
+                "/api/cards/ownership-search?faction[]=AX&page=4&itemsPerPage=2&locale=en",
+            )
+            .header(header::COOKIE, &cookie)
+            .body(Body::empty())
+            .unwrap(),
+        )
+        .await
+        .unwrap();
+    assert_eq!(past_end.status(), StatusCode::OK);
+    let past_json = body_json(past_end).await;
+    assert_eq!(past_json["totalItems"], 5);
+    assert_eq!(past_json["lastPage"], 3);
+    assert!(past_json["member"].as_array().unwrap().is_empty());
+}

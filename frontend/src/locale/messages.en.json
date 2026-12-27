@@ -3151,6 +3151,7 @@
     "admin.tournamentSettings.apiUrlHelp": "Base URL of GameApi (https:// required when configured here). Reads (tournament list, standings) use the logged-in admin's own session — this key is not involved in them.",
     "admin.tournamentSettings.apiUrlLabel": "GameApi base URL",
     "admin.tournamentSettings.apiUrlManagedHint": "Managed by server configuration (TOURNAMENTS_API_URL). Clear the server variable to edit here.",
+    "admin.tournamentSettings.apiUrlManagedPlaceholder": "Managed by server configuration (TOURNAMENTS_API_URL)",
     "admin.tournamentSettings.apiUrlPlaceholder": "https://gameapi.example.com",
     "admin.tournamentSettings.clearApiKeyLabel": "Clear saved adjustment key",
     "admin.tournamentSettings.errInvalidKey": "Invalid API key: control characters are not allowed.",
