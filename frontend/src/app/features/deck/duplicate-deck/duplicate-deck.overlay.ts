@@ -2,7 +2,7 @@ import { Component, DestroyRef, effect, inject, signal, untracked } from '@angul
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { AuthSession } from '../../../core/host/auth-session';
 import { DeckStore } from '../../shared/domain/deck-store';
-import { MAX_DECK_NAME_LENGTH } from '../../shared/domain/models';
+import { MAX_DECK_NAME_LENGTH, clampDeckName } from '../../shared/domain/models';
 import { AcButton } from '../../../ui/buttons';
 import { AcInput } from '../../../ui/fields';
 import { AcBreakpointService } from '../../../ui/layout.services';
@@ -17,10 +17,10 @@ export function clampDuplicateName(baseName: string, suggested: string): string 
   if (suggested.startsWith(base)) {
     const suffix = suggested.slice(base.length);
     if (suffix.length < MAX_DECK_NAME_LENGTH) {
-      return `${base.slice(0, MAX_DECK_NAME_LENGTH - suffix.length).trimEnd()}${suffix}`;
+      return `${clampDeckName(base, MAX_DECK_NAME_LENGTH - suffix.length).trimEnd()}${suffix}`;
     }
   }
-  return suggested.slice(0, MAX_DECK_NAME_LENGTH);
+  return clampDeckName(suggested);
 }
 
 /**
@@ -77,12 +77,12 @@ export class DuplicateDeckOverlay {
   }
 
   protected onNameChange(value: string): void {
-    this.name.set(value.slice(0, MAX_DECK_NAME_LENGTH));
+    this.name.set(clampDeckName(value));
   }
 
   submit(): void {
     if (this.busy() || this.reading() || this.unreadable()) return;
-    const name = this.name().trim().slice(0, MAX_DECK_NAME_LENGTH);
+    const name = clampDeckName(this.name().trim());
     if (!name) {
       this.error.set($localize`:@@deck.duplicate.nameRequired:Nom requis.`);
       return;

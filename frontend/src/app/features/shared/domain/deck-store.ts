@@ -27,6 +27,7 @@ import {
   type DeckWrite,
   type HydratedLine,
   MAX_DECK_NAME_LENGTH,
+  clampDeckName,
   deckLines,
   localizedText,
 } from './models';
@@ -506,9 +507,9 @@ export class DeckStore {
     const raw = $localize`:@@core.deckStore.copyName:${base}:name: (copie)`;
     const max = MAX_DECK_NAME_LENGTH;
     if (raw.length <= max) return raw;
-    const trimmed = base.slice(0, Math.max(0, base.length - (raw.length - max))).trimEnd();
+    const trimmed = clampDeckName(base, base.length - (raw.length - max)).trimEnd();
     const at = raw.indexOf(base);
-    return at >= 0 ? `${raw.slice(0, at)}${trimmed}${raw.slice(at + base.length)}` : raw.slice(0, max);
+    return at >= 0 ? `${raw.slice(0, at)}${trimmed}${raw.slice(at + base.length)}` : clampDeckName(raw);
   }
 
   /** Copies the open deck into a new private guest deck (this browser) and returns its id. */

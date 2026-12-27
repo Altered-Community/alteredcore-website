@@ -3,6 +3,7 @@ import { TestBed } from '@angular/core/testing';
 import { Subject } from 'rxjs';
 import { AuthSession } from '../../../core/host/auth-session';
 import { DeckStore } from '../../shared/domain/deck-store';
+import { clampDeckName } from '../../shared/domain/models';
 import { AcOverlayRef } from '../../../ui/overlay';
 import { DuplicateDeckOverlay, MAX_DECK_NAME_LENGTH, clampDuplicateName } from './duplicate-deck.overlay';
 
@@ -13,6 +14,13 @@ describe('DuplicateDeckOverlay', () => {
     expect(clamped.length).toBe(MAX_DECK_NAME_LENGTH);
     expect(clamped.endsWith(' (copie)')).toBe(true);
     expect(clampDuplicateName('Short', 'Short (copie)')).toBe('Short (copie)');
+  });
+
+  it('never cuts an emoji in half: the decks API refuses a lone surrogate', () => {
+    const base = `${'A'.repeat(141)}😀😀😀😀`;
+    expect(clampDuplicateName(base, `${base} (copie)`)).toBe(`${'A'.repeat(141)} (copie)`);
+    expect(clampDeckName(`${'A'.repeat(149)}😀`)).toBe('A'.repeat(149));
+    expect(clampDeckName(`${'A'.repeat(148)}😀`)).toBe(`${'A'.repeat(148)}😀`);
   });
 
   it('guards dismiss and disables Cancel while duplicate() is in flight, clamping submitted names (WND-034, WND-061)', () => {

@@ -1,7 +1,7 @@
 import { Component, computed, inject, signal } from '@angular/core';
 import { heroArtSources } from '../domain/card-art';
 import { bgaTag, heroOnBga, visibleFormats, type FormatInfo } from '../domain/formats';
-import { MAX_DECK_NAME_LENGTH, type DeckFormat, type DeckHero } from '../domain/models';
+import { MAX_DECK_NAME_LENGTH, clampDeckName, type DeckFormat, type DeckHero } from '../domain/models';
 import { AcButton } from '../../../ui/buttons';
 import { AcInput, AcRadioCard, AcSegmented, AcTextarea } from '../../../ui/fields';
 import { AcBreakpointService } from '../../../ui/layout.services';
@@ -65,7 +65,7 @@ export class DeckSettingsOverlay {
   }
 
   save(): void {
-    const name = this.name().trim().slice(0, MAX_DECK_NAME_LENGTH);
+    const name = clampDeckName(this.name().trim());
     if (!name) return;
     this.ref.close({
       name,
