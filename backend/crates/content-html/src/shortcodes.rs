@@ -188,9 +188,15 @@ where
                     out.push_str(&html[i..tag_end]);
                     i = tag_end;
                     continue;
-                } else if !bytes[i + 1..].contains(&b'>') {
-                    no_more_gt = true;
                 }
+                if bytes[i + 1..].contains(&b'>') {
+                    // A quote left open swallows everything up to the end of the document, exactly
+                    // as in a browser: keep it verbatim. Carrying on from the next `<` would scan
+                    // the same tail again and again (quadratic on `<a <a <a ... ">`).
+                    out.push_str(&html[i..]);
+                    break;
+                }
+                no_more_gt = true;
             }
         }
 

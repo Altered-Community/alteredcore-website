@@ -961,7 +961,7 @@ async fn robots_txt_and_sitemap_xml_serve_public_crawler_routes() {
     let robots_body = body_string(robots).await;
     assert!(robots_body.contains("User-agent: *"));
     assert!(robots_body.contains("Disallow: /admin/"));
-    assert!(robots_body.contains("Disallow: /api/"));
+    assert!(robots_body.contains("Disallow: /api/v1/admin/"));
     assert!(robots_body.contains("Sitemap: https://altered.re/sitemap.xml"));
     assert!(!robots_body.contains("localhost"));
 

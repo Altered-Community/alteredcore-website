@@ -516,5 +516,15 @@ fn altered_card_dimensions_are_clamped_and_malformed_inputs_stay_linear() {
     assert_eq!(render_shortcodes(&repeated_sc, &ctx), repeated_sc);
     let repeated_tags = "<a title=\"".repeat(5_000);
     assert_eq!(render_shortcodes(&repeated_tags, &ctx), repeated_tags);
+
+    // One quote left open after many tags: every `<` used to rescan the whole tail.
+    let open_quote = format!("{}\">[btn url=\"/x\" text=\"X\"]", "<a ".repeat(100_000));
+    let started = std::time::Instant::now();
+    assert!(render_shortcodes(&open_quote, &ctx) == open_quote, "the open tag must be kept verbatim");
+    assert!(
+        started.elapsed() < std::time::Duration::from_secs(5),
+        "unclosed quote took {:?}",
+        started.elapsed()
+    );
 }
 

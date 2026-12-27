@@ -59,6 +59,10 @@ pub struct SitemapCmsPage {
 }
 
 /// Pure `/robots.txt` body generator.
+///
+/// Only the private namespaces are disallowed. The public `/api/` must stay crawlable: search
+/// engines render the Angular pages, whose content comes from `/api/v1/*` and `/api/{domain}/*`,
+/// and link-preview bots that honour `robots.txt` fetch `og:image` from `/api/cards/deck-image`.
 pub fn render_robots_txt(site_url: &str, base_url: &str) -> String {
     let base = base_url.trim_end_matches('/');
     let site = site_url.trim_end_matches('/');
@@ -66,9 +70,9 @@ pub fn render_robots_txt(site_url: &str, base_url: &str) -> String {
         "User-agent: *\n\
          Allow: /\n\
          Disallow: {base}/admin/\n\
-         Disallow: {base}/api/\n\
-         Disallow: {base}/papi/\n\
          Disallow: {base}/auth/\n\
+         Disallow: {base}/api/admin/\n\
+         Disallow: {base}/api/v1/admin/\n\
          \n\
          Sitemap: {site}/sitemap.xml\n"
     )
@@ -306,15 +310,36 @@ mod tests {
         let body = render_robots_txt("https://altered.re", "");
         assert!(body.contains("User-agent: *\n"));
         assert!(body.contains("Disallow: /admin/\n"));
-        assert!(body.contains("Disallow: /api/\n"));
-        assert!(body.contains("Disallow: /papi/\n"));
         assert!(body.contains("Disallow: /auth/\n"));
+        assert!(body.contains("Disallow: /api/admin/\n"));
+        assert!(body.contains("Disallow: /api/v1/admin/\n"));
         assert!(body.contains("Sitemap: https://altered.re/sitemap.xml\n"));
 
         let sub = render_robots_txt("https://altered.re/sub", "/sub");
         assert!(sub.contains("Disallow: /sub/admin/\n"));
-        assert!(sub.contains("Disallow: /sub/api/\n"));
+        assert!(sub.contains("Disallow: /sub/api/v1/admin/\n"));
         assert!(sub.contains("Sitemap: https://altered.re/sub/sitemap.xml\n"));
+    }
+
+    #[test]
+    fn robots_txt_keeps_page_data_and_link_previews_crawlable() {
+        let body = render_robots_txt("https://altered.re", "");
+        let disallowed: Vec<&str> = body
+            .lines()
+            .filter_map(|line| line.strip_prefix("Disallow: "))
+            .collect();
+        for path in [
+            "/pages/decks",
+            "/api/v1/site/bootstrap",
+            "/api/v1/services/decks/api/decks/public",
+            "/api/cards/deck-image?id=1&lang=en&v=2",
+            "/api/cards/deck-oembed?id=1&lang=en",
+        ] {
+            assert!(
+                !disallowed.iter().any(|prefix| path.starts_with(prefix)),
+                "{path} must stay crawlable"
+            );
+        }
     }
 
     #[test]
