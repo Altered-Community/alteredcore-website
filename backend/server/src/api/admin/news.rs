@@ -262,58 +262,65 @@ const NEWS_PEOPLE_MAX_CHARS: usize = 500;
 const NEWS_CONTENT_MAX_BYTES: usize = 65_535;
 const NEWS_SLUG_BASE_MAX_CHARS: usize = 240;
 
-fn validate_news_fields(
-    title_en: &str,
-    title_fr: &str,
-    content_en: &str,
-    content_fr: &str,
-    excerpt_en: Option<&str>,
-    excerpt_fr: Option<&str>,
-    youtube_url: Option<&str>,
-    image: Option<&str>,
-    authors: Option<&str>,
-    translators: Option<&str>,
-    errors: &mut Vec<String>,
-) {
-    if title_en.is_empty() {
+struct NewsValidationInput<'a> {
+    title_en: &'a str,
+    title_fr: &'a str,
+    content_en: &'a str,
+    content_fr: &'a str,
+    excerpt_en: Option<&'a str>,
+    excerpt_fr: Option<&'a str>,
+    youtube_url: Option<&'a str>,
+    image: Option<&'a str>,
+    authors: Option<&'a str>,
+    translators: Option<&'a str>,
+}
+
+fn validate_news_fields(input: &NewsValidationInput<'_>, errors: &mut Vec<String>) {
+    if input.title_en.is_empty() {
         errors.push("English title is required.".to_string());
-    } else if title_en.chars().count() > NEWS_TITLE_MAX_CHARS {
+    } else if input.title_en.chars().count() > NEWS_TITLE_MAX_CHARS {
         errors.push(format!(
             "English title: {NEWS_TITLE_MAX_CHARS} characters at most."
         ));
     }
-    if title_fr.is_empty() {
+    if input.title_fr.is_empty() {
         errors.push("French title is required.".to_string());
-    } else if title_fr.chars().count() > NEWS_TITLE_MAX_CHARS {
+    } else if input.title_fr.chars().count() > NEWS_TITLE_MAX_CHARS {
         errors.push(format!(
             "French title: {NEWS_TITLE_MAX_CHARS} characters at most."
         ));
     }
-    if content_en.trim().is_empty() {
+    if input.content_en.trim().is_empty() {
         errors.push("English content is required.".to_string());
-    } else if content_en.len() > NEWS_CONTENT_MAX_BYTES {
+    } else if input.content_en.len() > NEWS_CONTENT_MAX_BYTES {
         errors.push(format!(
             "English content exceeds the maximum size ({NEWS_CONTENT_MAX_BYTES} bytes)."
         ));
     }
-    if content_fr.trim().is_empty() {
+    if input.content_fr.trim().is_empty() {
         errors.push("French content is required.".to_string());
-    } else if content_fr.len() > NEWS_CONTENT_MAX_BYTES {
+    } else if input.content_fr.len() > NEWS_CONTENT_MAX_BYTES {
         errors.push(format!(
             "French content exceeds the maximum size ({NEWS_CONTENT_MAX_BYTES} bytes)."
         ));
     }
-    if excerpt_en.is_some_and(|e| e.chars().count() > NEWS_EXCERPT_MAX_CHARS) {
+    if input
+        .excerpt_en
+        .is_some_and(|e| e.chars().count() > NEWS_EXCERPT_MAX_CHARS)
+    {
         errors.push(format!(
             "English excerpt: {NEWS_EXCERPT_MAX_CHARS} characters at most."
         ));
     }
-    if excerpt_fr.is_some_and(|e| e.chars().count() > NEWS_EXCERPT_MAX_CHARS) {
+    if input
+        .excerpt_fr
+        .is_some_and(|e| e.chars().count() > NEWS_EXCERPT_MAX_CHARS)
+    {
         errors.push(format!(
             "French excerpt: {NEWS_EXCERPT_MAX_CHARS} characters at most."
         ));
     }
-    if let Some(yt) = youtube_url {
+    if let Some(yt) = input.youtube_url {
         if !is_safe_http_url(yt) {
             errors.push("YouTube URL must be a valid http(s) URL.".to_string());
         } else if yt.chars().count() > NEWS_URL_MAX_CHARS {
@@ -322,17 +329,26 @@ fn validate_news_fields(
             ));
         }
     }
-    if image.is_some_and(|i| i.chars().count() > NEWS_URL_MAX_CHARS) {
+    if input
+        .image
+        .is_some_and(|i| i.chars().count() > NEWS_URL_MAX_CHARS)
+    {
         errors.push(format!(
             "Image path: {NEWS_URL_MAX_CHARS} characters at most."
         ));
     }
-    if authors.is_some_and(|a| a.chars().count() > NEWS_PEOPLE_MAX_CHARS) {
+    if input
+        .authors
+        .is_some_and(|a| a.chars().count() > NEWS_PEOPLE_MAX_CHARS)
+    {
         errors.push(format!(
             "Authors: {NEWS_PEOPLE_MAX_CHARS} characters at most."
         ));
     }
-    if translators.is_some_and(|t| t.chars().count() > NEWS_PEOPLE_MAX_CHARS) {
+    if input
+        .translators
+        .is_some_and(|t| t.chars().count() > NEWS_PEOPLE_MAX_CHARS)
+    {
         errors.push(format!(
             "Translators: {NEWS_PEOPLE_MAX_CHARS} characters at most."
         ));
@@ -445,16 +461,18 @@ async fn save_news_impl(
     };
 
     validate_news_fields(
-        &title_en,
-        &title_fr,
-        &content_en_sanitized,
-        &content_fr_sanitized,
-        excerpt_en.as_deref(),
-        excerpt_fr.as_deref(),
-        youtube_url.as_deref(),
-        new_image.as_deref(),
-        authors.as_deref(),
-        translators.as_deref(),
+        &NewsValidationInput {
+            title_en: &title_en,
+            title_fr: &title_fr,
+            content_en: &content_en_sanitized,
+            content_fr: &content_fr_sanitized,
+            excerpt_en: excerpt_en.as_deref(),
+            excerpt_fr: excerpt_fr.as_deref(),
+            youtube_url: youtube_url.as_deref(),
+            image: new_image.as_deref(),
+            authors: authors.as_deref(),
+            translators: translators.as_deref(),
+        },
         &mut errors,
     );
 
@@ -1417,7 +1435,7 @@ async fn delete_rss(
 mod tests {
     use super::{
         NEWS_CONTENT_MAX_BYTES, NEWS_EXCERPT_MAX_CHARS, NEWS_SLUG_BASE_MAX_CHARS,
-        NEWS_TITLE_MAX_CHARS, bounded_news_slug_base, validate_news_fields,
+        NEWS_TITLE_MAX_CHARS, NewsValidationInput, bounded_news_slug_base, validate_news_fields,
     };
 
     #[test]
@@ -1426,16 +1444,18 @@ mod tests {
         let ok_excerpt = "E".repeat(NEWS_EXCERPT_MAX_CHARS);
         let mut ok_errors = Vec::new();
         validate_news_fields(
-            &ok_title,
-            &ok_title,
-            "<p>ok</p>",
-            "<p>ok</p>",
-            Some(&ok_excerpt),
-            Some(&ok_excerpt),
-            Some("https://www.youtube.com/watch?v=abc"),
-            Some("uploads/news/a.webp"),
-            Some("Alice"),
-            Some("Bob"),
+            &NewsValidationInput {
+                title_en: &ok_title,
+                title_fr: &ok_title,
+                content_en: "<p>ok</p>",
+                content_fr: "<p>ok</p>",
+                excerpt_en: Some(&ok_excerpt),
+                excerpt_fr: Some(&ok_excerpt),
+                youtube_url: Some("https://www.youtube.com/watch?v=abc"),
+                image: Some("uploads/news/a.webp"),
+                authors: Some("Alice"),
+                translators: Some("Bob"),
+            },
             &mut ok_errors,
         );
         assert!(ok_errors.is_empty(), "expected no errors, got {ok_errors:?}");
@@ -1443,18 +1463,21 @@ mod tests {
         let long_title = "T".repeat(NEWS_TITLE_MAX_CHARS + 1);
         let long_excerpt = "E".repeat(NEWS_EXCERPT_MAX_CHARS + 1);
         let long_content = "x".repeat(NEWS_CONTENT_MAX_BYTES + 1);
+        let long_youtube = format!("https://youtube.com/{}", "a".repeat(500));
         let mut errors = Vec::new();
         validate_news_fields(
-            &long_title,
-            &long_title,
-            &long_content,
-            &long_content,
-            Some(&long_excerpt),
-            Some(&long_excerpt),
-            Some(&format!("https://youtube.com/{}", "a".repeat(500))),
-            None,
-            None,
-            None,
+            &NewsValidationInput {
+                title_en: &long_title,
+                title_fr: &long_title,
+                content_en: &long_content,
+                content_fr: &long_content,
+                excerpt_en: Some(&long_excerpt),
+                excerpt_fr: Some(&long_excerpt),
+                youtube_url: Some(&long_youtube),
+                image: None,
+                authors: None,
+                translators: None,
+            },
             &mut errors,
         );
         assert_eq!(errors.len(), 7, "expected 7 length errors, got {errors:?}");
