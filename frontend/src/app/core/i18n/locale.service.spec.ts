@@ -158,11 +158,69 @@ describe('LocaleService & cardLocale', () => {
     http.verify();
   });
 
-  it('selectLanguage rolls back selection cleanly on HTTP error and on concurrent switch', async () => {
+  it('selectLanguage falls back to ?lang= navigation when POST /api/v1/site/lang fails while online', async () => {
+    const replaced: string[] = [];
     const fakeDoc = {
       documentElement: { lang: 'fr' },
       getElementById: () => null,
-      defaultView: { location: { pathname: '/', search: '', hash: '', reload: () => undefined, replace: () => undefined } },
+      defaultView: {
+        navigator: { onLine: true },
+        location: {
+          pathname: '/pages/cards',
+          search: '?lang=fr&faction=LY',
+          hash: '#top',
+          reload: () => undefined,
+          replace: (url: string) => replaced.push(url),
+        },
+      },
+    };
+    setRuntimeConfigForTests({ lang: 'fr', uiLang: 'fr', csrf: 'stale' });
+    TestBed.configureTestingModule({
+      providers: [provideHttpClient(), provideHttpClientTesting(), { provide: DOCUMENT, useValue: fakeDoc }],
+    });
+    const locale = TestBed.inject(LocaleService);
+    const http = TestBed.inject(HttpTestingController);
+
+    // Persistent 403 even after CSRF refresh retry (e.g. blocked session cookie)
+    const first = locale.selectLanguage('en');
+    http.expectOne('/api/v1/site/lang').flush({ error: 'csrf' }, { status: 403, statusText: 'Forbidden' });
+    await new Promise((r) => setTimeout(r, 0));
+    http.expectOne('/api/v1/site/bootstrap').flush({ lang: 'fr', uiLang: 'fr', csrf: 'fresh' });
+    await new Promise((r) => setTimeout(r, 0));
+    http.expectOne('/api/v1/site/lang').flush({ error: 'csrf' }, { status: 403, statusText: 'Forbidden' });
+
+    expect(await first).toBe(true);
+    expect(replaced).toEqual(['/pages/cards?lang=en&faction=LY#top']);
+    expect(siteLocale()).toBe('en');
+    expect(fakeDoc.documentElement.lang).toBe('en');
+    expect(localStorage.getItem('acUiLang')).toBe('en');
+
+    // Server 500 while online also falls back safely (normalizing malicious paths)
+    fakeDoc.defaultView.location.pathname = '//evil.com';
+    fakeDoc.defaultView.location.search = '';
+    fakeDoc.defaultView.location.hash = '';
+    const second = locale.selectLanguage('de');
+    http.expectOne('/api/v1/site/lang').flush({ error: 'server' }, { status: 500, statusText: 'Server Error' });
+    expect(await second).toBe(true);
+    expect(replaced[1]).toBe('/evil.com?lang=de');
+    http.verify();
+  });
+
+  it('selectLanguage rolls back selection cleanly when offline or on concurrent switch', async () => {
+    let replaced = false;
+    const fakeDoc = {
+      documentElement: { lang: 'fr' },
+      getElementById: () => null,
+      defaultView: {
+        navigator: { onLine: false },
+        location: {
+          pathname: '/',
+          search: '',
+          hash: '',
+          reload: () => undefined,
+          replace: () => { replaced = true; },
+        },
+      },
     };
     setRuntimeConfigForTests({ lang: 'fr', uiLang: 'fr' });
     TestBed.configureTestingModule({
@@ -182,9 +240,10 @@ describe('LocaleService & cardLocale', () => {
     expect(concurrent).toBe(false);
     expect(locale.selection()).toBe('fr');
 
-    // First switch fails with 500 -> returns false and keeps selection at 'fr'
-    http.expectOne('/api/v1/site/lang').flush({ error: 'server' }, { status: 500, statusText: 'Server Error' });
+    // Offline network failure (status 0 + navigator.onLine === false) does not navigate away and rolls back
+    http.expectOne('/api/v1/site/lang').error(new ProgressEvent('error'), { status: 0, statusText: 'Unknown Error' });
     expect(await first).toBe(false);
+    expect(replaced).toBe(false);
     expect(locale.selection()).toBe('fr');
     http.verify();
   });

@@ -632,7 +632,7 @@ final class AuthSessionManager
         ($this->sessionRegenerator)();
 
         $session = &$this->session();
-        unset($session['csrf_token'], $session['admin_logged_in'], $session['admin_logged_in_at'], $session['admin_username'], $session['admin_pw_fp']);
+        unset($session['csrf_token'], $session['lang'], $session['lang_explicit'], $session['admin_logged_in'], $session['admin_logged_in_at'], $session['admin_username'], $session['admin_pw_fp']);
         $session['kc_logged_in']    = true;
         $session['kc_logged_in_at'] = max($this->now(), $globalLogoutAt + 1);
         $session['user_id']         = $userId;
@@ -817,7 +817,7 @@ final class AuthSessionManager
         ($this->sessionRegenerator)();
 
         $session = &$this->session();
-        unset($session['csrf_token'], $session['admin_logged_in'], $session['admin_logged_in_at'], $session['admin_username'], $session['admin_pw_fp']);
+        unset($session['csrf_token'], $session['lang'], $session['lang_explicit'], $session['admin_logged_in'], $session['admin_logged_in_at'], $session['admin_username'], $session['admin_pw_fp']);
         $session['local_logged_in']    = true;
         $session['local_logged_in_at'] = max($this->now(), $logoutAt + 1);
         $session['user_id']            = (int)$user['id'];

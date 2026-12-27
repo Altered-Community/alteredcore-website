@@ -31,7 +31,9 @@
   </main>
 </div>
 
-<ac-site-footer />
+@if (showFooter()) {
+  <ac-site-footer />
+}
 <ac-cookie-consent />
 @if (showCardScanFab()) {
   @defer (on immediate) {

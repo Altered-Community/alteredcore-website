@@ -98,7 +98,14 @@ export class LocaleService {
     this.switching = true;
     try {
       if (this.http) {
-        await this.postWithCsrfRetry('/api/v1/site/lang', { lang: next });
+        try {
+          await this.postWithCsrfRetry('/api/v1/site/lang', { lang: next });
+        } catch (err) {
+          if (this.fallbackToLangQueryNavigation(next, err)) {
+            return true;
+          }
+          throw err;
+        }
       }
       this.commitLocaleAndReload(next);
       return true;
@@ -147,6 +154,32 @@ export class LocaleService {
     // Always reload cleanly (stripping any ?lang= param that would override the session)
     // so $localize templates, bootstrap payload, card/content API calls, and html[lang] all stay in sync.
     this.reloadWithoutLangParam();
+  }
+
+  private fallbackToLangQueryNavigation(lang: SiteLang, err: unknown): boolean {
+    const win = this.doc.defaultView;
+    const loc = win?.location;
+    if (!loc || typeof loc.replace !== 'function') return false;
+    // Stay on the current page when offline instead of navigating to the SW offline page.
+    if (err instanceof HttpErrorResponse && err.status === 0 && win?.navigator?.onLine === false) {
+      return false;
+    }
+    setSiteLocale(lang);
+    persistOfflineUiLang(lang === 'fr' ? 'fr' : 'en');
+    if (this.doc.documentElement) {
+      this.doc.documentElement.lang = lang;
+    }
+    const params = new URLSearchParams(loc.search || '');
+    params.set('lang', lang);
+    const qs = params.toString();
+    const nextUrl = normalizeSameOriginPath(loc.pathname, qs ? `?${qs}` : '', loc.hash ?? '');
+    const currentUrl = normalizeSameOriginPath(loc.pathname, loc.search ?? '', loc.hash ?? '');
+    if (nextUrl === currentUrl && typeof loc.reload === 'function') {
+      loc.reload();
+    } else {
+      loc.replace(nextUrl);
+    }
+    return true;
   }
 
   private reloadWithoutLangParam(): void {

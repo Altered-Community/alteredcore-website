@@ -56,6 +56,9 @@ function localAuthEstablishSession(int $userId, string $username, string $email 
     if ($email !== '' || !array_key_exists('admin_logged_in', $extraSession)) {
         $_SESSION['local_email'] = $email;
     }
+    if (function_exists('syncSessionLangForUser')) {
+        syncSessionLangForUser($userId);
+    }
 }
 
 function localAuthRespondSuccess(
