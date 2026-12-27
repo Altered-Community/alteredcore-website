@@ -827,6 +827,7 @@
     "ui.cardTile.illustrate": "Choose the illustrations of {$name}",
     "search.filters.chip.text": "Text: “{$text}”",
     "search.filters.chip.altArtsOnly": "Alt arts only",
+    "search.filters.chip.altArtsNone": "No alt arts",
     "search.filters.textLabel": "Search the card text",
     "search.filters.textPlaceholder": "Search in the text…",
     "search.filters.prints": "Illustrations",

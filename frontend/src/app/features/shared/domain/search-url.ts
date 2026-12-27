@@ -161,7 +161,7 @@ export function filtersToParams(filters: SearchFilters, base: SearchFilters, sou
   if (filters.zeroPower) params['hasZeroPower'] = 'true';
   if (filters.isErrated) params['isErrated'] = 'true';
   if (filters.costRelation) params['costRelation'] = filters.costRelation;
-  if (filters.altArts !== 'off') params['prints'] = filters.altArts;
+  if (filters.altArts !== base.altArts) params['prints'] = filters.altArts;
   if (filters.outOfFaction === 'yes' || filters.outOfFaction === 'no') params['outOfFaction'] = filters.outOfFaction;
   if (filters.environment !== base.environment) params['env'] = filters.environment;
   if (filters.order !== base.order) params['sort'] = filters.order;
@@ -227,7 +227,7 @@ export function filtersFromParams(base: SearchFilters, getAll: (key: string) => 
   const costRel = parseCostRelationParam(get('costRelation'));
   if (costRel) f.costRelation = costRel;
   const prints = get('prints');
-  if (prints === 'with' || prints === 'only') f.altArts = prints;
+  if (prints === 'off' || prints === 'with' || prints === 'only') f.altArts = prints;
   else f.altArts = legacyPrints(getAll('variation[]'), get('promo')) ?? f.altArts;
   const outOfFaction = get('outOfFaction');
   if (outOfFaction === 'yes' || outOfFaction === 'no') f.outOfFaction = outOfFaction;

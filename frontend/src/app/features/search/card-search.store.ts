@@ -278,7 +278,7 @@ export class CardSearchStore {
   }
 
   removeChip(id: string): void {
-    this.apply(removeChip(this.filters(), id));
+    this.apply(removeChip(this.filters(), id, this.source()));
   }
 
   clearAll(): void {
@@ -287,6 +287,7 @@ export class CardSearchStore {
       sets: [],
       rarities: [],
       types: [],
+      altArts: this.source() === 'owned' ? ('with' as const) : ('off' as const),
       environment: 'all' as const,
       legalOnly: false,
       q: '',

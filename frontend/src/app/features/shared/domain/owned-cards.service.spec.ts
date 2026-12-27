@@ -118,7 +118,8 @@ describe('Collection and digital ownership query', () => {
     expect(ownedDefault.getAll('cardSet[]')).not.toContain('WCF25');
 
     const ownedAlt = ownedParams('owned', { ...defaultFilters('owned'), altArts: 'with' as const, promoSets: ['WCF25'] }, ['AX'], 1, 36);
-    expect(ownedAlt.getAll('variation[]')).toEqual(['standard', 'alt-art', 'promo', 'kickstarter', 'serialized']);
+    // Every variation: no filter, or a card whose variation is not known yet would be left out.
+    expect(ownedAlt.getAll('variation[]')).toBeNull();
     expect(ownedAlt.getAll('cardSet[]')).toContain('WCF25');
 
     const ownedOnly = ownedParams('owned', { ...defaultFilters('owned'), altArts: 'only' as const, promoSets: ['WCF25'] }, ['AX'], 1, 36);
@@ -128,6 +129,11 @@ describe('Collection and digital ownership query', () => {
     const collAlt = ownedParams('collection', { ...defaultFilters('collection'), altArts: 'with' as const, promoSets: ['WCF25'] }, ['AX'], 1, 36);
     expect(collAlt.getAll('variation[]')).toBeNull();
     expect(collAlt.getAll('cardSet[]')).not.toContain('WCF25');
+  });
+
+  it('asks for the whole digital collection by default: no set, variation, type or rarity filter', () => {
+    const p = ownedParams('owned', defaultFilters('owned', null, true), [], 1, 36);
+    expect(p.keys().sort()).toEqual(['itemsPerPage', 'locale', 'page']);
   });
 
   it('sends outOfFaction to the collection and ownership proxies, not to the favorites', () => {

@@ -318,6 +318,21 @@ describe('CardSearch tabs parity (browse & builder modes)', () => {
     cleanup();
   });
 
+  it('digital collection: starts from every owned card, and removing the « Sans alt arts » chip brings them back', async () => {
+    const owned = await setup({ loggedIn: true, browse: true, url: '/?source=owned' });
+    expect(owned.fixture.debugElement.injector.get(CardSearchStore).filters()).toMatchObject({ altArts: 'with', sets: [] });
+    owned.cleanup();
+
+    TestBed.resetTestingModule();
+    const { fixture, cleanup } = await setup({ loggedIn: true, browse: true, url: '/?source=owned&prints=off' });
+    const store = fixture.debugElement.injector.get(CardSearchStore);
+    expect(store.chips().map((c) => c.id)).toContain('altArts');
+    (fixture.componentInstance as unknown as { removeChip: (id: string) => void }).removeChip('altArts');
+    expect(store.filters().altArts).toBe('with');
+    expect(store.chips().map((c) => c.id)).not.toContain('altArts');
+    cleanup();
+  });
+
   it('guards active-tab re-click, keeps 7-column readable cap on account tabs, and scrolls to top on desktop filter changes (V-M9, V-M18)', async () => {
     const { fixture, router, http, cleanup } = await setup({ loggedIn: true, browse: true, url: '/?faction[]=AX' });
     const store = TestBed.inject(CardSearchStore);
