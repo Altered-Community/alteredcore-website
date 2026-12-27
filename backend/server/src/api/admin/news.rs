@@ -1001,6 +1001,88 @@ struct CategoryWritePayload {
     is_hidden: bool,
 }
 
+const CATEGORY_NAME_MAX_CHARS: usize = 100;
+const CATEGORY_SLUG_MAX_CHARS: usize = 100;
+const RSS_NAME_MAX_CHARS: usize = 255;
+const RSS_URL_MAX_CHARS: usize = 1000;
+
+fn validate_category_fields(
+    name_en: &str,
+    name_fr: &str,
+    slug: &str,
+    errors: &mut Vec<String>,
+) {
+    if name_en.is_empty() {
+        errors.push("English name is required.".to_string());
+    } else if name_en.chars().count() > CATEGORY_NAME_MAX_CHARS {
+        errors.push(format!(
+            "English name: {CATEGORY_NAME_MAX_CHARS} characters at most."
+        ));
+    }
+    if name_fr.is_empty() {
+        errors.push("French name is required.".to_string());
+    } else if name_fr.chars().count() > CATEGORY_NAME_MAX_CHARS {
+        errors.push(format!(
+            "French name: {CATEGORY_NAME_MAX_CHARS} characters at most."
+        ));
+    }
+    if slug.is_empty() {
+        errors.push("Slug is required.".to_string());
+    } else if slug.chars().count() > CATEGORY_SLUG_MAX_CHARS {
+        errors.push(format!(
+            "Slug: {CATEGORY_SLUG_MAX_CHARS} characters at most."
+        ));
+    }
+}
+
+struct RssValidationInput<'a> {
+    name: &'a str,
+    url: &'a str,
+    url_fr: Option<&'a str>,
+    map_title: &'a str,
+    map_link: &'a str,
+    map_description: &'a str,
+    map_image: &'a str,
+    map_date: &'a str,
+}
+
+fn validate_rss_fields(input: &RssValidationInput<'_>, errors: &mut Vec<String>) {
+    if input.name.is_empty() {
+        errors.push("Name is required.".to_string());
+    } else if input.name.chars().count() > RSS_NAME_MAX_CHARS {
+        errors.push(format!("Name: {RSS_NAME_MAX_CHARS} characters at most."));
+    }
+    if input.url.is_empty() || !is_safe_http_url(input.url) {
+        errors.push("A valid http(s) URL with a valid host is required.".to_string());
+    } else if input.url.chars().count() > RSS_URL_MAX_CHARS {
+        errors.push(format!("Feed URL: {RSS_URL_MAX_CHARS} characters at most."));
+    }
+    if let Some(ufr) = input.url_fr {
+        if !is_safe_http_url(ufr) {
+            errors.push(
+                "French feed URL must be a valid http(s) URL with a valid host.".to_string(),
+            );
+        } else if ufr.chars().count() > RSS_URL_MAX_CHARS {
+            errors.push(format!(
+                "French feed URL: {RSS_URL_MAX_CHARS} characters at most."
+            ));
+        }
+    }
+    for (label, val) in [
+        ("Title field", input.map_title),
+        ("Link field", input.map_link),
+        ("Description field", input.map_description),
+        ("Image field", input.map_image),
+        ("Date field", input.map_date),
+    ] {
+        if !val.is_empty() && !is_valid_map_field(val) {
+            errors.push(format!(
+                "{label} contains invalid characters (allowed: letters, digits, _, :, -, max 64 chars)."
+            ));
+        }
+    }
+}
+
 async fn save_category_impl(
     db: &Database,
     id: Option<i64>,
@@ -1018,15 +1100,7 @@ async fn save_category_impl(
     };
 
     let mut errors = Vec::new();
-    if name_en.is_empty() {
-        errors.push("English name is required.".to_string());
-    }
-    if name_fr.is_empty() {
-        errors.push("French name is required.".to_string());
-    }
-    if slug.is_empty() {
-        errors.push("Slug is required.".to_string());
-    }
+    validate_category_fields(&name_en, &name_fr, &slug, &mut errors);
     if !errors.is_empty() {
         return Err(admin_validation_error(errors));
     }
@@ -1215,29 +1289,23 @@ async fn save_rss_impl(
     let sort_order = clamp_sort_order(payload.sort_order);
 
     let mut errors = Vec::new();
-    if name.is_empty() {
-        errors.push("Name is required.".to_string());
-    }
-    if url.is_empty() || !is_safe_http_url(&url) {
-        errors.push("A valid http(s) URL with a valid host is required.".to_string());
-    }
-    if let Some(ref ufr) = url_fr
-        && !is_safe_http_url(ufr)
+    validate_rss_fields(
+        &RssValidationInput {
+            name: &name,
+            url: &url,
+            url_fr: url_fr.as_deref(),
+            map_title: &map_title,
+            map_link: &map_link,
+            map_description: &map_description,
+            map_image: &map_image,
+            map_date: &map_date,
+        },
+        &mut errors,
+    );
+    if let Some(cat_id) = payload.category_id
+        && (cat_id <= 0 || load_category_item(db, cat_id).await?.is_none())
     {
-        errors.push("French feed URL must be a valid http(s) URL with a valid host.".to_string());
-    }
-    for (label, val) in [
-        ("Title field", map_title.as_str()),
-        ("Link field", map_link.as_str()),
-        ("Description field", map_description.as_str()),
-        ("Image field", map_image.as_str()),
-        ("Date field", map_date.as_str()),
-    ] {
-        if !val.is_empty() && !is_valid_map_field(val) {
-            errors.push(format!(
-                "{label} contains invalid characters (allowed: letters, digits, _, :, -, max 64 chars)."
-            ));
-        }
+        errors.push("Selected category does not exist.".to_string());
     }
     if !errors.is_empty() {
         return Err(admin_validation_error(errors));
@@ -1434,8 +1502,11 @@ async fn delete_rss(
 #[cfg(test)]
 mod tests {
     use super::{
-        NEWS_CONTENT_MAX_BYTES, NEWS_EXCERPT_MAX_CHARS, NEWS_SLUG_BASE_MAX_CHARS,
-        NEWS_TITLE_MAX_CHARS, NewsValidationInput, bounded_news_slug_base, validate_news_fields,
+        CATEGORY_NAME_MAX_CHARS, CATEGORY_SLUG_MAX_CHARS, NEWS_CONTENT_MAX_BYTES,
+        NEWS_EXCERPT_MAX_CHARS, NEWS_SLUG_BASE_MAX_CHARS, NEWS_TITLE_MAX_CHARS,
+        NewsValidationInput, RSS_NAME_MAX_CHARS, RSS_URL_MAX_CHARS, RssValidationInput,
+        bounded_news_slug_base, validate_category_fields, validate_news_fields,
+        validate_rss_fields,
     };
 
     #[test]
@@ -1490,5 +1561,59 @@ mod tests {
         assert!(slug.len() <= NEWS_SLUG_BASE_MAX_CHARS);
         assert!(!slug.ends_with('-'));
         assert!(!slug.is_empty());
+    }
+
+    #[test]
+    fn validate_category_fields_enforces_column_limits() {
+        let ok_name = "C".repeat(CATEGORY_NAME_MAX_CHARS);
+        let ok_slug = "c".repeat(CATEGORY_SLUG_MAX_CHARS);
+        let mut ok_errors = Vec::new();
+        validate_category_fields(&ok_name, &ok_name, &ok_slug, &mut ok_errors);
+        assert!(ok_errors.is_empty(), "expected no errors, got {ok_errors:?}");
+
+        let long_name = "C".repeat(CATEGORY_NAME_MAX_CHARS + 1);
+        let long_slug = "c".repeat(CATEGORY_SLUG_MAX_CHARS + 1);
+        let mut errors = Vec::new();
+        validate_category_fields(&long_name, &long_name, &long_slug, &mut errors);
+        assert_eq!(errors.len(), 3, "expected 3 length errors, got {errors:?}");
+    }
+
+    #[test]
+    fn validate_rss_fields_enforces_column_limits() {
+        let ok_name = "R".repeat(RSS_NAME_MAX_CHARS);
+        let ok_url = format!("https://example.org/{}", "a".repeat(RSS_URL_MAX_CHARS - 20));
+        let mut ok_errors = Vec::new();
+        validate_rss_fields(
+            &RssValidationInput {
+                name: &ok_name,
+                url: &ok_url,
+                url_fr: Some(&ok_url),
+                map_title: "title",
+                map_link: "link",
+                map_description: "description",
+                map_image: "",
+                map_date: "pubDate",
+            },
+            &mut ok_errors,
+        );
+        assert!(ok_errors.is_empty(), "expected no errors, got {ok_errors:?}");
+
+        let long_name = "R".repeat(RSS_NAME_MAX_CHARS + 1);
+        let long_url = format!("https://example.org/{}", "a".repeat(RSS_URL_MAX_CHARS));
+        let mut errors = Vec::new();
+        validate_rss_fields(
+            &RssValidationInput {
+                name: &long_name,
+                url: &long_url,
+                url_fr: Some(&long_url),
+                map_title: "title",
+                map_link: "link",
+                map_description: "description",
+                map_image: "",
+                map_date: "pubDate",
+            },
+            &mut errors,
+        );
+        assert_eq!(errors.len(), 3, "expected 3 length errors, got {errors:?}");
     }
 }

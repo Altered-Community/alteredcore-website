@@ -196,6 +196,32 @@ pub fn compute_client_ip_hash(
 
 pub const SUPPORTED_LANGS: &[&str] = &["en", "fr", "es", "it", "de"];
 
+/// Parse a valid RFC 9110 §12.4.2 `qvalue` in `0.0..=1.0`, rejecting non-finite,
+/// negative, `> 1`, signed, scientific-notation, or malformed values.
+fn parse_qvalue(raw: &str) -> Option<f64> {
+    let s = raw.trim();
+    if s.is_empty() {
+        return None;
+    }
+    let bytes = s.as_bytes();
+    if !bytes[0].is_ascii_digit() {
+        return None;
+    }
+    let mut dot_seen = false;
+    for &b in bytes {
+        if b == b'.' {
+            if dot_seen {
+                return None;
+            }
+            dot_seen = true;
+        } else if !b.is_ascii_digit() {
+            return None;
+        }
+    }
+    let parsed = s.parse::<f64>().ok()?;
+    (parsed.is_finite() && (0.0..=1.0).contains(&parsed)).then_some(parsed)
+}
+
 /// RFC 9110 q-weighted `Accept-Language` negotiation matching `includes/lang.php::negotiateAcceptLanguage()`.
 pub fn negotiate_accept_language(accept: &str, default_lang: &str) -> String {
     let mut best_lang = default_lang.to_string();
@@ -210,20 +236,20 @@ pub fn negotiate_accept_language(accept: &str, default_lang: &str) -> String {
         let tag = pieces.next().unwrap_or("").trim().to_ascii_lowercase();
         let primary = tag.split('-').next().unwrap_or("");
         let mut q = 1.0f64;
+        let mut valid_q = true;
         for param in pieces {
             let trimmed = param.trim();
             if let Some((k, v)) = trimmed.split_once('=')
                 && k.trim().eq_ignore_ascii_case("q")
             {
-                if let Ok(parsed) = v.trim().parse::<f64>()
-                    && parsed.is_finite()
-                {
-                    q = parsed.clamp(0.0, 1.0);
+                match parse_qvalue(v) {
+                    Some(parsed) => q = parsed,
+                    None => valid_q = false,
                 }
                 break;
             }
         }
-        if q <= 0.0 {
+        if !valid_q || q <= 0.0 {
             continue;
         }
         if SUPPORTED_LANGS.contains(&primary) && q > best_q {
@@ -716,16 +742,19 @@ async fn resolve_request_lang(
     accept_language: &str,
     dirty: &mut bool,
 ) -> String {
-    if let Some(ql) = query_lang
-        && SUPPORTED_LANGS.contains(&ql)
-    {
-        let want_explicit = user_id <= 0;
-        if session.lang.as_deref() != Some(ql) || session.lang_explicit != want_explicit {
-            session.lang = Some(ql.to_string());
-            session.lang_explicit = want_explicit;
-            *dirty = true;
+    if let Some(raw_ql) = query_lang {
+        let ql = raw_ql.trim().to_ascii_lowercase();
+        if SUPPORTED_LANGS.contains(&ql.as_str()) {
+            let want_explicit = user_id <= 0;
+            if session.lang.as_deref() != Some(ql.as_str())
+                || session.lang_explicit != want_explicit
+            {
+                session.lang = Some(ql.clone());
+                session.lang_explicit = want_explicit;
+                *dirty = true;
+            }
+            return ql;
         }
-        return ql.to_string();
     }
     if let Some(ref existing) = session.lang
         && SUPPORTED_LANGS.contains(&existing.as_str())
@@ -781,9 +810,22 @@ mod tests {
             negotiate_accept_language("pt-BR, es-ES;q=0.7, fr;q=0.5", "en"),
             "es"
         );
-        assert_eq!(negotiate_accept_language("fr;q=1.5, en;q=1.0", "en"), "fr");
-        assert_eq!(negotiate_accept_language("en;q=1.0, fr;q=1.5", "en"), "en");
-        assert_eq!(negotiate_accept_language("fr;q=NaN, en;q=0.9", "en"), "fr");
+        // Invalid RFC 9110 qvalues (NaN, non-numeric, Infinity, <0, >1) are rejected rather than promoted to 1.0.
+        assert_eq!(negotiate_accept_language("fr;q=1.5, en;q=1.0", "en"), "en");
+        assert_eq!(negotiate_accept_language("fr;q=1.5, en;q=0.5", "en"), "en");
+        assert_eq!(negotiate_accept_language("en;q=0.5, fr;q=1.5", "en"), "en");
+        assert_eq!(negotiate_accept_language("fr;q=NaN, en;q=0.9", "en"), "en");
+        assert_eq!(negotiate_accept_language("fr;q=abc, en;q=0.9", "en"), "en");
+        assert_eq!(
+            negotiate_accept_language("fr;q=Infinity, en;q=0.9", "en"),
+            "en"
+        );
+        assert_eq!(
+            negotiate_accept_language("fr;q=-0.2, en;q=0.5", "en"),
+            "en"
+        );
+        assert_eq!(negotiate_accept_language("fr;q=, en;q=0.5", "en"), "en");
+        assert_eq!(negotiate_accept_language("fr;q=1.5", "en"), "en");
         assert_eq!(negotiate_accept_language("", "fr"), "fr");
     }
 

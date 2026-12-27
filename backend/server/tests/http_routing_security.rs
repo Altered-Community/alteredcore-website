@@ -853,3 +853,84 @@ async fn decks_redirects_and_unmatched_routes_serve_html_or_json_404() {
         Some("/sub/pages/decks?tab=mine")
     );
 }
+
+#[tokio::test]
+async fn spa_shell_i18n_ui_lang_fallback_and_case_insensitive_query_lang() {
+    let dir = tempfile::tempdir().unwrap();
+    std::fs::create_dir_all(dir.path().join("frontend/dist")).unwrap();
+    std::fs::create_dir_all(dir.path().join("design-system/tokens")).unwrap();
+    std::fs::create_dir_all(dir.path().join("design-system/css/components")).unwrap();
+    std::fs::write(
+        dir.path().join("design-system/tokens/tokens.css"),
+        ":root {\n  --ac-header-bg: #1a6fd9;\n  --ac-color-bg-app: #f0f6ff;\n}\n",
+    )
+    .unwrap();
+    std::fs::write(
+        dir.path().join("frontend/dist/app-manifest.json"),
+        r#"{"version":2,"base":"browser/","js":["main-TEST1234.js"],"css":["app.css?v=1"],"preload":{}}"#,
+    )
+    .unwrap();
+
+    let state = make_state(
+        HashMap::from([
+            (
+                "AC_STATIC_DIR".into(),
+                dir.path().to_string_lossy().into_owned(),
+            ),
+            ("SITE_URL".into(), "https://altered.re".into()),
+        ]),
+        HashMap::from([
+            (
+                "meta_description_en".into(),
+                "Configured EN meta description".into(),
+            ),
+            (
+                "cookie_consent_en".into(),
+                "Configured EN cookie consent".into(),
+            ),
+        ]),
+    );
+    let app = build_router(state);
+
+    // Non-FR languages (es, it, de) fall back to configured EN meta_description & cookie_consent via ui_lang
+    for lang in ["es", "it", "de"] {
+        let resp = app
+            .clone()
+            .oneshot(
+                Request::get(format!("/?lang={lang}"))
+                    .body(Body::empty())
+                    .unwrap(),
+            )
+            .await
+            .unwrap();
+        assert_eq!(resp.status(), StatusCode::OK, "lang={lang}");
+        let html = body_string(resp).await;
+        assert!(
+            html.contains(&format!(r#"<html lang="{lang}""#)),
+            "expected html lang={lang}"
+        );
+        assert!(
+            html.contains(r#"content="Configured EN meta description""#),
+            "expected EN meta_description fallback for lang={lang}"
+        );
+        assert!(
+            html.contains("Configured EN cookie consent"),
+            "expected EN cookie_consent fallback for lang={lang}"
+        );
+    }
+
+    // Uppercase ?lang=FR is honored case-insensitively on SSR entry
+    let upper_fr = app
+        .clone()
+        .oneshot(
+            Request::get("/?lang=FR")
+                .header(header::ACCEPT_LANGUAGE, "en-US,en;q=0.9")
+                .body(Body::empty())
+                .unwrap(),
+        )
+        .await
+        .unwrap();
+    assert_eq!(upper_fr.status(), StatusCode::OK);
+    let upper_html = body_string(upper_fr).await;
+    assert!(upper_html.contains(r#"<html lang="fr""#));
+}

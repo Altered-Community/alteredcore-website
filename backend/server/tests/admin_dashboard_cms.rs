@@ -254,18 +254,55 @@ async fn admin_dashboard_cms_sanitization_and_code_page_block() {
 async fn admin_chrome_settings_logo_footer_maintenance_and_shortcodes() {
     let h = TestHarness::new(HashMap::new(), HashMap::new()).await;
 
-    // Settings GET/PUT + OG image validation
-    let bad_og = h
+    // Settings GET/PUT + OG image validation (including protocol-relative `//` rejection & length limits)
+    for bad_og in ["../etc/passwd", "//evil.com/x.png", "///evil.com/x.png", "javascript:alert(1)"] {
+        let bad_og_resp = h
+            .admin_json_req(
+                Method::PUT,
+                "/api/v1/admin/settings",
+                json!({
+                    "siteName": "AlteredCore",
+                    "ogImage": bad_og
+                }),
+            )
+            .await;
+        assert_eq!(
+            bad_og_resp.status(),
+            StatusCode::BAD_REQUEST,
+            "expected 400 for ogImage={bad_og}"
+        );
+        assert_eq!(read_json(bad_og_resp).await["code"], "validation_error");
+    }
+
+    let overlong_site_name = h
         .admin_json_req(
             Method::PUT,
             "/api/v1/admin/settings",
-            json!({
-                "siteName": "AlteredCore",
-                "ogImage": "../etc/passwd"
-            }),
+            json!({ "siteName": "A".repeat(260) }),
         )
         .await;
-    assert_eq!(bad_og.status(), StatusCode::BAD_REQUEST);
+    assert_eq!(overlong_site_name.status(), StatusCode::BAD_REQUEST);
+    assert_eq!(read_json(overlong_site_name).await["code"], "validation_error");
+
+    let overlong_maint = h
+        .admin_json_req(
+            Method::PUT,
+            "/api/v1/admin/maintenance",
+            json!({ "enabled": false, "textEn": "x".repeat(70_000) }),
+        )
+        .await;
+    assert_eq!(overlong_maint.status(), StatusCode::BAD_REQUEST);
+    assert_eq!(read_json(overlong_maint).await["code"], "validation_error");
+
+    let overlong_tagline = h
+        .admin_json_req(
+            Method::PUT,
+            "/api/v1/admin/footer/tagline",
+            json!({ "en": "x".repeat(70_000), "fr": "ok" }),
+        )
+        .await;
+    assert_eq!(overlong_tagline.status(), StatusCode::BAD_REQUEST);
+    assert_eq!(read_json(overlong_tagline).await["code"], "validation_error");
 
     let ok_set = h
         .admin_json_req(

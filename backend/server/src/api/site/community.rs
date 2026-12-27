@@ -1086,8 +1086,9 @@ async fn handle_account_save_preferences(
         input.get("lang_pref").or_else(|| input.get("langPref")),
         "",
     );
-    let lang_pref: Option<String> = match raw_pref.trim() {
-        "en" | "fr" | "es" | "it" | "de" => Some(raw_pref.trim().to_string()),
+    let trimmed_pref = raw_pref.trim().to_ascii_lowercase();
+    let lang_pref: Option<String> = match trimmed_pref.as_str() {
+        "en" | "fr" | "es" | "it" | "de" => Some(trimmed_pref),
         _ => None,
     };
     if user_id > 0
@@ -1106,7 +1107,9 @@ async fn handle_account_save_preferences(
     let browser_lang =
         negotiate_accept_language(&ctx.meta.accept_language, &state.config.default_lang);
     let new_lang = lang_pref.clone().unwrap_or(browser_lang);
-    ctx.data.lang = Some(new_lang.clone());
+    // Keep session.lang unset for Auto (None) so subsequent requests follow Accept-Language live
+    // (matching apply_synced_user_lang).
+    ctx.data.lang = lang_pref.clone();
     ctx.data.lang_explicit = false;
     ctx.lang = new_lang.clone();
     ctx.dirty = true;

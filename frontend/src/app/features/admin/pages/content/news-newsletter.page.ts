@@ -5,6 +5,7 @@ import { DomSanitizer, type SafeHtml } from '@angular/platform-browser';
 import { ActivatedRoute, RouterLink } from '@angular/router';
 import { extractApiError } from '../../../../core/http/api-error';
 import { safeHttpUrl } from '../../../../core/http/safe-url';
+import { uiLocale } from '../../../../core/i18n/locale-state';
 import { AcButton } from '../../../../ui/buttons';
 import { AcIcon } from '../../../../ui/icon';
 import { AdminApiService } from '../../core/admin-api.service';
@@ -38,12 +39,16 @@ export class AdminNewsNewsletterPage {
 
   protected readonly sendFr = signal(true);
   protected readonly sendEn = signal(true);
-  protected readonly previewLang = signal<'fr' | 'en'>('fr');
+  protected readonly previewLang = signal<'fr' | 'en'>(uiLocale());
 
   protected readonly canPublish = computed(() => this.session.canPublish('news'));
 
   protected readonly pageTitle = computed(() => {
-    const title = this.data()?.news.titleFr || this.data()?.news.titleEn || '';
+    const news = this.data()?.news;
+    const title =
+      uiLocale() === 'en'
+        ? news?.titleEn || news?.titleFr || ''
+        : news?.titleFr || news?.titleEn || '';
     if (!title) return $localize`:@@admin.newsletter.titleDefault:Newsletter`;
     return $localize`:@@admin.newsletter.titleWithNews:Newsletter : ${title}:title:`;
   });

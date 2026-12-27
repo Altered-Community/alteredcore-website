@@ -186,6 +186,11 @@ pub async fn build_site_bootstrap_payload(
     let consent_msg = settings
         .get(&format!("cookie_consent_{lang}"))
         .filter(|s| !s.is_empty())
+        .or_else(|| {
+            settings
+                .get(&format!("cookie_consent_{ui_lang}"))
+                .filter(|s| !s.is_empty())
+        })
         .map(String::as_str)
         .unwrap_or(consent_default);
 
@@ -345,6 +350,11 @@ pub(super) fn render_spa_html(state: &HostState, params: SpaRenderParams<'_>) ->
         settings
             .get(&format!("meta_description_{lang}"))
             .filter(|s| !s.is_empty())
+            .or_else(|| {
+                settings
+                    .get(&format!("meta_description_{ui_lang}"))
+                    .filter(|s| !s.is_empty())
+            })
             .cloned()
             .unwrap_or_else(|| default_desc.to_string())
     };

@@ -448,7 +448,7 @@ section.hero p {
     .admin-menu-toggle { display: flex; align-items: center; }
     .admin-topbar {
         align-items: center; gap: var(--ac-space-2);
-        margin: calc(-1 * var(--ac-space-4)) calc(-1 * var(--ac-space-4)) var(--ac-space-6);
+        margin: 0;
         padding: var(--ac-space-2-5) var(--ac-space-4);
         background: var(--ac-color-surface);
         border-bottom: 1px solid var(--ac-color-border);

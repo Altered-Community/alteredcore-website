@@ -44,6 +44,10 @@ describe('deck problems', () => {
     const byHero = rules({ uniqueLimitsByHero: { '3': ['teija'], '5': ['afanas'] } }, { unique: null, maxCopiesPerRarity: 1 });
     expect(marked(uniques, byHero)).toEqual({});
     expect(Object.keys(marked(uniques, byHero, { ...hero, name: 'Teija & Nauraa' }))).toEqual(['deck.uniques.heroLimit']);
+    // Singleton without a hero falls back to the baseline min hero limit (3), matching DeckApi DeckValidator.
+    expect(marked(uniques.slice(0, 1), byHero, null)).toEqual({ 'deck.hero.count': [] });
+    expect(guestLegality(deckProblems(uniques.slice(0, 1), null, byHero), byHero).checks.find((c) => c.rule === 'uniqueQuantity')?.ok).toBe(true);
+    expect(Object.keys(marked(uniques, byHero, null))).toEqual(['deck.hero.count', 'deck.uniques.tooMany']);
     expect(marked(uniques.slice(0, 1), rules({}, { unique: 0 }))).toEqual({ 'deck.uniques.notAllowed': [uniques[0].card.reference] });
     expect(marked([line('ALT_CORE_B_YZ_11_U_1', 2)], rules())).toEqual({ 'card.unique.copies': ['ALT_CORE_B_YZ_11_U_1'] });
   });

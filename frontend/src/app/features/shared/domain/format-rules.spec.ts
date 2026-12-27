@@ -83,8 +83,11 @@ describe('format rules (GET /api/formats)', () => {
     const singleton = rules({ uniqueLimitsByHero: { '3': ['teija'], '5': ['sierra'] } }, { unique: null, rare: null, exalted: null });
     expect(uniqueLimit(singleton, 'Sierra')).toBe(5);
     expect(uniqueLimit(singleton, 'Inconnu')).toBe(3);
+    expect(uniqueLimit(singleton, null)).toBe(3);
+    expect(uniqueLimit(singleton, undefined)).toBe(3);
     expect(uniqueLimit(rules({ uniqueLimitsByHero: { bad: ['teija'] } }, { unique: 2 }), 'Inconnu')).toBe(2);
     expect(rarityLimits({ R: 2, E: 0, U: 4 }, singleton, 'Sierra')).toEqual([{ key: 'U', count: 4, limit: 5 }]);
+    expect(rarityLimits({ R: 2, E: 0, U: 1 }, singleton, null)).toEqual([{ key: 'U', count: 1, limit: 3 }]);
     expect(rarityLimits({ R: 2, E: 1, U: 0 }, rules())).toEqual([
       { key: 'R', count: 2, limit: 15 },
       { key: 'E', count: 1, limit: 3 },
