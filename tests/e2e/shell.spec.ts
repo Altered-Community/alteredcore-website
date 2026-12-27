@@ -54,7 +54,8 @@ test.describe('Shell · Full-SPA pages', () => {
       version: 2,
       lang: 'fr',
       user: null,
-      uniquesFrontierFormat: expect.stringMatching(/^frontier(?:[_.-][A-Za-z0-9_-]+)?$/),
+      // Either empty (unconfigured / CardApi absent) or a season-scoped Frontier code — never bare "frontier".
+      uniquesFrontierFormat: expect.stringMatching(/^(?:|frontier[_.-][A-Za-z0-9_-]+)$/),
       decksService: '/api/v1/services/decks',
       hasGetAccessToken: false,
       baseCssLoaded: true,
