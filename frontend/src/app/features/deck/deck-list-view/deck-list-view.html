@@ -65,6 +65,7 @@
         [warning]="altArts?.warnings()?.get(l.card.reference) ?? null"
         [warningAction]="canIllustrate(l.card)"
         [readonly]="readonly() || locked() || !deck.steppersShown()"
+        [stepperDisabled]="!deck.editable()"
         (quantityChange)="setQuantity(l.card, $event)"
         (warningClick)="illustrate(l.card)"
         (zoom)="zoom(l.card)"

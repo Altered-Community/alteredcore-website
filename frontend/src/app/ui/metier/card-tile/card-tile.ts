@@ -26,6 +26,8 @@ export class AcCardTile {
   readonly quantity = input(0);
   readonly max = input(3);
   readonly readonly = input(false);
+  /** The deck's owner is not known yet: the stepper is there, its buttons wait (see `DeckStore.steppersShown`). */
+  readonly stepperDisabled = input(false);
   /** Card browser: the card alone, without « + », stepper or ×n. */
   readonly plain = input(false);
   /** What the copies are counted in: the deck, or the physical collection (card browser). */

@@ -206,6 +206,7 @@ export class DeckStore {
     return this.mineIds.hasValue() ? this.mineIds.value().has(id) : null;
   });
   readonly editable = computed(() => this.owned() === true);
+  /** Shown while the owner is unknown, so that nothing moves once it is known; disabled until `editable()`. */
   readonly steppersShown = computed(() => this.owned() !== false);
 
   /** Last copy count changed from the editor (`delta` > 0: added), for the « Annuler » toast. */

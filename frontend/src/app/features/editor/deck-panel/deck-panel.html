@@ -21,6 +21,7 @@
           [warning]="altArts?.warnings()?.get(l.card.reference) ?? null"
           [warningAction]="canIllustrate(l.card)"
           [readonly]="readonly() || !deck.steppersShown()"
+          [stepperDisabled]="!deck.editable()"
           (pointerenter)="onRowPointerEnter(l.card, $event)"
           (pointerleave)="onRowPointerLeave($event)"
           (quantityChange)="setQuantity(l.card, $event)"

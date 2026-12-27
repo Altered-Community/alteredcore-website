@@ -20,6 +20,7 @@
           [prints]="stack?.prints ?? null"
           [max]="maxOf(l.card)"
           [readonly]="!editable()"
+          [stepperDisabled]="!deck.editable()"
           [issues]="stack?.issues ?? issues().get(l.card.reference) ?? noIssues"
           [warning]="warningOf(l.card)"
           (quantityChange)="setQuantity(l.card, $event)"
