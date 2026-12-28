@@ -117,7 +117,8 @@ function toFamily(g) {
     const ref = String(c?.reference || '');
     const variation = String(c?.variation || '');
     if (variation === 'serialized' || ref === '') continue;
-    if (/^ALT_[^_]+_A_/.test(ref) || variation === 'promo') {
+    // By the reference: `variation` was `standard` for the DUSTERTOP promos.
+    if (/^ALT_[^_]+_[AP]_/.test(ref)) {
       prints.push({ reference: ref, alt: true });
     } else if (base === null && /^ALT_[^_]+_B_/.test(ref)) {
       base = ref;
