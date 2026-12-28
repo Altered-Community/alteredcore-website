@@ -84,8 +84,7 @@ export interface SiteBootstrapPayload {
     keycloakOrigin?: string;
   };
   services: {
-    cards: string;
-    cardApi?: string;
+    cardApi: string;
     cdn: string;
     communityCdn?: string;
     uniques: string;

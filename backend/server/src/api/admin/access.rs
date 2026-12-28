@@ -1332,7 +1332,7 @@ fn feature_service_statuses(
     // Operational status hooks matching `features/*/spa-hooks.php`
     match feature_id {
         "cards" => {
-            let has_legacy = !state.config.services.cards_api_url.trim().is_empty();
+            let has_card_api = !state.config.services.cardapi_url.trim().is_empty();
             out.push(json!({
                 "id": "search",
                 "label": "Search API",
@@ -1342,7 +1342,7 @@ fn feature_service_statuses(
             out.push(json!({
                 "id": "cards",
                 "label": "Cards API",
-                "ok": has_legacy,
+                "ok": has_card_api,
                 "optional": true,
             }));
         }

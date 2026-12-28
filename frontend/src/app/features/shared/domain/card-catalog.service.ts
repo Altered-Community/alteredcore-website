@@ -9,7 +9,6 @@ import { CommonCardBaselineService } from '../../../ui/metier/rendered-card/comm
 import {
   fromV2Text,
   groupHeroesFromV2,
-  normalizeCollection,
   normalizeLoreEntries,
   normalizeSiblingPrint,
   toAbilityRefs,
@@ -29,7 +28,6 @@ import {
 } from './card-catalog-normalize';
 import {
   buildEffectsFilteredParams,
-  buildLegacyCardsSearchParams,
   buildUnifiedSearchParams,
   matchesExactRefConstraints,
   type AbilityKind,
@@ -43,7 +41,7 @@ import { localizedText } from './models';
 
 export type { HeroGroup } from './models';
 export type { AbilityKind, EffectSlot } from './card-catalog-query';
-export { buildEffectsFilteredParams, buildLegacyCardsSearchParams, buildUnifiedSearchParams, effectMatchCounts } from './card-catalog-query';
+export { buildEffectsFilteredParams, buildUnifiedSearchParams, effectMatchCounts } from './card-catalog-query';
 export type {
   CardGroupDetails,
   CardGroupLore,
@@ -61,7 +59,7 @@ export type ReminderMode = 'printed' | 'beginner' | 'expert';
 const SEARCH_CACHE_SIZE = 80;
 /** Hydrated Unique card faces kept in memory per session (LRU cap). */
 const FACES_CACHE_SIZE = 2000;
-/** Maximum references sent in a single V2 or legacy batch request. */
+/** Maximum references sent in a single SearchApi or CardApi batch request. */
 const BATCH_CHUNK_SIZE = 200;
 /** Maximum parallel batch requests in flight at once. */
 const BATCH_CONCURRENCY = 4;
@@ -75,8 +73,8 @@ const UNIFIED_CACHE_TTL_MS = 60_000;
  *
  * Uses `uniques-search-api` (`/api/v2/search`, `/api/v2/card/{ref}`, `/api/v2/effects`,
  * `/api/v2/effects/filtered`, `/api/v2/search/facets`, `/api/v2/artists`) as primary backend
- * and isolates legacy `cards-api` (`/api/cards`, `/api/cards/batch`, `/api/card_groups`)
- * behind internal fallback adapters when `uniquesApiUrl` is unconfigured or missing a print.
+ * and CardApi (`/api/cards/reference/{ref}`, `/api/cards/batch`, `/api/card_groups`) for a card in full,
+ * its group, and the prints the search index misses. Searching itself has no other backend.
  */
 @Service()
 export class CardCatalogService {
@@ -88,10 +86,6 @@ export class CardCatalogService {
     return this.host.uniquesApiUrl();
   }
 
-  get legacyBaseUrl(): string {
-    return this.host.cardsApiUrl();
-  }
-
   get cardApiBaseUrl(): string {
     return this.host.cardApiUrl();
   }
@@ -99,7 +93,6 @@ export class CardCatalogService {
   private readonly unifiedCache = new LruCache<string, Observable<CardCollection>>(SEARCH_CACHE_SIZE, UNIFIED_CACHE_TTL_MS);
   /** In-flight `byReference()` requests keyed by `norm|locale|reminders`, shared between concurrent callers. */
   private readonly byReferenceInFlight = new Map<string, Observable<Card>>();
-  private readonly legacyCache = new LruCache<string, Observable<CardCollection>>(SEARCH_CACHE_SIZE);
   private readonly facetsCache = new LruCache<string, Observable<Record<string, number> | null>>(SEARCH_CACHE_SIZE);
   private effects$?: Observable<EffectsResponse>;
   private artists$?: Observable<string[]>;
@@ -115,12 +108,11 @@ export class CardCatalogService {
   }
 
   /**
-   * Unified card search (`GET /api/v2/search`, page-based), falling back to legacy `/api/cards`
-   * when `uniquesApiUrl` is unconfigured or fails with a 5xx / network error. Pages already
-   * fetched this session are replayed; errors are not cached.
+   * Unified card search (`GET /api/v2/search`, page-based). Pages already fetched this session are
+   * replayed; errors are not cached and reach the caller, which offers to try again.
    */
   search(params: CardSearchParams): Observable<CardCollection> {
-    if (!this.baseUrl) return this.searchLegacy(params);
+    if (!this.baseUrl) return throwError(() => new Error('No search API configured'));
 
     const page = params.page ?? 1;
     const limit = params.itemsPerPage ?? 36;
@@ -131,12 +123,6 @@ export class CardCatalogService {
         map((cards) => {
           const filtered = cards.filter((c) => matchesExactRefConstraints(c, params));
           return { member: filtered, totalItems: filtered.length, currentPage: page, itemsPerPage: limit, lastPage: 1 };
-        }),
-        catchError((err: unknown) => {
-          if (this.shouldFallbackFromUnified(err)) {
-            return this.searchLegacy(params);
-          }
-          return throwError(() => err);
         }),
       );
     }
@@ -156,9 +142,6 @@ export class CardCatalogService {
       }),
       catchError((err: unknown) => {
         this.unifiedCache.delete(key);
-        if (this.shouldFallbackFromUnified(err)) {
-          return this.searchLegacy(params);
-        }
         return throwError(() => err);
       }),
       shareReplay({ bufferSize: 1, refCount: true }),
@@ -214,24 +197,24 @@ export class CardCatalogService {
 
   /**
    * Hydrate Unique and non-Unique cards by reference via `POST /api/v2/search` in chunks of 200,
-   * falling back to legacy `POST /api/cards/batch` only for references missing from the unified index.
+   * falling back to CardApi's `POST /api/cards/batch` only for references missing from the unified index.
    */
   batch(references: string[], locale = 'en'): Observable<Card[]> {
     const refs = [...new Set(references.map((r) => r.trim().toUpperCase()).filter(Boolean))];
     if (!refs.length) return of([]);
-    if (!this.baseUrl) return this.batchFromLegacy(refs, locale);
+    if (!this.baseUrl) return this.batchFromCardApi(refs, locale);
 
     return this.searchBatchV2(refs).pipe(
       switchMap((found) => {
         const seen = new Set(found.map((c) => c.reference));
         const missing = refs.filter((r) => !seen.has(r));
         if (!missing.length) return of(found);
-        return this.batchFromLegacy(missing, locale).pipe(
+        return this.batchFromCardApi(missing, locale).pipe(
           map((rest) => [...found, ...rest]),
           catchError(() => of(found)),
         );
       }),
-      catchError(() => this.batchFromLegacy(refs, locale)),
+      catchError(() => this.batchFromCardApi(refs, locale)),
       tap((cards) => this.commonBaseline.seedMany(cards, locale)),
     );
   }
@@ -499,7 +482,7 @@ export class CardCatalogService {
     );
   }
 
-  // ── Internal V2 & legacy fallback adapters ─────────────────────────────────
+  // ── Internal SearchApi & CardApi adapters ──────────────────────────────────
 
   /**
    * An exact reference. With a `format` (Frontier), through `GET /api/v2/search?ref[]=&format=`:
@@ -569,36 +552,7 @@ export class CardCatalogService {
     );
   }
 
-  private shouldFallbackFromUnified(err: unknown): boolean {
-    if (!(this.legacyBaseUrl || this.cardApiBaseUrl)) return false;
-    return err instanceof HttpErrorResponse && (err.status === 0 || err.status >= 500);
-  }
-
-  private searchLegacy(params: CardSearchParams): Observable<CardCollection> {
-    const legacyBase = this.legacyBaseUrl || this.cardApiBaseUrl;
-    if (!legacyBase) return throwError(() => new Error('No card API configured'));
-    const hp = buildLegacyCardsSearchParams(params);
-    if (params.order === 'random') {
-      return this.http.get<CardCollection | Card[]>(`${legacyBase}/api/cards`, { params: hp }).pipe(map(normalizeCollection));
-    }
-    const key = hp.toString();
-    const hit = this.legacyCache.get(key);
-    if (hit) return hit;
-
-    const page$ = this.http.get<CardCollection | Card[]>(`${legacyBase}/api/cards`, { params: hp }).pipe(
-      map(normalizeCollection),
-      tap((col) => this.commonBaseline.seedMany(col.member, params.locale)),
-      catchError((err: unknown) => {
-        this.legacyCache.delete(key);
-        return throwError(() => err);
-      }),
-      shareReplay({ bufferSize: 1, refCount: true }),
-    );
-    this.legacyCache.set(key, page$);
-    return page$;
-  }
-
-  private batchFromLegacy(refs: readonly string[], locale: string): Observable<Card[]> {
+  private batchFromCardApi(refs: readonly string[], locale: string): Observable<Card[]> {
     return this.fetchBatchedChunks(refs, (chunk) =>
       this.http
         .post<Card[] | { member: Card[] }>(`${this.cardApiBaseUrl}/api/cards/batch`, { references: chunk }, {

@@ -44,7 +44,6 @@ function hostConfigOf(options: DeckbuilderOptions, scroller: HTMLElement | null)
     cardAssetsUrl: `${files}card-renderer`,
     uniquesFrontierFormat: options.uniquesFrontierFormat ?? DEFAULT_HOST_CONFIG.uniquesFrontierFormat,
     services: {
-      cards: url(services.cards),
       cardApi: url(services.cards),
       cdn: url(services.cdn),
       communityCdn: url(services.communityCdn ?? services.cdn),

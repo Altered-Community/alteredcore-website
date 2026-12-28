@@ -44,7 +44,7 @@ describe('SearchResults digital ownership read-only badge', () => {
   async function setupOwned(opts: { browse: boolean; layout?: 'grid' | 'list'; ownedQty: number; physicalQty?: number }) {
     setRuntimeConfigForTests({
       services: {
-        cards: 'https://cards.alteredcore.org',
+        cardApi: 'https://cardapi.altered.re',
         cdn: 'https://cdn.alteredcore.org',
         uniques: 'https://search.altered.re',
         collection: '/api/v1/services/collection',
@@ -134,7 +134,7 @@ describe('SearchResults digital ownership read-only badge', () => {
   it('exposes physical collection steppers, aria-busy, and zoom button in browse list view (WND-019)', async () => {
     setRuntimeConfigForTests({
       services: {
-        cards: 'https://cards.alteredcore.org',
+        cardApi: 'https://cardapi.altered.re',
         cdn: 'https://cdn.alteredcore.org',
         uniques: 'https://search.altered.re',
         collection: '/api/v1/services/collection',
@@ -187,7 +187,7 @@ describe('SearchResults digital ownership read-only badge', () => {
   it('replaces skeleton DOM nodes when loaded cards arrive so initial skeletons never shift offscreen (CLS)', async () => {
     setRuntimeConfigForTests({
       services: {
-        cards: 'https://cards.alteredcore.org',
+        cardApi: 'https://cardapi.altered.re',
         cdn: 'https://cdn.alteredcore.org',
         uniques: 'https://search.altered.re',
       },
@@ -252,7 +252,7 @@ describe('SearchResults digital ownership read-only badge', () => {
     const login = vi.fn();
     setRuntimeConfigForTests({
       services: {
-        cards: 'https://cards.alteredcore.org',
+        cardApi: 'https://cardapi.altered.re',
         cdn: 'https://cdn.alteredcore.org',
         uniques: 'https://search.altered.re',
         collection: '/api/v1/services/collection',

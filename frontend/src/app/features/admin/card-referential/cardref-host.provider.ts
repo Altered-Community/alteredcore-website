@@ -54,7 +54,7 @@ function createCardReferentialHost(): AlteredCoreHost {
     get services() {
       const svc = bootstrap.services();
       return {
-        cards: svc.cards,
+        cardApi: svc.cardApi,
         cdn: svc.cdn,
         communityCdn: svc.communityCdn,
         uniques: svc.uniques,

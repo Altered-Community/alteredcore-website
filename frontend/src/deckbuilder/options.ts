@@ -23,6 +23,7 @@ export interface DeckbuilderOptions {
   /** Base URLs of the services, called straight from the page: each must accept its origin (CORS). */
   services: {
     decks: string;
+    /** CardApi (`https://cardapi.altered.re`). */
     cards: string;
     uniques: string;
     cdn: string;

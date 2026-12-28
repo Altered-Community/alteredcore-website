@@ -119,7 +119,6 @@ pub async fn build_site_bootstrap_payload(
         .evaluate(&settings, is_admin, base, &ctx.meta.host);
 
     let mut services_map = Map::new();
-    services_map.insert("cards".into(), Value::String(state.config.services.public_cards()));
     services_map.insert("cardApi".into(), Value::String(state.config.services.public_card_api()));
     services_map.insert("cdn".into(), Value::String(state.config.services.public_cdn()));
     services_map.insert(

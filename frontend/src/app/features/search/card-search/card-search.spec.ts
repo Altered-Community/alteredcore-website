@@ -56,7 +56,7 @@ describe('CardSearch tabs parity (browse & builder modes)', () => {
     hideTabs?: boolean;
   }) {
     const services = opts.hostServices ?? {
-      cards: 'https://cards.alteredcore.org',
+      cardApi: 'https://cardapi.altered.re',
       cdn: 'https://cdn.alteredcore.org',
       uniques: 'https://search.altered.re',
       collection: '/api/v1/services/collection',
@@ -155,7 +155,7 @@ describe('CardSearch tabs parity (browse & builder modes)', () => {
       loggedIn: true,
       browse: true,
       hostServices: {
-        cards: 'https://cards.example',
+        cardApi: 'https://cards.example',
         cdn: 'https://cdn.example',
         uniques: 'https://uniques.example',
         ownership: '/api/v1/services/ownership',

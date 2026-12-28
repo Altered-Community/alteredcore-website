@@ -36,7 +36,7 @@ function createHostToken(slug = 'cardref-cards'): AlteredCoreHost {
     theme: 'light',
     csrf: 'csrf-token',
     services: {
-      cards: 'https://cards.example',
+      cardApi: 'https://cards.example',
       cdn: 'https://cdn.example',
       communityCdn: 'https://comm.example',
     },

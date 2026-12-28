@@ -20,7 +20,7 @@ describe('provideCardReferentialHost', () => {
       uiLang: 'fr',
       csrf: 'tok-initial',
       services: {
-        cards: 'https://cards.test',
+        cardApi: 'https://cards.test',
         cdn: 'https://cdn.test',
         communityCdn: 'https://community.test',
         uniques: 'https://search.test',
@@ -50,7 +50,7 @@ describe('provideCardReferentialHost', () => {
     expect(host.lang).toBe('fr');
     expect(host.csrf).toBe('tok-initial');
     expect(host.services).toEqual({
-      cards: 'https://cards.test',
+      cardApi: 'https://cards.test',
       cdn: 'https://cdn.test',
       communityCdn: 'https://community.test',
       uniques: 'https://search.test',

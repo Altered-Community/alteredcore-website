@@ -30,7 +30,7 @@ describe('RulesPage', () => {
       lang,
       uiLang: lang === 'fr' ? 'fr' : 'en',
       services: {
-        cards: 'https://cards.alteredcore.org',
+        cardApi: 'https://cardapi.altered.re',
         cdn: 'https://cdn.alteredcore.org',
         uniques: 'https://search.altered.re',
       },

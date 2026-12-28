@@ -2,8 +2,7 @@ import { signal } from '@angular/core';
 
 /** Services called by the deck builder and the cards; no trailing slash, `''` for one the page does not offer. */
 export interface HostServices {
-  cards: string;
-  /** One card in full; `cards` unless the page has another address for it. */
+  /** CardApi: a card in full, its group, its rulings and lore. */
   cardApi: string;
   cdn: string;
   communityCdn: string;
@@ -77,8 +76,7 @@ export const DEFAULT_HOST_CONFIG: Readonly<HostConfig> = {
   cardAssetsUrl: '/assets/card-renderer',
   uniquesFrontierFormat: '',
   services: {
-    cards: 'https://cards.alteredcore.org',
-    cardApi: 'https://cards.alteredcore.org',
+    cardApi: 'https://cardapi.altered.re',
     cdn: 'https://cdn.alteredcore.org',
     communityCdn: 'https://cdn.alteredcore.org',
     uniques: 'https://search.altered.re',

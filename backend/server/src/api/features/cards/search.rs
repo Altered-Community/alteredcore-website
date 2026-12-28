@@ -245,14 +245,7 @@ async fn fetch_cards_from_card_api(
     locale: &str,
 ) -> Vec<Value> {
     const BATCH_SIZE: usize = 200;
-    let services = &state.config.services;
-    let base = [&services.cardapi_url, &services.cards_api_url]
-        .into_iter()
-        .map(|url| url.trim().trim_end_matches('/'))
-        .find(|url| !url.is_empty());
-    let Some(base) = base else {
-        return Vec::new();
-    };
+    let base = state.config.services.card_api();
     let url = format!("{base}/api/cards/batch?locale={}", raw_url_encode(locale));
     let mut cards = Vec::new();
     for chunk in refs.chunks(BATCH_SIZE) {

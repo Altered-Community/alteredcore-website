@@ -107,11 +107,6 @@ export function encodeUnifiedStat(hp: HttpParams, param: string, input: NumericF
   return hp;
 }
 
-/** Encode a stat filter for the legacy `/api/cards` endpoint (`param[]` or `param[gt]=15`). */
-export function encodeLegacyStat(hp: HttpParams, param: string, input: NumericFilterInput | undefined): HttpParams {
-  return encodeUnifiedStat(hp, param, input);
-}
-
 /**
  * Encode a numeric expression for the site's account-tab proxies (`collection-search`,
  * `ownership-search`), using `[gte]`/`[lte]` for contiguous spans, `param[]` for disjoint

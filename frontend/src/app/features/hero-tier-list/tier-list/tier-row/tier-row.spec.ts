@@ -13,7 +13,7 @@ const KOJO: Hero = { id: 'BR-1', name: 'Kojo', faction: 'BR', reference: 'ALT_CO
 
 describe('TierRow', () => {
   beforeEach(() => {
-    setRuntimeConfigForTests({ services: { cdn: 'https://cdn.example', cards: 'https://cards.example' } });
+    setRuntimeConfigForTests({ services: { cdn: 'https://cdn.example', cardApi: 'https://cards.example' } });
   });
 
   afterEach(() => {

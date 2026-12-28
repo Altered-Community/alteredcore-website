@@ -1,6 +1,6 @@
 import type { CardLocale } from './types';
 export declare const DEFAULT_ASSETS_BASE = "/assets/card-renderer";
-export declare const DEFAULT_CARDS_API = "https://cards.alteredcore.org";
+export declare const DEFAULT_CARDS_API = "https://cardapi.altered.re";
 export declare const SVG_NS = "http://www.w3.org/2000/svg";
 export declare const ADOBE_RGB_TO_SRGB_MATRIX = "1.3983 -0.3983 0 0 0  0 1 0 0 0  0 -0.0429 1.0429 0 0  0 0 0 1 0";
 export declare const ALL_CARD_LOCALES: readonly CardLocale[];

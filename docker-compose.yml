@@ -26,7 +26,6 @@ services:
       SITE_NAME: "AlteredCore"
       TRUSTED_PROXIES: "${TRUSTED_PROXIES:-127.0.0.1/32,10.0.0.0/8,172.16.0.0/12,192.168.0.0/16}"
       LOCAL_ALLOW_REGISTER: "true"
-      CARDS_API_URL: "https://cards.alteredcore.org"
       CDN_URL: "https://cdn.alteredcore.org"
       UNIQUES_API_URL: "${UNIQUES_API_URL:-https://search.altered.re}"
       FORMATS_MANIFEST_URL: "${FORMATS_MANIFEST_URL:-https://altered-reunion-formats-prod.s3.fr-par.scw.cloud/manifest.json}"

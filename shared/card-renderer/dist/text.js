@@ -15,7 +15,7 @@ import {
   rawEffectLength,
   splitFeatCompletedEffect,
   supportFontPx
-} from "./chunks/chunk-4PASVFYT.js";
+} from "./chunks/chunk-RLTZPK7H.js";
 import "./chunks/chunk-DTYSRCOG.js";
 export {
   CIRCLED_DIGITS,

@@ -30,7 +30,7 @@ describe('SiteBootstrapService', () => {
     mountBootstrapScript({
       baseUrl: '/re',
       csrf: 'tok-1',
-      services: { cards: 'https://c.test/', cdn: 'https://cdn.test/', uniques: 'https://u.test/', decks: '/decks/', collection: '/collection/' },
+      services: { cardApi: 'https://c.test/', cdn: 'https://cdn.test/', uniques: 'https://u.test/', decks: '/decks/', collection: '/collection/' },
       uniquesFrontierFormat: 'frontier_s06',
       flags: { collectionMode: false, disabledFeatures: ['equinox-import'], hiddenFeatureSlugs: ['card'] },
     });
@@ -41,7 +41,6 @@ describe('SiteBootstrapService', () => {
       csrf: 'tok-1',
       uniquesFrontierFormat: 'frontier_s06',
       services: {
-        cards: 'https://c.test',
         cardApi: 'https://c.test',
         cdn: 'https://cdn.test',
         communityCdn: 'https://cdn.test',
@@ -72,7 +71,7 @@ describe('SiteBootstrapService', () => {
     mountBootstrapScript({
       baseUrl: '/altered/',
       csrf: 'tok-1',
-      services: { uniques: 'https://u.test/', cards: 'https://c.test/' },
+      services: { uniques: 'https://u.test/', cardApi: 'https://c.test/' },
       uniquesFrontierFormat: 'frontier_s06',
     });
     initRuntimeBootstrap(document);
@@ -84,7 +83,7 @@ describe('SiteBootstrapService', () => {
 
     expect(bootstrap.baseUrl()).toBe('/altered/');
     expect(hostConfig().services.uniques).toBe('https://u.test');
-    expect(hostConfig().services.cards).toBe('https://c.test');
+    expect(hostConfig().services.cardApi).toBe('https://c.test');
     expect(hostConfig().uniquesFrontierFormat).toBe('frontier_s06');
     expect(bootstrap.siteUrl('/api/v1/site/home')).toBe('/altered/api/v1/site/home');
     expect(bootstrap.siteUrl('/api/rebuilder/my-deck-ids')).toBe('/altered/api/rebuilder/my-deck-ids');
@@ -328,7 +327,7 @@ describe('SiteBootstrapService', () => {
     const bootstrap = TestBed.inject(SiteBootstrapService);
 
     expect(hostConfig().services.decks).toBe('');
-    expect(hostConfig().services.cardApi).toBe('https://cards.alteredcore.org');
+    expect(hostConfig().services.cardApi).toBe('https://cardapi.altered.re');
     expect(bootstrap.isAdmin()).toBe(true);
     expect(bootstrap.isFeatureHidden('decks')).toBe(false);
     expect(bootstrap.maintenanceTitle()).toBe('Back soon');
@@ -339,7 +338,7 @@ describe('SiteBootstrapService', () => {
   it('gives the address of a full card, trimmed, when services.cardApi is configured', () => {
     mountBootstrapScript({
       baseUrl: '',
-      services: { cards: 'https://cards.test/', cardApi: 'https://cardapi.test/' },
+      services: { cardApi: 'https://cardapi.test/' },
     });
     initRuntimeBootstrap(document);
 

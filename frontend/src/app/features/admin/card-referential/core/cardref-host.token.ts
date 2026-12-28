@@ -6,7 +6,7 @@ export interface AlteredCoreHost {
   readonly lang: 'en' | 'fr';
   readonly theme: 'light' | 'dark';
   readonly csrf: string;
-  readonly services: { cards?: string; cdn?: string; communityCdn?: string; uniques?: string };
+  readonly services: { cardApi?: string; cdn?: string; communityCdn?: string; uniques?: string };
   readonly page: {
     slug: string;
     basePath: string;

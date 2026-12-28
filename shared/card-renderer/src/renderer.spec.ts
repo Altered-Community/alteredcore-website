@@ -1004,7 +1004,7 @@ describe('DOM renderer and <altered-card> Web Component', () => {
       expect(el.shadowRoot?.querySelector('.ac-card-title')?.textContent).toBe('Dragon Mécanique');
     });
     expect(fetchMock).toHaveBeenCalledTimes(1);
-    expect(fetchMock.mock.calls[0]?.[0]).toBe('https://cards.alteredcore.org/api/cards/batch?locale=fr');
+    expect(fetchMock.mock.calls[0]?.[0]).toBe('https://cardapi.altered.re/api/cards/batch?locale=fr');
 
     const art = el.shadowRoot?.querySelector('.ac-card-art-img') as HTMLImageElement;
     expect(art.src).toContain('/community/cards/assets/CUSTOM/FAN_CUSTOM_A_BR_01_R1.webp?v=9');

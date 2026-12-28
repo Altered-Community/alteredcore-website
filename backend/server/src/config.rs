@@ -158,8 +158,6 @@ impl KeycloakConfig {
 
 #[derive(Clone)]
 pub struct ServiceUrls {
-    pub cards_api_url: String,
-    pub cards_api_public_url: Option<String>,
     pub uniques_api_url: String,
     pub uniques_api_public_url: Option<String>,
     pub decks_api_url: String,
@@ -204,8 +202,6 @@ pub struct ServiceUrls {
 impl fmt::Debug for ServiceUrls {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         f.debug_struct("ServiceUrls")
-            .field("cards_api_url", &self.cards_api_url)
-            .field("cards_api_public_url", &self.cards_api_public_url)
             .field("uniques_api_url", &self.uniques_api_url)
             .field("uniques_api_public_url", &self.uniques_api_public_url)
             .field("decks_api_url", &self.decks_api_url)
@@ -249,18 +245,22 @@ impl fmt::Debug for ServiceUrls {
     }
 }
 
+/// Where the cards are read when `CARDAPI_URL` is not set.
+const PUBLIC_CARD_API: &str = "https://cardapi.altered.re";
+
 impl ServiceUrls {
-    pub fn public_cards(&self) -> String {
-        pick_public(&self.cards_api_public_url, &self.cards_api_url)
+    /// CardApi as the server reads it: `CARDAPI_URL`, else the public one (its read routes need no key).
+    pub fn card_api(&self) -> &str {
+        match self.cardapi_url.trim().trim_end_matches('/') {
+            "" => PUBLIC_CARD_API,
+            url => url,
+        }
     }
 
+    /// CardApi as the browser reads it.
     pub fn public_card_api(&self) -> String {
         let picked = pick_public(&self.cardapi_public_url, &self.cardapi_url);
-        if picked.is_empty() {
-            "https://cardapi.altered.re".to_string()
-        } else {
-            picked
-        }
+        if picked.is_empty() { PUBLIC_CARD_API.to_string() } else { picked }
     }
 
     pub fn public_cdn(&self) -> String {
@@ -538,8 +538,6 @@ impl AppConfig {
         .map_err(|msg| anyhow::anyhow!("{msg}"))?;
 
         let services = ServiceUrls {
-            cards_api_url: get_or(&["CARDS_API_URL", "AC_CARDS_API_URL"], "https://cards.alteredcore.org"),
-            cards_api_public_url: get(&["CARDS_API_PUBLIC_URL", "AC_CARDS_API_PUBLIC_URL"]),
             uniques_api_url,
             uniques_api_public_url: get(&[
                 "UNIQUES_API_PUBLIC_URL",

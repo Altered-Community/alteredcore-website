@@ -15,7 +15,7 @@ const HEROES: Hero[] = [
 
 describe('HeroPool', () => {
   beforeEach(() => {
-    setRuntimeConfigForTests({ services: { cdn: 'https://cdn.example', cards: 'https://cards.example' } });
+    setRuntimeConfigForTests({ services: { cdn: 'https://cdn.example', cardApi: 'https://cards.example' } });
   });
 
   afterEach(() => {

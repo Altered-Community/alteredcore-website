@@ -26,7 +26,7 @@ describe('HistoryPage & HistoryDetailOverlay', () => {
       services: {
         ownership: '/api/v1/services/ownership',
         cdn: 'https://cdn.alteredcore.org',
-        cards: 'https://cards.alteredcore.org',
+        cardApi: 'https://cardapi.altered.re',
         uniques: 'https://search.altered.re',
       },
       flags: { ownershipActive: true, disabledFeatures: [] },

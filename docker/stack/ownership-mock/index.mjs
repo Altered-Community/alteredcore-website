@@ -1,7 +1,7 @@
 // Local stand-in for the AlteredOwnership service (OWNERSHIP_API_URL), for the local / CI stack only.
 // Zero-dependency Node 22 ESM port of the legacy PHP mock: answers the alt-art and collection endpoints
 // proxied by AlteredCore (/api/v1/services/ownership, /api/ownership/*, /api/cards/*), with families
-// built from the production cards API. State and 24h cards cache live under /tmp/ownership-mock.
+// built from the production CardApi. State and 24h cards cache live under /tmp/ownership-mock.
 //
 //   node index.mjs
 
@@ -10,7 +10,8 @@ import { createHash } from 'node:crypto';
 import { existsSync, mkdirSync, readFileSync, statSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 
-const CARDS_API = 'https://cards.alteredcore.org';
+const CARD_API = 'https://cardapi.altered.re';
+const GROUPS_PER_PAGE = 100; // the most CardApi gives
 const STATE_DIR = '/tmp/ownership-mock';
 const PORT = Number(process.env.PORT || 8080);
 
@@ -79,7 +80,7 @@ function saveState(user, nextState) {
   writeFileSync(join(STATE_DIR, `${user}.json`), JSON.stringify(nextState));
 }
 
-async function cardsApi(pathAndQuery) {
+async function cardApi(pathAndQuery) {
   const cachePath = join(STATE_DIR, `cache-${md5(pathAndQuery)}.json`);
   try {
     if (existsSync(cachePath) && Date.now() - statSync(cachePath).mtimeMs < 86400 * 1000) {
@@ -90,7 +91,7 @@ async function cardsApi(pathAndQuery) {
     // fall through to network fetch
   }
   try {
-    const res = await fetch(`${CARDS_API}${pathAndQuery}`, {
+    const res = await fetch(`${CARD_API}${pathAndQuery}`, {
       headers: { Accept: 'application/json' },
       signal: AbortSignal.timeout(15_000),
     });
@@ -154,8 +155,7 @@ function toFamily(g) {
 async function familyOf(ref) {
   const p = String(ref).split('_');
   if (p.length !== 6 || !/^\d+$/.test(p[4])) return null;
-  const slug = `${p[3]}-${String(Number(p[4])).padStart(3, '0')}-${p[5]}`;
-  const res = await cardsApi(`/api/card_groups?slug=${encodeURIComponent(slug)}`);
+  const res = await cardApi(`/api/card_groups?cards.reference=${encodeURIComponent(ref)}`);
   const group = Array.isArray(res?.member) ? res.member[0] : null;
   return group ? toFamily(group) : null;
 }
@@ -207,14 +207,14 @@ async function search(params, user) {
   const take = Math.max(1, Math.min(100, Number.parseInt(params.get('take') || '25', 10) || 25));
   const skip = Math.max(0, Number.parseInt(params.get('skip') || '0', 10) || 0);
 
-  let q = 'itemsPerPage=200&rarity[]=COMMON&rarity[]=RARE';
+  let q = `itemsPerPage=${GROUPS_PER_PAGE}&rarity[]=COMMON&rarity[]=RARE`;
   for (const t of types) q += `&cardType[]=${encodeURIComponent(t)}`;
-  for (const fc of factions) q += `&faction[]=${encodeURIComponent(fc)}`;
+  for (const fc of factions) q += `&faction.code[]=${encodeURIComponent(fc)}`;
 
   const matched = [];
   let more = true;
   for (let page = 1; more && matched.length <= skip + take; page++) {
-    const res = await cardsApi(`/api/card_groups?${q}&page=${page}`);
+    const res = await cardApi(`/api/card_groups?${q}&page=${page}`);
     for (const g of Array.isArray(res?.member) ? res.member : []) {
       const f = toFamily(g);
       if (!f || (rarities.length > 0 && !rarities.includes(f.rarity))) continue;
@@ -226,7 +226,7 @@ async function search(params, user) {
       if (name !== '' && !labelStr.toLowerCase().includes(name)) continue;
       matched.push([f, labelStr]);
     }
-    more = page * 200 < Number(res?.totalItems || 0);
+    more = page * GROUPS_PER_PAGE < Number(res?.totalItems || 0);
   }
 
   const families = [];

@@ -20,7 +20,7 @@ function makeBootstrap(overrides: Partial<SiteBootstrapPayload> = {}): SiteBoots
     user: null,
     csrf: '',
     auth: { provider: 'local', loginUrl: '/pages/login', logoutUrl: '/auth/local-logout', allowRegister: true },
-    services: { cards: '', cdn: '', uniques: '', decks: 'https://decks.test' },
+    services: { cardApi: '', cdn: '', uniques: '', decks: 'https://decks.test' },
     uniquesFrontierFormat: 'frontier',
     flags: { collectionMode: false, ownershipActive: false, showNewsletter: false, cardScanPages: [], hiddenFeatureSlugs: [], maintenanceEnabled: false },
     nav: [],

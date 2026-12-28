@@ -371,8 +371,7 @@ function patchBootstrapHtml(html: string, signedIn: boolean): string {
   try {
     const boot = JSON.parse(match[2]) as Record<string, unknown>;
     const services = { ...((boot['services'] as Record<string, unknown> | undefined) ?? {}) };
-    services['cards'] = 'https://cards.alteredcore.org';
-    services['cardApi'] = 'https://cards.alteredcore.org';
+    services['cardApi'] = 'https://cardapi.altered.re';
     services['uniques'] = 'https://search.altered.re';
     services['cdn'] = 'https://cdn.alteredcore.org';
     services['decks'] = '/api/v1/services/decks';

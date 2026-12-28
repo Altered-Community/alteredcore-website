@@ -9,14 +9,14 @@ import {
   normalizeBgTransform,
   renderCardElement,
   selectFrameType
-} from "./chunk-6AHYQSBL.js";
+} from "./chunk-O6MFS4VN.js";
 import {
   ALL_CARD_LOCALES,
   CARD_FONT_MANIFEST,
   DEFAULT_ASSETS_BASE,
   cleanBase,
   sanitizeCssUrl
-} from "./chunk-4PASVFYT.js";
+} from "./chunk-RLTZPK7H.js";
 import {
   cardIllustrationSources,
   isAdobeRgbCdnSet,
@@ -417,4 +417,4 @@ export {
   exportCardImages,
   exportCardLocales
 };
-//# sourceMappingURL=chunk-KMJJUIO6.js.map
+//# sourceMappingURL=chunk-PZBD5BJB.js.map

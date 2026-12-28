@@ -98,8 +98,7 @@ export function heroArtSources(hero: Pick<Hero, 'reference' | 'set'>): string[] 
 }
 
 export async function fetchHeroes(locale: Locale, fetchFn: typeof fetch = fetch): Promise<Hero[]> {
-  const { cardApi, cards } = runtimeConfig().services;
-  const base = (cardApi || cards).replace(/\/+$/, '');
+  const base = runtimeConfig().services.cardApi.replace(/\/+$/, '');
   const res = await fetchFn(`${base}/api/card_groups?cardType=HERO&itemsPerPage=100`, { headers: { Accept: 'application/json' } });
   if (!res.ok) throw new Error(`cards API: HTTP ${res.status}`);
   const body = (await res.json()) as RawHeroGroup[] | { member?: RawHeroGroup[] };
