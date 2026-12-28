@@ -34,7 +34,7 @@ describe('OwnershipPage', () => {
     const fixture = TestBed.createComponent(OwnershipPage);
     fixture.detectChanges();
 
-    const req = http.expectOne('/api/v1/services/ownership/api/boosters');
+    const req = http.expectOne('/api/v1/services/ownership/api/boosters?locale=fr');
     req.flush([
       { boosterTypeKey: 'unique-random-core', name: 'Core Unique', quantity: 2, imagePath: null },
       { boosterTypeKey: 'unique-random-alize', name: 'Alize Unique', quantity: 1, imagePath: null },
