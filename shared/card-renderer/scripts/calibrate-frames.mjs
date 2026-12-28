@@ -8,8 +8,8 @@
  *    - neutralizes the yellowed subtype bar into cool translucent silver-white and removes
  *      the yellow bleed below it,
  *    - converts the chalky mid-grey lower backdrop into a sleek translucent black vignette.
- * 3. Tightens the oversized dull-blue Rare gem halo (`*_R_FRAME_*.png` & `*_PROWESS_R_*.png`)
- *    into a crisp cyan glow matching official Equinox scans, and softens Rare subtype bar alpha.
+ * 3. Restores the translucent blue glow of the Rare gem (`*_R_FRAME_*.png` & `*_PROWESS_R_*.png`), flattened by
+ *    Equinox into a near-opaque blob, and softens Rare subtype bar alpha.
  */
 import fs from 'node:fs';
 import path from 'node:path';
@@ -258,25 +258,47 @@ function calibratePixels(data, w, h, fileName) {
         }
       }
 
-      if (rareGemBand) {
-        const [minY, maxY] = rareGemBand;
-        if (x >= 250 && x <= 495 && y >= minY && y <= maxY && a < 245 && b > r + 15) {
-          const t = a / 255;
-          r = Math.round(r * 0.45 + 140 * 0.55);
-          g = Math.round(g * 0.45 + 215 * 0.55);
-          b = Math.round(Math.min(255, b * 0.65 + 255 * 0.35));
-          a = Math.round(a * Math.pow(t, 1.0) * 0.65);
-        }
-      }
-
-      if (isRareTopHeader && x >= 165 && x <= 628 && y >= 102 && y <= 140 && a >= 180 && a <= 215 && r > 180 && g > 180 && b > 180) {
-        a = Math.round(a * 0.88);
+      if (isRareTopHeader && x >= 165 && x <= 628 && y >= 102 && y <= 140 && r > 180 && g > 180 && b > 180) {
+        // Ramped, so that the bar keeps its fade without a visible step
+        a = Math.round(a * (1 - 0.12 * Math.min(1, Math.max(0, (a - 150) / 35))));
       }
 
       data[i] = r;
       data[i + 1] = g;
       data[i + 2] = b;
       data[i + 3] = a;
+    }
+  }
+
+  if (rareGemBand) restoreRareGemGlow(data, w, rareGemBand);
+}
+
+// Measured on 149 official Rare card images: the printed glow is one blue, at 61% of the opacity of the flattened PNG.
+const RARE_GLOW_RGB = [0, 142, 238];
+const RARE_GLOW_OPACITY = 0.61;
+
+function restoreRareGemGlow(data, w, [minY, maxY]) {
+  const top = Math.max(0, minY - 40);
+  const whiteness = (x, y) => {
+    const i = (y * w + x) * 4;
+    return Math.min(data[i], data[i + 1], data[i + 2]);
+  };
+  for (let x = 250; x <= 495; x++) {
+    // The glow ends at the white outline of the gem or of the name banner: the first whiteness peak
+    let end = top;
+    while (end <= maxY) {
+      const v = whiteness(x, end);
+      if (v >= 150 && v >= whiteness(x, end + 1) && data[(end * w + x) * 4 + 3] > 200) break;
+      end++;
+    }
+    const outlined = end <= maxY;
+    for (let y = top; y < end; y++) {
+      const i = (y * w + x) * 4;
+      const [r, , b, a] = data.subarray(i, i + 4);
+      if (a === 0 || b < r + (outlined ? 10 : 60) || (!outlined && a >= 245)) continue;
+      const white = r / 255;
+      for (let c = 0; c < 3; c++) data[i + c] = Math.round(RARE_GLOW_RGB[c] * (1 - white) + 255 * white);
+      data[i + 3] = Math.round(a * (RARE_GLOW_OPACITY + (1 - RARE_GLOW_OPACITY) * white * white));
     }
   }
 }
@@ -365,39 +387,4 @@ function recalibrateExaltedPermanents() {
   console.log(`Recalibrated ${updated} Exalted Permanent frame(s) to translucent dark smoke.`);
 }
 
-// 5. Generate true official Exalted Spell frames (top from SPELL_FULL, bottom from EXALTED_CHARACTER_T1..T4)
-function generateExaltedSpellFrames() {
-  let generated = 0;
-  const splitY = 450;
-  for (const faction of ['AX', 'BR', 'LY', 'MU', 'OR', 'YZ']) {
-    const spellFullPath = path.join(FRAMES_ROOT, faction, `ALT_${faction}_E_FRAME_SPELL_FULL.png`);
-    if (!fs.existsSync(spellFullPath)) continue;
-    const spellFull = readPng(spellFullPath, true);
-    const { w, h } = spellFull;
-    const stride = w * 4;
-    for (const t of [1, 2, 3, 4]) {
-      const charPath = path.join(FRAMES_ROOT, faction, `ALT_${faction}_E_FRAME_EXALTED_CHARACTER_T${t}.png`);
-      if (!fs.existsSync(charPath)) continue;
-      const charPng = readPng(charPath, true);
-      if (charPng.w !== w || charPng.h !== h) {
-        throw new Error(`Dimension mismatch for ${faction} T${t}: ${w}x${h} vs ${charPng.w}x${charPng.h}`);
-      }
-      const out = Buffer.alloc(h * stride);
-      spellFull.data.copy(out, 0, 0, splitY * stride);
-      charPng.data.copy(out, splitY * stride, splitY * stride, h * stride);
-      const outPath = path.join(FRAMES_ROOT, faction, `ALT_${faction}_E_FRAME_EXALTED_SPELL_T${t}.png`);
-      if (fs.existsSync(outPath)) {
-        const existing = readPng(outPath, true);
-        if (existing.w === w && existing.h === h && existing.data.equals(out)) {
-          continue;
-        }
-      }
-      writePng(outPath, w, h, out, charPng.physData ?? spellFull.physData);
-      generated++;
-    }
-  }
-  console.log(`Generated ${generated} Exalted Spell frame(s) (ALT_{F}_E_FRAME_EXALTED_SPELL_T{1..4}.png).`);
-}
-
 recalibrateExaltedPermanents();
-generateExaltedSpellFrames();
