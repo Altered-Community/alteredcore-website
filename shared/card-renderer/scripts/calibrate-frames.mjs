@@ -180,6 +180,8 @@ function rareGemHaloBand(fileName) {
 
 function calibratePixels(data, w, h, fileName) {
   const isUnique = /_U_FRAME_/.test(fileName);
+  // Equinox exported these two families in sRGB already: converting them again oversaturates them.
+  const isAlreadySrgb = /_FRAME_PROWESS_|_EXALTED_PERMANENT_/.test(fileName);
   const rareGemBand = rareGemHaloBand(fileName);
   const isRareTopHeader = /_R_FRAME_(?:CHARACTER|SPELL)_/.test(fileName);
 
@@ -206,7 +208,7 @@ function calibratePixels(data, w, h, fileName) {
         r = Math.round(r * 0.85 + sr * 0.15);
         g = Math.round(g * 0.96);
         b = Math.round(Math.min(255, b * 1.06));
-      } else {
+      } else if (!isAlreadySrgb) {
         r = sr;
         g = sg;
         b = sb;
