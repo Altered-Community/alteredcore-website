@@ -160,6 +160,61 @@ describe('TournamentDetailPage', () => {
     expect(overlayOpen).toHaveBeenCalledTimes(1);
   });
 
+  it('shows the hero and faction of the selected deck when a player used several heroes', () => {
+    query$.next(convertToParamMap({ id: 't-heroes' }));
+    const heroes: Record<string, { name: string; faction: { code: string; name: string } }> = {
+      ALT_CORE_B_AX_01_C: { name: 'Sierra & Oddball', faction: { code: 'AX', name: 'Axiom' } },
+      ALT_CORE_B_LY_01_C: { name: 'Nevenka & Blotch', faction: { code: 'LY', name: 'Lyra' } },
+    };
+    const fixture = setup({
+      batchImpl: (refs) =>
+        of(
+          refs.map((r) => ({
+            reference: r,
+            name: heroes[r]?.name ?? r,
+            cardType: { reference: heroes[r] ? 'HERO' : 'CHARACTER' },
+            faction: heroes[r]?.faction,
+          })),
+        ),
+    });
+    httpMock.expectOne('/api/tournaments/detail?id=t-heroes').flush({
+      loggedIn: true,
+      tournamentId: 't-heroes',
+      players: [
+        {
+          rank: 1,
+          id: 'p1',
+          name: 'Alice',
+          faction: 'AX',
+          hero: 'ALT_CORE_B_AX_01_C',
+          wins: 3,
+          losses: 0,
+          decks: ['AX', 'LY'].map((f) => ({
+            games: 1,
+            cards: [
+              { reference: `ALT_CORE_B_${f}_01_C`, quantity: 1 },
+              { reference: `ALT_CORE_B_${f}_10_C`, quantity: 3 },
+            ],
+          })),
+        },
+      ],
+      error: null,
+    });
+    fixture.detectChanges();
+
+    const banner = () => fixture.nativeElement.querySelector('.tr-hero-banner') as HTMLElement;
+    expect(banner().textContent).toContain('Sierra & Oddball');
+    expect(banner().textContent).toContain('Axiom');
+
+    const variants = fixture.nativeElement.querySelectorAll('.tr-deck-variants button') as NodeListOf<HTMLButtonElement>;
+    variants[1].click();
+    fixture.detectChanges();
+
+    expect(banner().textContent).toContain('Nevenka & Blotch');
+    expect(banner().textContent).toContain('Lyra');
+    expect(banner().style.backgroundImage).toContain('LY_01');
+  });
+
   it('encodes tournamentId in auth.login() return URL', () => {
     const rawId = '123&next=/evil#frag';
     query$.next(convertToParamMap({ id: rawId }));

@@ -193,10 +193,15 @@ export class TournamentDetailPage {
     const pl = this.activePlayer();
     const deck = this.activeDeck();
     if (!pl) return null;
-    const heroRef = this.findHeroRef(pl, deck);
+    const heroRef = this.deckHeroRef(deck) ?? this.findHeroRef(pl, deck);
     if (!heroRef) return null;
     return this.resolveCard(heroRef, pl.faction);
   });
+
+  /** Faction of the displayed deck: a player's decks may have heroes of different factions. */
+  protected readonly activeDeckFaction = computed(
+    () => this.activeDeckHero()?.faction?.code || this.activePlayer()?.faction || '',
+  );
 
   protected readonly activeDeckEntries = computed<ResolvedDeckEntry[]>(() => {
     const deck = this.activeDeck();
@@ -215,7 +220,7 @@ export class TournamentDetailPage {
       })
       .map((c) => {
         const key = c.reference.trim().toUpperCase();
-        const card = this.resolveCard(c.reference, this.activePlayer()?.faction, c.name);
+        const card = this.resolveCard(c.reference, this.activeDeckFaction(), c.name);
         const name = localizedText(card.name, locale) || c.name || c.reference;
         return {
           reference: c.reference,
@@ -509,7 +514,11 @@ export class TournamentDetailPage {
 
   private findHeroRef(player: TournamentPlayer, deck: TournamentDeckVariant | null): string | null {
     const explicit = (player.hero ?? '').trim();
-    if (explicit) return explicit;
+    return explicit || this.deckHeroRef(deck);
+  }
+
+  /** The hero listed in the deck itself, known once its cards are hydrated. */
+  private deckHeroRef(deck: TournamentDeckVariant | null): string | null {
     if (!deck) return null;
     const map = this.cardMap();
     for (const c of deck.cards) {
