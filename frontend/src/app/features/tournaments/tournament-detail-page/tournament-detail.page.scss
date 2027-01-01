@@ -125,6 +125,8 @@
 }
 
 .tr-standing-row {
+  position: relative;
+
   &.is-active {
     background: var(--ac-color-primary-soft);
   }
@@ -147,6 +149,13 @@
   width: 100%;
   cursor: pointer;
   border-radius: var(--ac-radius-sm);
+
+  /* Stretched over the whole row, so a click anywhere on it selects the player. */
+  &::after {
+    content: '';
+    position: absolute;
+    inset: 0;
+  }
 
   &:focus-visible {
     outline: 2px solid var(--ac-color-focus);

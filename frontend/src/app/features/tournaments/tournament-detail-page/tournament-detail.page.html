@@ -280,13 +280,13 @@
                 >
                   <span class="tr-hero-banner__scrim"></span>
                   <span class="tr-hero-banner__info">
-                    @if (factionIcon(pl.faction); as fIcon) {
+                    @if (factionIcon(activeDeckFaction()); as fIcon) {
                       <img class="tr-hero-banner__faction" [src]="fIcon" alt="" />
                     }
                     <span class="tr-hero-banner__titles">
                       <span class="tr-hero-banner__name">{{ resolveCardName(hero.reference) }}</span>
-                      @if (pl.faction) {
-                        <span class="tr-hero-banner__faction-name">{{ factionLabel(pl.faction) }}</span>
+                      @if (activeDeckFaction(); as deckFaction) {
+                        <span class="tr-hero-banner__faction-name">{{ factionLabel(deckFaction) }}</span>
                       }
                     </span>
                   </span>
