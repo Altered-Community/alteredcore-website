@@ -96,6 +96,8 @@ Pushing to `main` automatically triggers the production deployment workflow.
 
 This project is licensed under **GPL-3.0** with an attribution requirement. If you distribute or deploy a modified version, you must keep a visible credit to **PolluxTroy** in the interface — see [LICENSE.md](LICENSE.md).
 
+The deck builder is under the **MIT** license, and contributions to it are made under that license: see [LICENSE-DECK-BUILDER.md](LICENSE-DECK-BUILDER.md).
+
 ---
 
 ## Deployment
