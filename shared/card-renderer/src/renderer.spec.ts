@@ -340,7 +340,7 @@ describe('frame selection across rarities and card types', () => {
     expect(frameVariantOf('tok_c_2')).toBe('T1');
     expect(frameVariantOf('tok_ne_2')).toBe('T1');
 
-    // All 24 generated Exalted Spell frames exist and are non-truncated
+    // All 24 Equinox Exalted Spell frames exist and are non-truncated
     for (const f of ['AX', 'BR', 'LY', 'MU', 'OR', 'YZ'] as const) {
       for (const t of [1, 2, 3, 4] as const) {
         const relPath = frameAssetPath(f, `spell_e_${t}`);
@@ -550,7 +550,7 @@ describe('DOM renderer and <altered-card> Web Component', () => {
     expect(manaToken.element.querySelectorAll('.ac-card-biome-badge')).toHaveLength(0);
     manaToken.cleanup();
 
-    // Exalted Spell uses generated EXALTED_SPELL frame with no synthetic .ac-card-exalted-panel
+    // Exalted Spell uses the Equinox EXALTED_SPELL frame with no synthetic .ac-card-exalted-panel
     const exaltedSpell = renderCardElement({
       reference: 'ALT_FUGUE_B_YZ_147_E',
       name: 'Boucle Périlleuse',

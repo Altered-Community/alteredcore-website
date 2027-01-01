@@ -365,7 +365,7 @@ export const FRAME_LAYOUTS: Record<FrameTypeId, FrameLayoutSpec> = {
   spell_r_3: { ...SPELL_BASE, blackBleed: false, boxTop: 69.2, boxBottom: 93.7, effectsColor: '#000000', hasEchoBox: false },
   spell_r_4: { ...SPELL_BASE, blackBleed: false, boxTop: 61.2, boxBottom: 93.7, effectsColor: '#000000', hasEchoBox: false },
 
-  // Spell Exalted (uses generated ALT_{F}_E_FRAME_EXALTED_SPELL_T{1..4}.png)
+  // Spell Exalted (uses the Equinox ALT_{F}_E_FRAME_EXALTED_SPELL_T{1..4}.png)
   spell_e_1: { ...SPELL_BASE, blackBleed: false, boxTop: 61.4, boxBottom: 81.9, effectsColor: '#FFFFFF', hasEchoBox: true },
   spell_e_2: { ...SPELL_BASE, blackBleed: false, boxTop: 53.8, boxBottom: 81.9, effectsColor: '#FFFFFF', hasEchoBox: true },
   spell_e_3: { ...SPELL_BASE, blackBleed: false, boxTop: 69.1, boxBottom: 93.7, effectsColor: '#FFFFFF', hasEchoBox: false },

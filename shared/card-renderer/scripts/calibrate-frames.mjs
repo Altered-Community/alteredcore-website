@@ -270,29 +270,35 @@ function calibratePixels(data, w, h, fileName) {
     }
   }
 
-  if (rareGemBand) restoreRareGemGlow(data, w, rareGemBand);
+  if (rareGemBand) restoreRareGemGlow(data, w, h, rareGemBand);
 }
 
 // Measured on 149 official Rare card images: the printed glow is one blue, at 61% of the opacity of the flattened PNG.
 const RARE_GLOW_RGB = [0, 142, 238];
 const RARE_GLOW_OPACITY = 0.61;
+// The glow is the same disc on every Rare frame (radius 78.6 px in the raw PNGs), centred on the gem. Staying inside
+// it keeps the blue Ordis and purple Yzmir banners and ornaments untouched.
+const RARE_GLOW_CENTER_X = 372;
+const RARE_GLOW_RADIUS = 80;
 
-function restoreRareGemGlow(data, w, [minY, maxY]) {
+function restoreRareGemGlow(data, w, h, [minY, maxY]) {
+  const centerY = maxY - 5;
   const top = Math.max(0, minY - 40);
   const whiteness = (x, y) => {
     const i = (y * w + x) * 4;
     return Math.min(data[i], data[i + 1], data[i + 2]);
   };
-  for (let x = 250; x <= 495; x++) {
+  for (let x = RARE_GLOW_CENTER_X - RARE_GLOW_RADIUS; x <= RARE_GLOW_CENTER_X + RARE_GLOW_RADIUS; x++) {
     // The glow ends at the white outline of the gem or of the name banner: the first whiteness peak
     let end = top;
-    while (end <= maxY) {
+    while (end <= maxY && end < h) {
       const v = whiteness(x, end);
-      if (v >= 150 && v >= whiteness(x, end + 1) && data[(end * w + x) * 4 + 3] > 200) break;
+      if (v >= 150 && (end + 1 >= h || v >= whiteness(x, end + 1)) && data[(end * w + x) * 4 + 3] > 200) break;
       end++;
     }
-    const outlined = end <= maxY;
+    const outlined = end <= maxY && end < h;
     for (let y = top; y < end; y++) {
+      if (Math.hypot(x - RARE_GLOW_CENTER_X, y - centerY) > RARE_GLOW_RADIUS) continue;
       const i = (y * w + x) * 4;
       const [r, , b, a] = data.subarray(i, i + 4);
       if (a === 0 || b < r + (outlined ? 10 : 60) || (!outlined && a >= 245)) continue;
