@@ -21,19 +21,10 @@
       @if (b.isReverted) {
         <span class="ac-tag" i18n="@@history.badgeReverted">Annulée</span>
       }
-      @if (b.errataImpact; as err) {
-        <span class="ac-badge ac-badge--orange">
-          @if (err.newValue) {
-            <ng-container i18n="@@history.errataMarked">Erratée : +{{ err.nonUniqueCount }} éd. / +{{ err.uniqueCount }} uniq.</ng-container>
-          } @else {
-            <ng-container i18n="@@history.errataRestored">Erratée restaurée : {{ err.nonUniqueCount }} éd. / {{ err.uniqueCount }} uniq.</ng-container>
-          }
-        </span>
-      }
     </div>
 
     <div class="ac-row ac-row--wrap">
-      @if (b.cardFamilyId) {
+      @if (b.cardFamilyId && store.context()?.sections?.cards?.access) {
         <a
           class="ac-button ac-button--secondary ac-button--sm"
           [href]="cardForgeUrl(b.cardFamilyId, b.printReference)"
@@ -222,9 +213,6 @@
                 <p class="ac-notice__title" i18n="@@history.confirmPublishedTitle">Annulation d’une modification publiée</p>
                 <p class="cr-no-margin" i18n="@@history.confirmPublishedText">Les données seront restaurées immédiatement et un nouveau brouillon d’annulation sera créé (publié lors de la prochaine release).</p>
               }
-              @if (outcome.errataRestored.nonUniqueCount > 0 || outcome.errataRestored.uniqueCount > 0) {
-                <p class="ac-text-small cr-no-margin" i18n="@@history.confirmErrataRestore">Le statut « Erratée » sera aussi restauré sur {{ outcome.errataRestored.nonUniqueCount }} édition(s) et {{ outcome.errataRestored.uniqueCount }} unique(s).</p>
-              }
               @if (outcome.visualsMarkedStale > 0) {
                 <p class="ac-text-small cr-no-margin" i18n="@@history.confirmStaleVisuals">{{ outcome.visualsMarkedStale }} visuel(s) communautaire(s) seront marqué(s) à régénérer.</p>
               }
@@ -291,6 +279,9 @@
             <button type="button" class="cr-id-link" (click)="openChange.emit(item.id)"><code>#{{ item.id }}</code></button>
             <span class="ac-tag">{{ operationLabel(item.operation) }}</span>
             <span class="ac-badge">{{ item.entityType }}</span>
+            @if (showTechnical() && item.schemaVersion && item.schemaVersion >= 2) {
+              <span class="ac-tag">schema v{{ item.schemaVersion }}</span>
+            }
             <strong class="cr-change-card__target">{{ item.targetLabel }}</strong>
             @if (item.cardLevel) {
               <span class="ac-tag">{{ levelLabel(item.cardLevel) }}</span>
@@ -359,19 +350,6 @@
           </div>
         } @else {
           <p class="ac-text-small ac-text-muted cr-no-margin">{{ item.summary }}</p>
-        }
-
-        @if (item.errataImpact; as imp) {
-          @if (imp.nonUniqueReferences.length > 0) {
-            <details class="cr-errata-refs">
-              <summary class="ac-text-small" i18n="@@history.errataRefsSummary">Éditions impactées par le changement de statut « Erratée » ({{ imp.nonUniqueCount }} non-unique(s), {{ imp.uniqueCount }} unique(s))</summary>
-              <div class="ac-row ac-row--wrap cr-errata-refs__list">
-                @for (ref of imp.nonUniqueReferences; track ref) {
-                  <code class="cr-code-pill">{{ ref }}</code>
-                }
-              </div>
-            </details>
-          }
         }
 
         @if (showRawJson()) {

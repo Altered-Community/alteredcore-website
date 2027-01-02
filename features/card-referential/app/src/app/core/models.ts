@@ -289,13 +289,6 @@ export interface FieldDiffDto {
   isTechnical: boolean;
 }
 
-export interface ErrataImpactDto {
-  newValue: boolean;
-  nonUniqueCount: number;
-  uniqueCount: number;
-  nonUniqueReferences: string[];
-}
-
 export interface ChangeHistoryItemDto {
   id: number;
   createdAt: string;
@@ -322,10 +315,10 @@ export interface ChangeHistoryItemDto {
   printReference: string | null;
   targetLabel: string;
   summary: string;
-  errataImpact: ErrataImpactDto | null;
   diffs: FieldDiffDto[] | null;
   before: string | null;
   after: string | null;
+  schemaVersion?: number;
 }
 
 export interface HistoryActionGroupDto {
@@ -353,7 +346,6 @@ export interface HistoryActionGroupDto {
   targetLabel: string;
   summary: string;
   changeCount: number;
-  errataImpact: ErrataImpactDto | null;
   changes: ChangeHistoryItemDto[];
 }
 
@@ -437,7 +429,6 @@ export interface RevertOutcomeDto {
   createdBatchId: string | null;
   owningDomains: string[];
   requiresPublishPerm: boolean;
-  errataRestored: { nonUniqueCount: number; uniqueCount: number };
   visualsMarkedStale: number;
   conflict?: RevertConflictDto | null;
   error?: string | null;
