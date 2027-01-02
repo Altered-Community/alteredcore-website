@@ -1,10 +1,10 @@
 import { HttpClient, HttpErrorResponse, HttpParams } from '@angular/common/http';
 import { Service, effect, inject, untracked } from '@angular/core';
 import { EMPTY, Observable, Subject, catchError, expand, forkJoin, map, of, reduce, switchMap, tap, throwError } from 'rxjs';
-import { AuthSession } from '../../../core/auth/auth.service';
-import { SiteBootstrapService } from '../../../core/bootstrap/site-bootstrap.service';
+import { AuthSession } from '../../../core/host/auth-session';
+import { HostService } from '../../../core/host/host.service';
 import { LruCache } from '../../../core/lru-cache';
-import { cardLocale, uiLocale } from '../../../core/i18n/locale.service';
+import { cardLocale, uiLocale } from '../../../core/i18n/locale-state';
 import { ALL_CARDS_SETS } from './card-filters';
 import { PROMO_SETS } from './card-vocabulary';
 import { TOKEN_CARD_TYPES, localizedText } from './models';
@@ -174,7 +174,7 @@ const ALT_ART_CACHE_MAX = 500;
 @Service()
 export class OwnershipApiService {
   private readonly http = inject(HttpClient);
-  private readonly bootstrap = inject(SiteBootstrapService);
+  private readonly host = inject(HostService);
   private readonly auth = inject(AuthSession);
   private readonly choiceCache = new LruCache<string, AltArtChoice | null>(ALT_ART_CACHE_MAX);
   private readonly preferenceSavedSubject = new Subject<AltArtPreferenceSaved>();
@@ -196,7 +196,7 @@ export class OwnershipApiService {
   }
 
   get baseUrl(): string {
-    return this.bootstrap.ownershipApiUrl();
+    return this.host.ownershipApiUrl();
   }
 
   private invalidateAltArtCache(): void {
@@ -488,6 +488,6 @@ export class OwnershipApiService {
     if (!rawPath) return null;
     const file = rawPath.split('/').pop()?.trim() ?? '';
     if (!file || file === '.' || file === '..' || !/^[A-Za-z0-9._-]+$/.test(file)) return null;
-    return this.bootstrap.siteUrl(`/features/ownership/assets/boosters/${file}`);
+    return this.host.siteUrl(`/features/ownership/assets/boosters/${file}`);
   }
 }

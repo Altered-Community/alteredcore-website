@@ -1,4 +1,4 @@
-import { cardLocale, siteLocale } from '../../../core/i18n/locale.service';
+import { cardLocale, siteLocale } from '../../../core/i18n/locale-state';
 import { factionOfReference, isOutOfFactionReference, setOfReference } from './card-art';
 import type { AbilityRef } from './card-filters';
 import { ICONS, richText } from './card-text';

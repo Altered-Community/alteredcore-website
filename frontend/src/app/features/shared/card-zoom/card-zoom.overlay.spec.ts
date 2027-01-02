@@ -3,8 +3,8 @@ import { type ComponentFixture, TestBed } from '@angular/core/testing';
 import { Router, provideRouter } from '@angular/router';
 import { Subject, of, throwError } from 'rxjs';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { AuthService } from '../../../core/auth/auth.service';
-import { FeatureAccess } from '../../../core/features/feature-access.service';
+import { AuthSession } from '../../../core/host/auth-session';
+import { HostService } from '../../../core/host/host.service';
 import { AcOverlayRef, AcOverlayService } from '../../../ui/overlay';
 import { ALT_ART_PICKER_OPENER } from '../domain/alt-art-picker.token';
 import type { Card } from '../domain/models';
@@ -89,13 +89,10 @@ describe('CardZoomOverlay', () => {
         provideRouter([]),
         { provide: AcOverlayRef, useValue: ref },
         { provide: AcOverlayService, useValue: { open: vi.fn() } },
-        { provide: AuthService, useValue: { isLoggedIn: signal(opts.loggedIn ?? false).asReadonly() } },
+        { provide: AuthSession, useValue: { isLoggedIn: signal(opts.loggedIn ?? false).asReadonly() } },
         {
-          provide: FeatureAccess,
-          useValue: {
-            isPageVisible: () => true,
-            canUse: (id: string) => id === 'ownership' && (opts.ownershipActive ?? false),
-          },
+          provide: HostService,
+          useValue: Object.assign(new HostService(), { ownershipEnabled: signal(opts.ownershipActive ?? false) }),
         },
         {
           provide: OwnershipApiService,
@@ -209,14 +206,7 @@ describe('CardZoomOverlay', () => {
       imports: [CardZoomOverlay],
       providers: [
         provideRouter([{ path: 'pages/card', component: DummyCardPage }]),
-        { provide: AuthService, useValue: { isLoggedIn: signal(false).asReadonly() } },
-        {
-          provide: FeatureAccess,
-          useValue: {
-            isPageVisible: () => true,
-            canUse: () => false,
-          },
-        },
+        { provide: AuthSession, useValue: { isLoggedIn: signal(false).asReadonly() } },
       ],
     });
 

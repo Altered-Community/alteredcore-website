@@ -3,7 +3,8 @@ import { TestBed } from '@angular/core/testing';
 import { provideRouter, Router, TitleStrategy } from '@angular/router';
 import { Component } from '@angular/core';
 import { resetRuntimeConfigForTests, setRuntimeConfigForTests } from '../bootstrap/site-bootstrap.service';
-import { AcTitleStrategy, PageTitle } from './ac-title.strategy';
+import { PageTitle } from '../host/page-title';
+import { AcTitleStrategy } from './ac-title.strategy';
 
 @Component({ template: '' })
 class DummyPage {}

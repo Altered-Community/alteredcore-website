@@ -1,4 +1,4 @@
-import { cardLocale } from '../../../core/i18n/locale.service';
+import { cardLocale } from '../../../core/i18n/locale-state';
 import { cardImageUrl } from '../../shared/domain/card-art';
 
 const SCHEME_RE = /^[a-z][a-z0-9+.-]*:/i;

@@ -358,7 +358,7 @@ describe('CardSearchStore (infinite scroll)', () => {
 describe('CardSearchStore (account sign-out reset, WND-043)', () => {
   it('clears previous user cards and total when auth logs out on an account source', async () => {
     const { signal } = await import('@angular/core');
-    const { AuthSession } = await import('../../core/auth/auth.service');
+    const { AuthSession } = await import('../../core/host/auth-session');
     const loggedIn = signal(true);
     TestBed.configureTestingModule({
       providers: [

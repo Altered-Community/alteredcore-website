@@ -745,7 +745,7 @@ describe('CardDetailPage', () => {
       .mockReturnValueOnce(delayed$.asObservable());
     const authStub = { isLoggedIn: signal(true), login: vi.fn() };
     const { FavoritesService } = await import('../../shared/domain/favorites.service');
-    const { PageTitle } = await import('../../../core/router/ac-title.strategy');
+    const { PageTitle } = await import('../../../core/host/page-title');
     const favLastError = signal(0);
     const favStub = {
       enabled: signal(true),

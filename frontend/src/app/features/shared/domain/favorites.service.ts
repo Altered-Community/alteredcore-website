@@ -1,10 +1,9 @@
 import { HttpClient, HttpHeaders } from '@angular/common/http';
 import { Service, computed, effect, inject, signal, untracked } from '@angular/core';
 import { EMPTY, expand, map, reduce, type Observable } from 'rxjs';
-import { AuthSession } from '../../../core/auth/auth.service';
-import { SiteBootstrapService } from '../../../core/bootstrap/site-bootstrap.service';
-import { FeatureAccess } from '../../../core/features/feature-access.service';
-import { cardLocale } from '../../../core/i18n/locale.service';
+import { AuthSession } from '../../../core/host/auth-session';
+import { HostService } from '../../../core/host/host.service';
+import { cardLocale } from '../../../core/i18n/locale-state';
 import { setOfReference } from './card-art';
 import type { Card } from './models';
 
@@ -21,8 +20,7 @@ interface FavoritesPage {
 export class FavoritesService {
   private readonly http = inject(HttpClient);
   private readonly auth = inject(AuthSession);
-  private readonly bootstrap = inject(SiteBootstrapService);
-  private readonly features = inject(FeatureAccess);
+  private readonly host = inject(HostService);
   private readonly refs = signal<ReadonlySet<string>>(new Set());
   private readonly pending = new Set<string>();
   private readonly localOverrides = new Map<string, boolean>();
@@ -30,7 +28,7 @@ export class FavoritesService {
   private readonly retryTick = signal(0);
   private sessionGen = 0;
   /** Favorites can be read and changed: a signed-in user on the site while cards feature is active. */
-  readonly enabled = computed(() => this.auth.isLoggedIn() && this.features.isActive('cards'));
+  readonly enabled = computed(() => this.auth.isLoggedIn() && this.host.cardsEnabled());
   /** True when the initial favorites load failed (recoverable via `retry()`). */
   readonly loadError = signal(false);
   /** Monotonically incremented whenever a `toggle()` fails (HTTP error or `{ ok: false }`). */
@@ -138,6 +136,6 @@ export class FavoritesService {
   }
 
   private base(): string {
-    return this.bootstrap.siteUrl('/api/cards');
+    return this.host.siteUrl('/api/cards');
   }
 }

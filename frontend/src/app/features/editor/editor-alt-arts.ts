@@ -1,7 +1,7 @@
 import { DestroyRef, Service, computed, effect, inject, signal, untracked } from '@angular/core';
 import { EMPTY, Subject, type Observable, filter, map, merge, of, switchMap, take, tap } from 'rxjs';
 import { takeUntilDestroyed, toObservable } from '@angular/core/rxjs-interop';
-import { AuthSession } from '../../core/auth/auth.service';
+import { AuthSession } from '../../core/host/auth-session';
 import { basePrint, familyCopies, familyPrints, isFoilerCard, preferenceSlots, withRanks } from '../shared/domain/alt-art-defaults';
 import { DeckStore, displayName } from '../shared/domain/deck-store';
 import { isUniqueReference } from '../shared/domain/card-art';

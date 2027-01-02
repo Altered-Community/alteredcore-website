@@ -1,8 +1,10 @@
 import { TestBed } from '@angular/core/testing';
 import { AcIcon, resolveIcon, resolveIconName } from './icon';
-import { SiteBootstrapService } from '../../core/bootstrap/site-bootstrap.service';
+import { DEFAULT_HOST_CONFIG, setHostConfig } from '../../core/host/host-config';
 
 describe('resolveIcon & AcIcon', () => {
+  afterEach(() => setHostConfig(DEFAULT_HOST_CONFIG));
+
   it('resolves Lucide names, FA class lists, sprite icons, and Altered glyphs', () => {
     expect(resolveIcon('house')).toEqual({ kind: 'inline', name: 'house', spin: false });
     expect(resolveIcon('fa-solid fa-house me-1')).toEqual({ kind: 'inline', name: 'house', spin: false });
@@ -25,13 +27,8 @@ describe('resolveIcon & AcIcon', () => {
   it('renders inline SVG, sprite <use>, and Altered glyph <i> elements', () => {
     TestBed.configureTestingModule({
       imports: [AcIcon],
-      providers: [
-        {
-          provide: SiteBootstrapService,
-          useValue: { baseUrl: () => '/sub' },
-        },
-      ],
     });
+    setHostConfig({ ...DEFAULT_HOST_CONFIG, baseUrl: '/sub' });
 
     const fixture = TestBed.createComponent(AcIcon);
     fixture.componentRef.setInput('name', 'fak fa-collection');
@@ -79,8 +76,8 @@ describe('resolveIcon & AcIcon', () => {
       TestBed.resetTestingModule();
       TestBed.configureTestingModule({
         imports: [AcIcon],
-        providers: [{ provide: SiteBootstrapService, useValue: { baseUrl: () => badBase } }],
       });
+      setHostConfig({ ...DEFAULT_HOST_CONFIG, baseUrl: badBase });
       const fixture = TestBed.createComponent(AcIcon);
       fixture.componentRef.setInput('name', 'key');
       fixture.detectChanges();

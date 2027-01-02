@@ -1,7 +1,8 @@
 import { TestBed } from '@angular/core/testing';
 import { provideRouter, Router, type ActivatedRouteSnapshot, type RouterStateSnapshot } from '@angular/router';
 import { describe, expect, it, vi } from 'vitest';
-import { appRoutes, editorCanDeactivateGuard, type CanComponentDeactivate } from './app.routes';
+import { appRoutes, type CanComponentDeactivate } from './app.routes';
+import { editorCanDeactivateGuard } from './features/decks/deck-builder.routes';
 
 describe('appRoutes & editorCanDeactivateGuard', () => {
   it('allows intra-editor view switches for the same deck id without invoking canDeactivate()', () => {

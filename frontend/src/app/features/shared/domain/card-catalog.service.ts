@@ -3,8 +3,8 @@ import { Service, inject } from '@angular/core';
 import { Observable, catchError, finalize, forkJoin, from, map, mergeMap, of, shareReplay, switchMap, tap, throwError, toArray } from 'rxjs';
 import { isUniqueInstanceReference } from '@ac/card-renderer/cdn';
 import { LruCache } from '../../../core/lru-cache';
-import { SiteBootstrapService } from '../../../core/bootstrap/site-bootstrap.service';
-import { cardLocale } from '../../../core/i18n/locale.service';
+import { HostService } from '../../../core/host/host.service';
+import { cardLocale } from '../../../core/i18n/locale-state';
 import { CommonCardBaselineService } from '../../../ui/metier/rendered-card/common-card-baseline.service';
 import {
   fromV2Text,
@@ -81,19 +81,19 @@ const UNIFIED_CACHE_TTL_MS = 60_000;
 @Service()
 export class CardCatalogService {
   private readonly http = inject(HttpClient);
-  private readonly bootstrap = inject(SiteBootstrapService);
+  private readonly host = inject(HostService);
   private readonly commonBaseline = inject(CommonCardBaselineService);
 
   get baseUrl(): string {
-    return this.bootstrap.uniquesApiUrl();
+    return this.host.uniquesApiUrl();
   }
 
   get legacyBaseUrl(): string {
-    return this.bootstrap.cardsApiUrl();
+    return this.host.cardsApiUrl();
   }
 
   get cardApiBaseUrl(): string {
-    return this.bootstrap.cardApiUrl();
+    return this.host.cardApiUrl();
   }
 
   private readonly unifiedCache = new LruCache<string, Observable<CardCollection>>(SEARCH_CACHE_SIZE, UNIFIED_CACHE_TTL_MS);

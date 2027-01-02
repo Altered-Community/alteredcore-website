@@ -1,5 +1,6 @@
-export type SiteLang = 'en' | 'fr' | 'es' | 'it' | 'de';
-export type UiLang = 'en' | 'fr';
+import type { SiteLang, UiLang } from '../i18n/locale-state';
+
+export type { SiteLang, UiLang };
 
 export interface SiteUser {
   id: number;

@@ -1,5 +1,5 @@
 import type { Params } from '@angular/router';
-import { runtimeConfig } from '../../../core/bootstrap/site-bootstrap.service';
+import { hostConfig } from '../../../core/host/host-config';
 import {
   ALL_CARDS_SETS,
   FACTION_OPTIONS,
@@ -233,7 +233,7 @@ export function filtersFromParams(base: SearchFilters, getAll: (key: string) => 
   if (outOfFaction === 'yes' || outOfFaction === 'no') f.outOfFaction = outOfFaction;
   const env = get('env') ?? get('format');
   if (env === 'all') f.environment = 'all';
-  else if (env && (/^frontier(?:_[a-z0-9._-]+)?$/i.test(env) || env === runtimeConfig().uniquesFrontierFormat)) {
+  else if (env && (/^frontier(?:_[a-z0-9._-]+)?$/i.test(env) || env === hostConfig().uniquesFrontierFormat)) {
     f.environment = 'frontier';
   }
   const sort = get('sort');

@@ -17,7 +17,7 @@ import type { Card, DeckFormat } from '../shared/domain/models';
 import { allowedInFormat } from '../shared/domain/format-rules';
 import { FormatsService } from '../shared/domain/formats.service';
 import { OwnedCardsService } from '../shared/domain/owned-cards.service';
-import { AuthSession } from '../../core/auth/auth.service';
+import { AuthSession } from '../../core/host/auth-session';
 
 export const PAGE_SIZE: Record<CardSource, number> = { all: 36, collection: 36, owned: 36, favorites: 36 };
 
