@@ -57,6 +57,7 @@ export class CardPreview implements OnDestroy {
   readonly activeLang = model<PreviewLang>('en');
   readonly reminderMode = model<ReminderMode>('printed');
   readonly printedDisabled = input<boolean>(false);
+  readonly hidePrinted = input<boolean>(false);
   readonly showReminderToggle = input<boolean>(true);
 
   protected readonly langs = PREVIEW_LANGS;
@@ -77,6 +78,11 @@ export class CardPreview implements OnDestroy {
       hint: $localize`:@@preview.reminders.expertHint:Masquer tous les rappels de règles`,
     },
   ];
+  protected readonly visibleReminderOptions = computed(() =>
+    this.hidePrinted()
+      ? this.reminderOptions.filter((opt) => opt.value !== 'printed')
+      : this.reminderOptions,
+  );
   protected readonly printedDisabledHint = $localize`:@@preview.reminders.printedDisabledHint:Disponible après création, une fois les rappels imprimés configurés`;
   protected readonly dragging = signal(false);
   protected readonly artState = signal<'loading' | 'loaded' | 'missing'>('loading');
@@ -165,7 +171,7 @@ export class CardPreview implements OnDestroy {
   }
 
   protected setReminderMode(mode: ReminderMode): void {
-    if (mode === 'printed' && this.printedDisabled()) return;
+    if (mode === 'printed' && (this.printedDisabled() || this.hidePrinted())) return;
     this.reminderMode.set(mode);
   }
 

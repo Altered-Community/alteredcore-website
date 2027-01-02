@@ -3,7 +3,7 @@
   <div class="cr-detail__header ac-row ac-row--between ac-row--wrap">
     <div class="ac-row ac-row--wrap">
       @if (b.isDraft) {
-        <span class="ac-badge ac-badge--orange" i18n="@@history.statusDraft">En cours (Draft)</span>
+        <span class="ac-badge ac-badge--orange" i18n="@@history.statusDraft">En attente de release</span>
       } @else if (b.releaseVersion) {
         <span class="ac-badge ac-badge--green">v{{ b.releaseVersion }}</span>
       }
@@ -165,7 +165,7 @@
                             @if (bc.releaseVersion) {
                               <span class="ac-badge ac-badge--green">v{{ bc.releaseVersion }}</span>
                             } @else {
-                              <span class="ac-badge ac-badge--orange" i18n="@@history.statusDraftShort">Draft</span>
+                              <span class="ac-badge ac-badge--orange" i18n="@@history.statusDraftShort">En attente de release</span>
                             }
                           </div>
                           <span class="ac-text-caption ac-text-muted">

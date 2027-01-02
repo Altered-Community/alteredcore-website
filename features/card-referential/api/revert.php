@@ -43,5 +43,9 @@ if ($payload === false) {
     crProxyJsonError(400, 'invalid_json', 'Unable to encode revert payload.');
 }
 
+// X-Actor-Can-Publish-Cards (crProxyEvaluateActorCapabilities: can_edit && can_publish && cardref-cards) is
+// always forwarded: CardApi's ChangeRevertService rejects, inside its locked transaction, any revert that flips
+// a Print's isPublic (false -> true OR true -> false) or discards a created public Print when it is 'false'.
+// The proxy deliberately does not pre-inspect the change (that would be a racy TOCTOU duplicate of CardApi).
 $capHeaders = crProxyCapabilityHeaders(includeEditable: true);
 crProxyForwardJson('POST', $parsed['path'], [], $payload, $capHeaders);
