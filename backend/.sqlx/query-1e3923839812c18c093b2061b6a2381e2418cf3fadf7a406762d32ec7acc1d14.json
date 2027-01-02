@@ -1,0 +1,12 @@
+{
+  "db_name": "MySQL",
+  "query": "INSERT IGNORE INTO `newsletter_sub` (email) VALUES (?)",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Right": 1
+    },
+    "nullable": []
+  },
+  "hash": "1e3923839812c18c093b2061b6a2381e2418cf3fadf7a406762d32ec7acc1d14"
+}

@@ -1,0 +1,306 @@
+<div class="admin-page">
+  <app-admin-page-header [title]="pageTitle" icon="gauge" />
+
+  @if (loading()) {
+    <div class="admin-loading">
+      <span class="ac-spinner" aria-hidden="true"></span>
+      <span i18n="@@admin.dashboard.loading">Chargement du tableau de bord…</span>
+    </div>
+  } @else if (error(); as err) {
+    <div class="ac-notice ac-notice--danger" role="alert">
+      <ac-icon name="circle-alert" [size]="18" />
+      <div class="dashboard-error-body">
+        <p>{{ err }}</p>
+        <button type="button" acButton variant="secondary" size="sm" icon="refresh-cw" (click)="load()" i18n="@@admin.cms.retry">
+          Réessayer
+        </button>
+      </div>
+    </div>
+  } @else if (data(); as d) {
+    @if (d.canViewDashboard) {
+      <section class="admin-kpi-grid" aria-label="Indicateurs clés" i18n-aria-label="@@admin.dashboard.kpiAria">
+        <div class="admin-kpi">
+          <span class="admin-kpi__label" i18n="@@admin.dashboard.totalNews">Total actualités</span>
+          <span class="admin-kpi__value">{{ fmtNum(d.counts.totalNews) }}</span>
+        </div>
+        <div class="admin-kpi">
+          <span class="admin-kpi__label" i18n="@@admin.dashboard.publishedNews">Publiées</span>
+          <span class="admin-kpi__value">{{ fmtNum(d.counts.publishedNews) }}</span>
+        </div>
+        <div class="admin-kpi">
+          <span class="admin-kpi__label" i18n="@@admin.dashboard.categories">Catégories</span>
+          <span class="admin-kpi__value">{{ fmtNum(d.counts.newsCategories) }}</span>
+        </div>
+        <div class="admin-kpi">
+          <span class="admin-kpi__label" i18n="@@admin.dashboard.users">Utilisateurs</span>
+          <span class="admin-kpi__value">{{ fmtNum(d.counts.totalUsers) }}</span>
+          <span class="admin-kpi__sub">{{ usersSub() }}</span>
+        </div>
+      </section>
+    } @else if (!hasPending()) {
+      <section class="ac-card">
+        <p class="admin-muted dashboard-welcome" i18n="@@admin.dashboard.welcome">
+          Bienvenue dans le panneau d’administration. Utilisez la barre latérale pour ouvrir une section accessible.
+        </p>
+      </section>
+    }
+
+    @if (hasPending()) {
+      <section class="ac-stack ac-stack--sm">
+        <h2 class="ac-section-title dashboard-section-heading">
+          <ac-icon name="clock" [size]="18" />
+          <span i18n="@@admin.dashboard.pendingTitle">En attente de validation</span>
+        </h2>
+
+        <div class="dashboard-pending-grid">
+          @if (d.pending.news.length > 0) {
+            <article class="ac-card">
+              <div class="admin-card-head">
+                <h3 class="admin-card-title">
+                  <ac-icon name="newspaper" [size]="18" />
+                  <span i18n="@@admin.dashboard.pendingNews">Actualités</span>
+                  <span class="ac-count ac-count--soft">{{ d.pending.news.length }}</span>
+                </h3>
+                <a acButton variant="ghost" size="sm" routerLink="/admin/news" i18n="@@admin.dashboard.viewAll">
+                  Voir tout
+                </a>
+              </div>
+              <ul class="ac-list dashboard-pending-list">
+                @for (row of d.pending.news; track row.id) {
+                  <li class="dashboard-pending-item">
+                    <div class="dashboard-pending-item__info">
+                      <span class="dashboard-pending-item__title">{{ row.title }}</span>
+                      <span class="admin-muted">
+                        {{ row.category ?? '—' }} · {{ fmtDate(row.createdAt) }}
+                      </span>
+                    </div>
+                    <a
+                      acButton
+                      variant="secondary"
+                      size="sm"
+                      [routerLink]="['/admin/news', row.id, 'edit']"
+                      i18n="@@admin.dashboard.review"
+                    >
+                      Examiner
+                    </a>
+                  </li>
+                }
+              </ul>
+            </article>
+          }
+
+          @if (d.pending.projects.length > 0) {
+            <article class="ac-card">
+              <div class="admin-card-head">
+                <h3 class="admin-card-title">
+                  <ac-icon name="puzzle" [size]="18" />
+                  <span i18n="@@admin.dashboard.pendingProjects">Projets</span>
+                  <span class="ac-count ac-count--soft">{{ d.pending.projects.length }}</span>
+                </h3>
+                <a
+                  acButton
+                  variant="ghost"
+                  size="sm"
+                  routerLink="/admin/projects"
+                  [queryParams]="pendingProjectsQuery"
+                  i18n="@@admin.dashboard.viewAll"
+                >
+                  Voir tout
+                </a>
+              </div>
+              <ul class="ac-list dashboard-pending-list">
+                @for (row of d.pending.projects; track row.id) {
+                  <li class="dashboard-pending-item">
+                    <div class="dashboard-pending-item__info">
+                      <span class="dashboard-pending-item__title">{{ row.title }}</span>
+                      <span class="admin-muted">
+                        @if (row.submittedBy) {
+                          {{ row.submittedBy }} ·
+                        }
+                        {{ fmtDate(row.createdAt) }}
+                      </span>
+                    </div>
+                    <a
+                      acButton
+                      variant="secondary"
+                      size="sm"
+                      [routerLink]="['/admin/projects', row.id, 'edit']"
+                      i18n="@@admin.dashboard.review"
+                    >
+                      Examiner
+                    </a>
+                  </li>
+                }
+              </ul>
+            </article>
+          }
+
+          @if (d.pending.builders.length > 0) {
+            <article class="ac-card">
+              <div class="admin-card-head">
+                <h3 class="admin-card-title">
+                  <ac-icon name="wrench" [size]="18" />
+                  <span i18n="@@admin.dashboard.pendingBuilders">Builders communautaires</span>
+                  <span class="ac-count ac-count--soft">{{ d.pending.builders.length }}</span>
+                </h3>
+                <a acButton variant="ghost" size="sm" routerLink="/admin/community-builders" i18n="@@admin.dashboard.viewAll">
+                  Voir tout
+                </a>
+              </div>
+              <ul class="ac-list dashboard-pending-list">
+                @for (row of d.pending.builders; track row.id) {
+                  <li class="dashboard-pending-item">
+                    <div class="dashboard-pending-item__info">
+                      <span class="dashboard-pending-item__title">{{ row.title }}</span>
+                      <span class="admin-muted">{{ fmtDate(row.createdAt) }}</span>
+                    </div>
+                    <a
+                      acButton
+                      variant="secondary"
+                      size="sm"
+                      [routerLink]="['/admin/community-builders', row.id, 'edit']"
+                      i18n="@@admin.dashboard.review"
+                    >
+                      Examiner
+                    </a>
+                  </li>
+                }
+              </ul>
+            </article>
+          }
+        </div>
+      </section>
+    }
+
+    @if (d.canViewDashboard) {
+      <section class="ac-stack ac-stack--sm">
+        <h2 class="ac-section-title dashboard-section-heading">
+          <ac-icon name="trending-up" [size]="18" />
+          <span i18n="@@admin.dashboard.visitsTitle">Visites</span>
+        </h2>
+
+        <div class="dashboard-visits-grid">
+          <div class="admin-kpi">
+            <span class="admin-kpi__label" i18n="@@admin.dashboard.viewsToday">Vues aujourd’hui</span>
+            <span class="admin-kpi__value dashboard-kpi-views">{{ fmtNum(d.visits.viewsToday) }}</span>
+          </div>
+          <div class="admin-kpi">
+            <span class="admin-kpi__label" i18n="@@admin.dashboard.visitorsToday">Visiteurs aujourd’hui</span>
+            <span class="admin-kpi__value dashboard-kpi-visitors">{{ fmtNum(d.visits.uniqueToday) }}</span>
+          </div>
+          <div class="admin-kpi">
+            <span class="admin-kpi__label" i18n="@@admin.dashboard.views7d">Vues 7 jours</span>
+            <span class="admin-kpi__value dashboard-kpi-views">{{ fmtNum(d.visits.views7d) }}</span>
+          </div>
+          <div class="admin-kpi">
+            <span class="admin-kpi__label" i18n="@@admin.dashboard.visitors7d">Visiteurs 7 jours</span>
+            <span class="admin-kpi__value dashboard-kpi-visitors">{{ fmtNum(d.visits.unique7d) }}</span>
+          </div>
+          <div class="admin-kpi">
+            <span class="admin-kpi__label" i18n="@@admin.dashboard.views30d">Vues 30 jours</span>
+            <span class="admin-kpi__value dashboard-kpi-views">{{ fmtNum(d.visits.views30d) }}</span>
+          </div>
+          <div class="admin-kpi">
+            <span class="admin-kpi__label" i18n="@@admin.dashboard.visitors30d">Visiteurs 30 jours</span>
+            <span class="admin-kpi__value dashboard-kpi-visitors">{{ fmtNum(d.visits.unique30d) }}</span>
+          </div>
+        </div>
+      </section>
+
+      <div class="dashboard-analytics-grid">
+        <section class="ac-card dashboard-chart-card">
+          <div class="admin-card-head">
+            <h3 class="admin-card-title" i18n="@@admin.dashboard.chartTitle">Vues par jour — 30 derniers jours</h3>
+            <div class="dashboard-legend">
+              <span class="dashboard-legend__item">
+                <span class="dashboard-legend__swatch dashboard-legend__swatch--views" aria-hidden="true"></span>
+                <span i18n="@@admin.dashboard.legendViews">Vues</span>
+              </span>
+              <span class="dashboard-legend__item">
+                <span class="dashboard-legend__swatch dashboard-legend__swatch--visitors" aria-hidden="true"></span>
+                <span i18n="@@admin.dashboard.legendVisitors">Visiteurs</span>
+              </span>
+            </div>
+          </div>
+
+          @if (chartBars().length > 0) {
+            <div class="dashboard-chart-wrap">
+              <svg
+                class="dashboard-chart-svg"
+                [attr.viewBox]="chartViewBox"
+                role="img"
+                [attr.aria-label]="chartAriaLabel"
+              >
+                @for (tick of yTicks(); track tick.y) {
+                  <line
+                    class="dashboard-chart-grid"
+                    [attr.x1]="chartPlotLeft"
+                    [attr.x2]="chartPlotRight"
+                    [attr.y1]="tick.y"
+                    [attr.y2]="tick.y"
+                  />
+                  <text class="dashboard-chart-y-label" [attr.x]="chartPlotLeft - 8" [attr.y]="tick.y + 4">
+                    {{ tick.value }}
+                  </text>
+                }
+
+                @for (bar of chartBars(); track bar.date) {
+                  <g class="dashboard-chart-group">
+                    <title>{{ bar.tooltip }}</title>
+                    <rect
+                      class="dashboard-bar-views"
+                      [attr.x]="bar.viewsX"
+                      [attr.y]="bar.viewsY"
+                      [attr.width]="chartBarWidth()"
+                      [attr.height]="bar.viewsH"
+                      rx="2"
+                    />
+                    <rect
+                      class="dashboard-bar-visitors"
+                      [attr.x]="bar.uniquesX"
+                      [attr.y]="bar.uniquesY"
+                      [attr.width]="chartBarWidth()"
+                      [attr.height]="bar.uniquesH"
+                      rx="2"
+                    />
+                    @if (bar.showLabel) {
+                      <text class="dashboard-chart-x-label" [attr.x]="bar.labelX" [attr.y]="chartLabelY">
+                        {{ bar.label }}
+                      </text>
+                    }
+                  </g>
+                }
+              </svg>
+            </div>
+          } @else {
+            <p class="admin-muted" i18n="@@admin.dashboard.noData">Aucune donnée pour le moment.</p>
+          }
+        </section>
+
+        <section class="ac-card">
+          <div class="admin-card-head">
+            <h3 class="admin-card-title" i18n="@@admin.dashboard.topPagesTitle">Pages les plus vues — 30 jours</h3>
+          </div>
+
+          @if (topPages().length > 0) {
+            <div class="dashboard-top-pages">
+              @for (item of topPages(); track item.page) {
+                <div class="dashboard-top-page">
+                  <div class="dashboard-top-page__row">
+                    <span class="dashboard-top-page__name">{{ item.page }}</span>
+                    <span class="dashboard-top-page__count">{{ item.formattedTotal }}</span>
+                  </div>
+                  <div class="ac-progress">
+                    <div class="ac-progress__bar" [style.width.%]="item.pct"></div>
+                  </div>
+                </div>
+              }
+            </div>
+          } @else {
+            <p class="admin-muted" i18n="@@admin.dashboard.noData">Aucune donnée pour le moment.</p>
+          }
+        </section>
+      </div>
+    }
+  }
+</div>

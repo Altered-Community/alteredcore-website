@@ -1,0 +1,135 @@
+<div class="admin-page">
+  <app-admin-page-header [title]="pageTitle" icon="megaphone" [count]="items().length">
+    @if (canCreate()) {
+      <a
+        acButton
+        size="sm"
+        icon="plus"
+        routerLink="/admin/announcements/new"
+        i18n="@@admin.announcements.add"
+      >
+        Ajouter une annonce
+      </a>
+    }
+  </app-admin-page-header>
+
+  <p class="admin-muted ann-note" i18n="@@admin.announcements.singleActiveNote">
+    Une seule annonce peut être active à la fois. Activer une annonce masque automatiquement toutes les autres.
+  </p>
+
+  @if (error(); as err) {
+    <div class="ac-notice ac-notice--danger" role="alert">
+      <ac-icon name="circle-alert" [size]="18" />
+      <span>{{ err }}</span>
+    </div>
+  }
+
+  @if (loading()) {
+    <div class="admin-loading">
+      <span class="ac-spinner" aria-hidden="true"></span>
+      <span i18n="@@admin.announcements.loading">Chargement des annonces…</span>
+    </div>
+  } @else if (items().length === 0) {
+    <div class="ac-card ac-empty">
+      <ac-icon name="megaphone" [size]="32" />
+      <p class="ac-empty__title" i18n="@@admin.announcements.empty">Aucune annonce pour le moment.</p>
+    </div>
+  } @else {
+    <div class="ac-table-wrap">
+      <table class="ac-table">
+        <thead>
+          <tr>
+            <th scope="col">#</th>
+            <th scope="col" i18n="@@admin.announcements.colTitle">Titre</th>
+            <th scope="col" i18n="@@admin.announcements.colColor">Couleur</th>
+            <th scope="col" i18n="@@admin.announcements.colIcon">Icône</th>
+            <th scope="col" i18n="@@admin.announcements.colStatus">Statut</th>
+            <th scope="col" class="admin-table-center" i18n="@@admin.announcements.colOrder">Ordre</th>
+            <th scope="col" i18n="@@admin.announcements.colDate">Date</th>
+            <th scope="col" class="admin-table-actions" i18n="@@admin.announcements.colActions">Actions</th>
+          </tr>
+        </thead>
+        <tbody>
+          @for (item of items(); track item.id) {
+            <tr>
+              <td class="admin-muted">{{ item.id }}</td>
+              <td>{{ displayTitle(item) }}</td>
+              <td>
+                <span [class]="colorBadgeClass(item.color)">{{ item.color }}</span>
+              </td>
+              <td>
+                @if (item.icon) {
+                  <ac-icon [name]="item.icon" [size]="16" />
+                } @else {
+                  <span class="admin-muted">—</span>
+                }
+              </td>
+              <td>
+                @if (item.isActive) {
+                  <span class="ac-badge ac-badge--green" i18n="@@admin.announcements.statusActive">Active</span>
+                } @else {
+                  <span class="ac-badge" i18n="@@admin.announcements.statusInactive">Inactive</span>
+                }
+              </td>
+              <td class="admin-table-center admin-muted">{{ item.sortOrder }}</td>
+              <td class="admin-muted ann-date">
+                @if (item.createdAt) {
+                  {{ item.createdAt | date: 'dd/MM/yyyy' }}
+                } @else {
+                  —
+                }
+              </td>
+              <td class="admin-table-actions">
+                <div class="admin-actions admin-actions--end">
+                  @if (canPublish()) {
+                    <button
+                      type="button"
+                      acButton
+                      size="sm"
+                      [variant]="item.isActive ? 'secondary' : 'primary'"
+                      [icon]="item.isActive ? 'eye-off' : 'eye'"
+                      [disabled]="busyId() !== null"
+                      (click)="toggleActive(item)"
+                    >
+                      @if (item.isActive) {
+                        <span i18n="@@admin.announcements.deactivate">Désactiver</span>
+                      } @else {
+                        <span i18n="@@admin.announcements.activate">Activer</span>
+                      }
+                    </button>
+                  }
+
+                  @if (canEdit()) {
+                    <a
+                      acIconButton="pencil"
+                      size="sm"
+                      [ariaLabel]="editLabel"
+                      [routerLink]="['/admin/announcements', item.id, 'edit']"
+                    ></a>
+                  }
+
+                  @if (canDelete()) {
+                    <button
+                      type="button"
+                      acIconButton="trash-2"
+                      size="sm"
+                      [ariaLabel]="deleteLabel"
+                      [disabled]="busyId() !== null"
+                      (click)="confirmDelete(item)"
+                    ></button>
+                  }
+                </div>
+              </td>
+            </tr>
+          } @empty {
+            <tr>
+              <td colspan="8" class="admin-table-center admin-muted" i18n="@@admin.announcements.emptyRow">
+                Aucune annonce.
+              </td>
+            </tr>
+          }
+        </tbody>
+      </table>
+    </div>
+  }
+</div>

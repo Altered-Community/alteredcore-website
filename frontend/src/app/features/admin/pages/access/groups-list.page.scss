@@ -1,0 +1,26 @@
+.groups-error-body {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: var(--ac-space-2);
+}
+
+.groups-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--ac-space-1-5);
+  height: var(--ac-badge-height);
+  padding: 0 var(--ac-space-2-5);
+  border-radius: var(--ac-radius-pill);
+  background: var(--ac-color-inverse);
+  color: var(--ac-color-on-strong);
+  font: var(--ac-font-caption);
+  white-space: nowrap;
+}
+
+.groups-caps {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--ac-space-1);
+}

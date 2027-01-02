@@ -1,0 +1,12 @@
+{
+  "db_name": "MySQL",
+  "query": "DELETE FROM `user_groups` WHERE id = ?",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Right": 1
+    },
+    "nullable": []
+  },
+  "hash": "f15f151968aa00f9f68a68c131fbcf9803e1f0f2edb71c9de12aa4f365f99482"
+}

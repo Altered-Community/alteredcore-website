@@ -1,0 +1,44 @@
+{
+  "db_name": "MySQL",
+  "query": "SELECT CAST(d.date AS CHAR) AS day_str, CAST(COALESCE(p.views, 0) AS SIGNED) AS views, CAST(COALESCE(v.uniques, 0) AS SIGNED) AS uniques FROM ( SELECT date FROM `page_views` WHERE date >= CURDATE() - INTERVAL 29 DAY UNION SELECT date FROM `visitor_log` WHERE date >= CURDATE() - INTERVAL 29 DAY ) d LEFT JOIN ( SELECT date, SUM(views) AS views FROM `page_views` WHERE date >= CURDATE() - INTERVAL 29 DAY GROUP BY date ) p ON p.date = d.date LEFT JOIN ( SELECT date, COUNT(DISTINCT visitor_id) AS uniques FROM `visitor_log` WHERE date >= CURDATE() - INTERVAL 29 DAY GROUP BY date ) v ON v.date = d.date ORDER BY d.date ASC",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "day_str",
+        "type_info": {
+          "type": "VarString",
+          "flags": "",
+          "max_size": 40
+        }
+      },
+      {
+        "ordinal": 1,
+        "name": "views",
+        "type_info": {
+          "type": "LongLong",
+          "flags": "NOT_NULL | BINARY",
+          "max_size": 21
+        }
+      },
+      {
+        "ordinal": 2,
+        "name": "uniques",
+        "type_info": {
+          "type": "LongLong",
+          "flags": "NOT_NULL | BINARY",
+          "max_size": 21
+        }
+      }
+    ],
+    "parameters": {
+      "Right": 0
+    },
+    "nullable": [
+      true,
+      false,
+      false
+    ]
+  },
+  "hash": "45249d99e27d3585d225364e3c3e3733a12be969cdbf364d85899d69c2661b68"
+}

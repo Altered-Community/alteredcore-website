@@ -1,0 +1,12 @@
+{
+  "db_name": "MySQL",
+  "query": "UPDATE `project_categories` SET name_en = ?, name_fr = ?, slug = ?, is_hidden = ? WHERE id = ?",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Right": 5
+    },
+    "nullable": []
+  },
+  "hash": "130da0f311b5265d45456a4035797f314e306f7e5a3098fe0278f0d7fa8f469f"
+}

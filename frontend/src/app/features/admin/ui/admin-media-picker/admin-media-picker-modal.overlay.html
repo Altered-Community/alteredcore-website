@@ -1,0 +1,141 @@
+<div class="ac-overlay-body media-modal__body">
+  <ac-tabs
+    [tabs]="tabs()"
+    [active]="activeTab()"
+    [ariaLabel]="tabsLabel"
+    (activeChange)="onTabChange($event)"
+  />
+
+  @if (error(); as err) {
+    <div class="ac-notice ac-notice--danger" role="alert">
+      <ac-icon name="circle-alert" [size]="18" />
+      <span>{{ err }}</span>
+    </div>
+  }
+
+  @if (activeTab() === 'library') {
+    <div class="admin-toolbar">
+      @if (ref.data.allowFolderSwitch && folders().length > 0) {
+        <select class="ac-select media-modal__folder" [attr.aria-label]="folderSelectAria" [value]="folder()" (change)="onFolderChange($event)">
+          @for (f of folders(); track f.name) {
+            <option [value]="f.name" [selected]="folder() === f.name">{{ f.name }} ({{ f.count }})</option>
+          }
+        </select>
+      } @else {
+        <span class="ac-badge ac-badge--blue">
+          <ac-icon name="folder-open" [size]="14" />
+          {{ folder() }}
+        </span>
+      }
+
+      <div class="ac-input-icon admin-toolbar__search">
+        <ac-icon name="search" [size]="16" />
+        <input
+          type="search"
+          class="ac-input"
+          [attr.aria-label]="searchPlaceholder"
+          [acTextValue]="search()"
+          [placeholder]="searchPlaceholder"
+          (input)="onSearch($event)"
+        />
+      </div>
+    </div>
+
+    @if (loading()) {
+      <div class="admin-loading">
+        <span class="ac-spinner" aria-hidden="true"></span>
+        <span i18n="@@admin.common.loading">Chargement…</span>
+      </div>
+    } @else if (filteredImages().length === 0) {
+      <div class="ac-empty">
+        <ac-icon name="images" [size]="32" />
+        <p class="ac-empty__title" i18n="@@admin.mediaPicker.empty">Aucune image dans ce dossier.</p>
+      </div>
+    } @else {
+      <div class="media-modal__grid">
+        @for (img of filteredImages(); track img.path) {
+          <button
+            type="button"
+            class="media-modal__tile"
+            [class.is-selected]="selected()?.path === img.path"
+            (click)="select(img)"
+            (dblclick)="confirmSelection(img)"
+          >
+            <img class="media-modal__img" [src]="img.url" [alt]="img.name" loading="lazy" />
+            <span class="media-modal__name">{{ img.name }}</span>
+          </button>
+        }
+      </div>
+    }
+  } @else {
+    <div class="media-modal__upload">
+      @if (ref.data.allowFolderSwitch && folders().length > 0) {
+        <div class="ac-field">
+          <label class="ac-field__label" for="media-modal-upload-folder" i18n="@@admin.mediaPicker.folderLabel">
+            Dossier de destination
+          </label>
+          <select id="media-modal-upload-folder" class="ac-select" [value]="folder()" (change)="onFolderChange($event)">
+            @for (f of folders(); track f.name) {
+              <option [value]="f.name" [selected]="folder() === f.name">{{ f.name }}</option>
+            }
+          </select>
+        </div>
+      }
+
+      <div class="ac-file-input">
+        <label class="ac-field__label" for="media-modal-file" i18n="@@admin.mediaPicker.fileLabel">
+          Fichier image (JPG, PNG, GIF, WebP, SVG — max 5 Mo)
+        </label>
+        <span class="ac-file-input__control">
+          <ac-icon name="upload" [size]="18" />
+          <span class="ac-file-input__name" [class.ac-file-input__name--empty]="!uploadFile()">
+            @if (uploadFile(); as f) {
+              {{ f.name }}
+            } @else {
+              <ng-container i18n="@@admin.mediaPicker.chooseFile">Choisir un fichier…</ng-container>
+            }
+          </span>
+          <input
+            id="media-modal-file"
+            type="file"
+            accept="image/jpeg,image/png,image/gif,image/webp,image/svg+xml"
+            [disabled]="uploading()"
+            (change)="onFileSelected($event)"
+          />
+        </span>
+      </div>
+
+      @if (uploadPreviewUrl(); as previewUrl) {
+        <div class="media-modal__preview">
+          <img [src]="previewUrl" [alt]="uploadFile()?.name ?? ''" />
+        </div>
+      }
+    </div>
+  }
+</div>
+
+<div class="ac-overlay-footer">
+  <button type="button" acButton variant="secondary" (click)="ref.close(null)" i18n="@@admin.common.cancel">Annuler</button>
+  @if (activeTab() === 'library') {
+    <button
+      type="button"
+      acButton
+      [disabled]="!selected()"
+      (click)="confirmSelection()"
+      i18n="@@admin.mediaPicker.useSelected"
+    >
+      Utiliser cette image
+    </button>
+  } @else {
+    <button
+      type="button"
+      acButton
+      icon="upload"
+      [disabled]="!uploadFile() || uploading()"
+      (click)="submitUpload()"
+      i18n="@@admin.mediaPicker.uploadAndUse"
+    >
+      Téléverser et utiliser
+    </button>
+  }
+</div>

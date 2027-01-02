@@ -1,0 +1,119 @@
+<div class="admin-page admin-page--narrow">
+  <app-admin-page-header [title]="pageTitle" icon="wrench">
+    @if (!loading()) {
+      @if (enabled()) {
+        <span class="ac-badge ac-badge--lg ac-badge--red" i18n="@@admin.maintenance.statusOn">
+          MAINTENANCE ACTIVE
+        </span>
+      } @else {
+        <span class="ac-badge ac-badge--lg ac-badge--green" i18n="@@admin.maintenance.statusLive">
+          Site en ligne
+        </span>
+      }
+    }
+  </app-admin-page-header>
+
+  @if (error(); as err) {
+    <div class="ac-notice ac-notice--danger" role="alert">
+      <ac-icon name="circle-alert" [size]="18" />
+      <span>{{ err }}</span>
+    </div>
+  }
+
+  @if (loading()) {
+    <div class="admin-loading">
+      <span class="ac-spinner" aria-hidden="true"></span>
+      <span i18n="@@admin.maintenance.loading">Chargement des paramètres de maintenance…</span>
+    </div>
+  } @else {
+    <form class="maintenance-form" (submit)="save($event)" novalidate>
+      <section class="ac-card">
+        <label class="ac-switch" for="maintenance-enabled">
+          <input
+            id="maintenance-enabled"
+            type="checkbox"
+            role="switch"
+            [checked]="enabled()"
+            [disabled]="!canEdit() || saving()"
+            (change)="onToggle($event)"
+          />
+          <span class="maintenance-switch-label" i18n="@@admin.maintenance.toggleLabel">
+            Activer le mode maintenance
+          </span>
+        </label>
+        <p class="admin-muted maintenance-hint" i18n="@@admin.maintenance.toggleHint">
+          Lorsque ce mode est activé, toutes les pages publiques affichent l’écran de maintenance. Les administrateurs connectés continuent de voir le site normalement.
+        </p>
+      </section>
+
+      <section class="ac-card">
+        <div class="admin-card-head">
+          <h2 class="admin-card-title" i18n="@@admin.maintenance.contentTitle">Contenu de la page</h2>
+        </div>
+        <p class="admin-muted maintenance-lead" i18n="@@admin.maintenance.contentHint">
+          Laisser vide pour utiliser les textes par défaut intégrés.
+        </p>
+
+        <div class="admin-form-grid admin-form-grid--2">
+          <div class="ac-field">
+            <label class="ac-field__label" for="maint-title-en" i18n="@@admin.maintenance.titleEn">Titre (EN)</label>
+            <input
+              id="maint-title-en"
+              type="text"
+              class="ac-input"
+              [acTextValue]="titleEn()"
+              [placeholder]="titleEnPlaceholder"
+              [disabled]="!canEdit() || saving()"
+              (input)="onTextInput(titleEn, $event)"
+            />
+          </div>
+
+          <div class="ac-field">
+            <label class="ac-field__label" for="maint-title-fr" i18n="@@admin.maintenance.titleFr">Titre (FR)</label>
+            <input
+              id="maint-title-fr"
+              type="text"
+              class="ac-input"
+              [acTextValue]="titleFr()"
+              [placeholder]="titleFrPlaceholder"
+              [disabled]="!canEdit() || saving()"
+              (input)="onTextInput(titleFr, $event)"
+            />
+          </div>
+
+          <div class="ac-field">
+            <label class="ac-field__label" for="maint-text-en" i18n="@@admin.maintenance.textEn">Message (EN)</label>
+            <textarea
+              id="maint-text-en"
+              class="ac-textarea"
+              rows="4"
+              [acTextValue]="textEn()"
+              [placeholder]="textEnPlaceholder"
+              [disabled]="!canEdit() || saving()"
+              (input)="onTextInput(textEn, $event)"
+            ></textarea>
+          </div>
+
+          <div class="ac-field">
+            <label class="ac-field__label" for="maint-text-fr" i18n="@@admin.maintenance.textFr">Message (FR)</label>
+            <textarea
+              id="maint-text-fr"
+              class="ac-textarea"
+              rows="4"
+              [acTextValue]="textFr()"
+              [placeholder]="textFrPlaceholder"
+              [disabled]="!canEdit() || saving()"
+              (input)="onTextInput(textFr, $event)"
+            ></textarea>
+          </div>
+        </div>
+      </section>
+
+      @if (canEdit()) {
+        <div class="admin-form-footer">
+          <button type="submit" acButton icon="save" [disabled]="saving()" i18n="@@admin.common.save">Enregistrer</button>
+        </div>
+      }
+    </form>
+  }
+</div>

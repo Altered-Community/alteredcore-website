@@ -1,0 +1,106 @@
+<div class="admin-page">
+  <app-admin-page-header [title]="pageTitle" icon="menu" [count]="list.items().length">
+    @if (list.canCreate()) {
+      <a acButton size="sm" icon="plus" routerLink="/admin/nav/new" i18n="@@admin.navAdmin.add">
+        Ajouter un élément
+      </a>
+    }
+  </app-admin-page-header>
+
+  @if (list.error(); as err) {
+    <div class="ac-notice ac-notice--danger" role="alert">
+      <ac-icon name="circle-alert" [size]="18" />
+      <span>{{ err }}</span>
+    </div>
+  }
+
+  @if (list.loading()) {
+    <div class="admin-loading">
+      <span class="ac-spinner" aria-hidden="true"></span>
+      <span i18n="@@admin.navAdmin.loading">Chargement de la navigation…</span>
+    </div>
+  } @else if (rows().length === 0) {
+    <div class="ac-card ac-empty">
+      <ac-icon name="menu" [size]="32" />
+      <p class="ac-empty__title" i18n="@@admin.navAdmin.empty">Aucun élément de navigation.</p>
+    </div>
+  } @else {
+    <div class="ac-table-wrap">
+      <table class="ac-table">
+        <thead>
+          <tr>
+            <th scope="col" i18n="@@admin.navAdmin.colIcon">Icône</th>
+            <th scope="col" i18n="@@admin.navAdmin.colLabelEn">Libellé (EN)</th>
+            <th scope="col" i18n="@@admin.navAdmin.colLabelFr">Libellé (FR)</th>
+            <th scope="col" i18n="@@admin.navAdmin.colUrl">URL</th>
+            <th scope="col" class="admin-table-actions" i18n="@@admin.navAdmin.colActions">Actions</th>
+          </tr>
+        </thead>
+        <tbody>
+          @for (row of rows(); track row.item.id) {
+            <tr [class.nav-row--hidden]="!row.item.isVisible">
+              <td>
+                @if (row.depth > 0) {
+                  <span class="nav-child-arrow" aria-hidden="true">↳</span>
+                } @else if (row.item.icon) {
+                  <ac-icon [name]="row.item.icon" [size]="16" />
+                } @else {
+                  <span class="admin-muted">—</span>
+                }
+              </td>
+              <td [class.nav-cell--child]="row.depth > 0">
+                <div class="nav-label-cell">
+                  @if (row.depth > 0 && !isSeparator(row.item) && row.item.icon) {
+                    <ac-icon [name]="row.item.icon" [size]="15" class="nav-child-icon" />
+                  }
+                  @if (isSeparator(row.item)) {
+                    <span class="ac-tag" i18n="@@admin.navAdmin.typeSeparator">séparateur</span>
+                  } @else if (isSectionHeader(row.item)) {
+                    <span>{{ row.item.labelEn }}</span>
+                    <span class="ac-badge ac-badge--blue" i18n="@@admin.navAdmin.typeSectionHeader">
+                      titre de section
+                    </span>
+                  } @else {
+                    <span>{{ row.item.labelEn }}</span>
+                  }
+                  @if (row.item.isSidebarToggle) {
+                    <span class="ac-badge ac-badge--violet" i18n="@@admin.navAdmin.badgeSidebar">
+                      Barre latérale
+                    </span>
+                  }
+                </div>
+              </td>
+              <td>{{ isSeparator(row.item) ? '' : row.item.labelFr }}</td>
+              <td class="admin-muted admin-mono">
+                {{ isSeparator(row.item) || isSectionHeader(row.item) ? '' : row.item.url }}
+              </td>
+              <td class="admin-table-actions">
+                <app-admin-menu-row-actions
+                  [isVisible]="row.item.isVisible"
+                  [showToggle]="list.canPublish()"
+                  [canEdit]="list.canEdit()"
+                  [canMoveUp]="row.canMoveUp"
+                  [canMoveDown]="row.canMoveDown"
+                  [showEditLink]="list.canEdit()"
+                  [editLink]="['/admin/nav', row.item.id, 'edit']"
+                  [showDelete]="list.canDelete() && !row.item.isSidebarToggle"
+                  [busy]="list.isBusy()"
+                  [labels]="actionLabels"
+                  (toggleVisible)="list.toggleVisible(row.item)"
+                  (move)="list.move(row.item, $event)"
+                  (remove)="list.confirmDelete(row.item)"
+                />
+              </td>
+            </tr>
+          } @empty {
+            <tr>
+              <td colspan="5" class="admin-table-center admin-muted" i18n="@@admin.navAdmin.emptyRow">
+                Aucun élément.
+              </td>
+            </tr>
+          }
+        </tbody>
+      </table>
+    </div>
+  }
+</div>

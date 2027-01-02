@@ -1,0 +1,12 @@
+{
+  "db_name": "MySQL",
+  "query": "INSERT INTO `plugin_dcv_votes` (user_id, deck_id, tier, frustrating) VALUES (?, ?, ?, ?) ON DUPLICATE KEY UPDATE tier = VALUES(tier), frustrating = VALUES(frustrating)",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Right": 4
+    },
+    "nullable": []
+  },
+  "hash": "db2e70a3f7e68a659b46676442509b67889ca0843ef6926ca39830abb2124833"
+}

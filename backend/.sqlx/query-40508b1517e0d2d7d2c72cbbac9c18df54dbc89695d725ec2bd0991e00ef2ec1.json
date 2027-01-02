@@ -1,0 +1,12 @@
+{
+  "db_name": "MySQL",
+  "query": "INSERT INTO `projects` (category_id, title, description, url, image, submitted_by, source, is_approved, is_visible, sort_order) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Right": 10
+    },
+    "nullable": []
+  },
+  "hash": "40508b1517e0d2d7d2c72cbbac9c18df54dbc89695d725ec2bd0991e00ef2ec1"
+}

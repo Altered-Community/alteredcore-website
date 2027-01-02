@@ -4,8 +4,8 @@
  * The only file that holds raw values (colours, sizes, radii, shadows, fonts). Everything else —
  * css/components, the site's CSS, feature modules, SPA bundles — reads these variables.
  *
- * Loaded by the document shell (`spa-entry.php`, `includes/header.php`) so the Angular SPA and legacy
- * admin/code pages read the same CSS custom properties.
+ * Loaded by the Rust document shell (`backend/server/src/web/spa.rs`) so the unified Angular 22
+ * SPA (public and `/admin/*`) shares one set of CSS custom properties.
  *
  * Modes, both set on <html> by the shell:
  *   data-theme="dark"      dark palette (light when absent)
@@ -15,7 +15,7 @@
  *
  * Breakpoints: CSS cannot read variables in media queries. The values are fixed in
  * tokens/breakpoints.scss and tokens/breakpoints.ts (compact < 768, medium 768–1199,
- * expanded ≥ 1200); tests/DesignSystemTest.php checks that both files agree.
+ * expanded ≥ 1200).
  */
 
 :root {
@@ -141,7 +141,7 @@
   --ac-color-scrim: rgba(12, 16, 24, 0.45);
   /* chevron of .ac-select, muted text colour */
   --ac-select-chevron: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%233f5f94' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E");
-  /* Bootstrap bridge icons (.btn-close, .accordion-button::after) and unchecked switch knob */
+  /* Icon inversion filter and unchecked switch knob */
   --ac-icon-invert-filter: none;
   --ac-switch-knob-svg: url("data:image/svg+xml,%3csvg xmlns='http://www.w3.org/2000/svg' viewBox='-4 -4 8 8'%3e%3ccircle r='3' fill='%23ffffff'/%3e%3c/svg%3e");
   --ac-color-overlay-control: #14171f;             /* dark counter on a card */

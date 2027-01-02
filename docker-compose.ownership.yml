@@ -4,15 +4,15 @@
 #   docker compose -f docker-compose.yml -f docker-compose.stack.yml -f docker-compose.ownership.yml up -d --build --wait
 #
 # docker/stack/ownership-real/seed.sql gives alice and bob owned alt arts and default alt arts, and alice the « Global »
-# mode (to try its switch to « par deck »); seed-decks.php a deck of hers built in that mode and one of bob's;
+# mode (to try its switch to « par deck »); seed-decks.mjs a deck of hers built in that mode and one of bob's;
 # keycloak-scopes.sh the `read-collection` scope the service requires in the site's tokens (sign in again after a first
 # start). Service: http://localhost:8003 (health: /health). To try the switch again:
 #   docker compose -f docker-compose.yml -f docker-compose.stack.yml -f docker-compose.ownership.yml run --rm ownership-seed
 #   docker compose -f docker-compose.yml -f docker-compose.stack.yml -f docker-compose.ownership.yml run --rm alice-decks
 services:
   web:
-    volumes:
-      - ./docker/stack/ownership-real/config.php:/var/www/html/config.local.php:ro
+    environment:
+      OWNERSHIP_API_URL: "http://ownership-real:8080"
     depends_on:
       ownership-seed:
         condition: service_completed_successfully
@@ -97,12 +97,18 @@ services:
       keycloak-scopes:
         condition: service_completed_successfully
 
+  # Dev-only deck seeder helper (zero-dependency Node 22).
   alice-decks:
-    image: alteredcore-stack-web
-    entrypoint: ["php", "/var/www/html/docker/stack/ownership-real/seed-decks.php"]
+    image: node:22-alpine
+    entrypoint: ["node", "/setup/seed-decks.mjs"]
+    environment:
+      KC_URL: "http://auth.altered.local.gd:18080"
+      KC_REALM: "players"
+      KC_CLIENT_ID: "main-site"
+      KC_CLIENT_SECRET: "dev-main-site-secret"
+      DECKS_API_URL: "http://decks-api:80"
     volumes:
-      - .:/var/www/html
-      - ./docker/stack/ownership-real/config.php:/var/www/html/config.local.php:ro
+      - ./docker/stack/ownership-real:/setup:ro
     depends_on:
       web:
         condition: service_healthy

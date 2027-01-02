@@ -1,0 +1,12 @@
+<div class="admin-tinymce">
+  <textarea
+    #editorArea
+    class="ac-textarea admin-tinymce__textarea"
+    [attr.id]="editorId()"
+    [attr.aria-label]="ariaLabel() || null"
+    [style.min-height.px]="height()"
+    [acTextValue]="value()"
+    [disabled]="disabled()"
+    (input)="onFallbackInput($event)"
+  ></textarea>
+</div>

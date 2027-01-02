@@ -1,0 +1,24 @@
+.nav-row--hidden {
+  opacity: 0.5;
+}
+
+.nav-child-arrow {
+  display: inline-block;
+  padding-inline-start: var(--ac-space-3);
+  color: var(--ac-color-text-muted);
+}
+
+.nav-cell--child {
+  padding-inline-start: var(--ac-space-5);
+}
+
+.nav-label-cell {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--ac-space-1-5);
+}
+
+.nav-child-icon {
+  color: var(--ac-color-text-muted);
+}

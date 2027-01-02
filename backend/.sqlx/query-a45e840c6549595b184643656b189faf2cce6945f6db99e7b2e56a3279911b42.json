@@ -1,0 +1,12 @@
+{
+  "db_name": "MySQL",
+  "query": "UPDATE `pages` SET slug = ?, type = ?, title_en = ?, title_fr = ?, file_path = '', content_en = ?, content_fr = ?, is_visible = ?, allow_scripts = 0, sort_order = ?, updated_at = NOW() WHERE id = ?",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Right": 9
+    },
+    "nullable": []
+  },
+  "hash": "a45e840c6549595b184643656b189faf2cce6945f6db99e7b2e56a3279911b42"
+}

@@ -1,4 +1,3 @@
-import { DOCUMENT } from '@angular/common';
 import { Component, DestroyRef, OnInit, inject, signal } from '@angular/core';
 import { ActivatedRoute, Router, RouterLink } from '@angular/router';
 import { AuthService, safeInternalReturnPath } from '../../../core/auth/auth.service';
@@ -22,7 +21,6 @@ const UTF8_ENCODER = new TextEncoder();
 export class RegisterPage implements OnInit {
   private readonly auth = inject(AuthService);
   private readonly bootstrap = inject(SiteBootstrapService);
-  private readonly doc = inject(DOCUMENT);
   private readonly route = inject(ActivatedRoute);
   private readonly router = inject(Router);
   private readonly destroyRef = inject(DestroyRef);
@@ -58,10 +56,6 @@ export class RegisterPage implements OnInit {
 
   private navigateAfterRegister(target: string): void {
     const safe = safeInternalReturnPath(target, this.bootstrap.baseUrl()) ?? '/';
-    if (/(?:^|\/)admin(?:\/|[?#]|$)/.test(safe) || /\.php(?:[?#]|$)/i.test(safe)) {
-      this.doc.defaultView?.location.assign(this.bootstrap.siteUrl(safe));
-      return;
-    }
     void this.router.navigateByUrl(safe);
   }
 

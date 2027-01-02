@@ -1,0 +1,74 @@
+{
+  "db_name": "MySQL",
+  "query": "SELECT kc_refresh_token, kc_token_expiry, kc_remember_epoch, kc_sub, email, username FROM `users` WHERE id = ? LIMIT 1",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "kc_refresh_token",
+        "type_info": {
+          "type": "Blob",
+          "flags": "BLOB",
+          "max_size": 262140
+        }
+      },
+      {
+        "ordinal": 1,
+        "name": "kc_token_expiry",
+        "type_info": {
+          "type": "Long",
+          "flags": "NOT_NULL",
+          "max_size": 11
+        }
+      },
+      {
+        "ordinal": 2,
+        "name": "kc_remember_epoch",
+        "type_info": {
+          "type": "String",
+          "flags": "",
+          "max_size": 128
+        }
+      },
+      {
+        "ordinal": 3,
+        "name": "kc_sub",
+        "type_info": {
+          "type": "VarString",
+          "flags": "UNIQUE_KEY",
+          "max_size": 144
+        }
+      },
+      {
+        "ordinal": 4,
+        "name": "email",
+        "type_info": {
+          "type": "VarString",
+          "flags": "MULTIPLE_KEY",
+          "max_size": 1020
+        }
+      },
+      {
+        "ordinal": 5,
+        "name": "username",
+        "type_info": {
+          "type": "VarString",
+          "flags": "MULTIPLE_KEY",
+          "max_size": 400
+        }
+      }
+    ],
+    "parameters": {
+      "Right": 1
+    },
+    "nullable": [
+      true,
+      false,
+      true,
+      true,
+      true,
+      true
+    ]
+  },
+  "hash": "5673733918fd37adbcd87bd0d3e0b8b77a95461f41c76d8ec3333c4187af70ca"
+}

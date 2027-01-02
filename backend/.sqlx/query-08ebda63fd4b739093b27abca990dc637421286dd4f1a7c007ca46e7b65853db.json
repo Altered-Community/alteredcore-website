@@ -1,0 +1,12 @@
+{
+  "db_name": "MySQL",
+  "query": "UPDATE `community_builders` SET is_visible = 1 - is_visible WHERE id = ?",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Right": 1
+    },
+    "nullable": []
+  },
+  "hash": "08ebda63fd4b739093b27abca990dc637421286dd4f1a7c007ca46e7b65853db"
+}

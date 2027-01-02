@@ -1,0 +1,12 @@
+{
+  "db_name": "MySQL",
+  "query": "UPDATE `news` SET is_pinned = 1 - is_pinned WHERE id = ?",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Right": 1
+    },
+    "nullable": []
+  },
+  "hash": "373eeedc0e0a1a64ad072946477411cb3587d9339e8f9d783f44dfbdd735997f"
+}

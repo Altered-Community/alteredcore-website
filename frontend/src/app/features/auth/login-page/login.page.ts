@@ -1,4 +1,3 @@
-import { DOCUMENT } from '@angular/common';
 import { Component, DestroyRef, OnInit, inject, signal } from '@angular/core';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { ActivatedRoute, Router, RouterLink, type ParamMap } from '@angular/router';
@@ -44,7 +43,6 @@ export function mapKeycloakError(raw: string): string {
 export class LoginPage implements OnInit {
   private readonly auth = inject(AuthService);
   private readonly bootstrap = inject(SiteBootstrapService);
-  private readonly doc = inject(DOCUMENT);
   private readonly route = inject(ActivatedRoute);
   private readonly router = inject(Router);
   private readonly destroyRef = inject(DestroyRef);
@@ -95,10 +93,6 @@ export class LoginPage implements OnInit {
 
   private navigateAfterLogin(target: string): void {
     const safe = safeInternalReturnPath(target, this.bootstrap.baseUrl()) ?? '/';
-    if (/(?:^|\/)admin(?:\/|[?#]|$)/.test(safe) || /\.php(?:[?#]|$)/i.test(safe)) {
-      this.doc.defaultView?.location.assign(this.bootstrap.siteUrl(safe));
-      return;
-    }
     void this.router.navigateByUrl(safe);
   }
 

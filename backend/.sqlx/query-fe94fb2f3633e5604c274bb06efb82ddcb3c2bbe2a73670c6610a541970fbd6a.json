@@ -1,0 +1,12 @@
+{
+  "db_name": "MySQL",
+  "query": "DELETE FROM `community_builders` WHERE id = ?",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Right": 1
+    },
+    "nullable": []
+  },
+  "hash": "fe94fb2f3633e5604c274bb06efb82ddcb3c2bbe2a73670c6610a541970fbd6a"
+}

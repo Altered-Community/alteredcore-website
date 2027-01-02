@@ -1,4 +1,3 @@
-import { DOCUMENT } from '@angular/common';
 import { TestBed } from '@angular/core/testing';
 import { ActivatedRoute, convertToParamMap, provideRouter, Router } from '@angular/router';
 import { vi } from 'vitest';
@@ -50,16 +49,11 @@ describe('LoginPage post-login navigation and error banner', () => {
         { provide: ActivatedRoute, useValue: { snapshot: { queryParamMap: convertToParamMap(query) } } },
       ],
     });
-    const doc = TestBed.inject(DOCUMENT);
-    const assignSpy = vi.fn();
-    vi.spyOn(doc, 'defaultView', 'get').mockReturnValue({
-      location: { assign: assignSpy },
-    } as unknown as Window & typeof globalThis);
     const router = TestBed.inject(Router);
     const navSpy = vi.spyOn(router, 'navigateByUrl').mockResolvedValue(true);
     const fixture = TestBed.createComponent(LoginPage);
     fixture.detectChanges();
-    return { fixture, assignSpy, navSpy, mockAuth };
+    return { fixture, navSpy, mockAuth };
   }
 
   async function submitLocalForm(fixture: ReturnType<typeof setup>['fixture']) {
@@ -73,74 +67,57 @@ describe('LoginPage post-login navigation and error banner', () => {
     await cmp.submitLocal(new Event('submit'));
   }
 
-  it('uses full-page location.assign when ?redirect points to /admin/', async () => {
-    const { fixture, assignSpy, navSpy } = setup({ redirect: '/admin/' }, { ok: true, user: null });
+  it('uses Angular Router navigation when ?redirect points to /admin/', async () => {
+    const { fixture, navSpy } = setup({ redirect: '/admin/' }, { ok: true, user: null });
     await submitLocalForm(fixture);
-    expect(assignSpy).toHaveBeenCalledWith('/admin/');
-    expect(navSpy).not.toHaveBeenCalled();
+    expect(navSpy).toHaveBeenCalledWith('/admin/');
   });
 
   it('falls back to backend returnUrl when no ?redirect query param is present', async () => {
-    const { fixture, assignSpy, navSpy } = setup({}, { ok: true, user: null, returnUrl: '/sub/admin/' });
+    const { fixture, navSpy } = setup({}, { ok: true, user: null, returnUrl: '/admin/news' });
     await submitLocalForm(fixture);
-    expect(assignSpy).toHaveBeenCalledWith('/sub/admin/');
-    expect(navSpy).not.toHaveBeenCalled();
+    expect(navSpy).toHaveBeenCalledWith('/admin/news');
   });
 
   it('uses Angular Router navigation for non-admin internal routes', async () => {
-    const { fixture, assignSpy, navSpy } = setup({ redirect: '/pages/decks' }, { ok: true, user: null });
+    const { fixture, navSpy } = setup({ redirect: '/pages/decks' }, { ok: true, user: null });
     await submitLocalForm(fixture);
     expect(navSpy).toHaveBeenCalledWith('/pages/decks');
-    expect(assignSpy).not.toHaveBeenCalled();
   });
 
   it.each(['/\\evil.com/admin/', '/\\evil.com/x.php', '/%09/evil.com/admin/', '/\t/evil.com/admin/', '//evil.com/admin/'])(
     'rejects open-redirect payload %s in ?redirect and falls back to /',
     async (payload) => {
-      const { fixture, assignSpy, navSpy } = setup({ redirect: payload }, { ok: true, user: null });
+      const { fixture, navSpy } = setup({ redirect: payload }, { ok: true, user: null });
       await submitLocalForm(fixture);
-      expect(assignSpy).not.toHaveBeenCalled();
       expect(navSpy).toHaveBeenCalledWith('/');
     },
   );
 
   it('rejects open-redirect payload returned by backend returnUrl', async () => {
-    const { fixture, assignSpy, navSpy } = setup({}, { ok: true, user: null, returnUrl: '/\\evil.com/admin/' });
+    const { fixture, navSpy } = setup({}, { ok: true, user: null, returnUrl: '/\\evil.com/admin/' });
     await submitLocalForm(fixture);
-    expect(assignSpy).not.toHaveBeenCalled();
     expect(navSpy).toHaveBeenCalledWith('/');
   });
 
   it('strips subdirectory baseUrl before calling router.navigateByUrl for SPA routes', async () => {
-    const { fixture, assignSpy, navSpy } = setup(
+    const { fixture, navSpy } = setup(
       { redirect: '/sub/pages/decks?sort=new' },
       { ok: true, user: null },
       { baseUrl: '/sub' },
     );
     await submitLocalForm(fixture);
     expect(navSpy).toHaveBeenCalledWith('/pages/decks?sort=new');
-    expect(assignSpy).not.toHaveBeenCalled();
   });
 
-  it('prefixes subdirectory baseUrl once when calling location.assign for /admin or .php', async () => {
-    const { fixture, assignSpy, navSpy } = setup(
-      { redirect: '/admin/' },
+  it('routes /admin via Angular Router when subdirectory baseUrl is configured', async () => {
+    const { fixture, navSpy } = setup(
+      { redirect: '/sub/admin/news' },
       { ok: true, user: null },
       { baseUrl: '/sub' },
     );
     await submitLocalForm(fixture);
-    expect(assignSpy).toHaveBeenCalledWith('/sub/admin/');
-    expect(navSpy).not.toHaveBeenCalled();
-
-    TestBed.resetTestingModule();
-    const { fixture: f2, assignSpy: assign2, navSpy: nav2 } = setup(
-      { return: '/sub/pages/custom.php?a=1' },
-      { ok: true, user: null },
-      { baseUrl: '/sub' },
-    );
-    await submitLocalForm(f2);
-    expect(assign2).toHaveBeenCalledWith('/sub/pages/custom.php?a=1');
-    expect(nav2).not.toHaveBeenCalled();
+    expect(navSpy).toHaveBeenCalledWith('/admin/news');
   });
 
   it('renders localized message for allowlisted ?kc_error= above Keycloak login options', () => {

@@ -1,0 +1,12 @@
+{
+  "db_name": "MySQL",
+  "query": "UPDATE `user_groups` SET name = ?, slug = ?, color = ?, icon = ?, can_access_admin = ?, can_create = ?, can_edit = ?, can_publish = ?, can_delete = ?, can_readonly_all = ?, can_preview = ? WHERE id = ?",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Right": 12
+    },
+    "nullable": []
+  },
+  "hash": "a1a1a8a523aac38bbd837b3b28e015c6c5054bcecc4828336c4c4855a95ed0c0"
+}

@@ -1,0 +1,248 @@
+<div class="admin-page">
+  <app-admin-page-header [title]="pageTitle()" icon="megaphone" backLink="/admin/announcements" />
+
+  @if (error(); as err) {
+    <div class="ac-notice ac-notice--danger" role="alert">
+      <ac-icon name="circle-alert" [size]="18" />
+      <span>{{ err }}</span>
+    </div>
+  }
+
+  @if (loading()) {
+    <div class="admin-loading">
+      <span class="ac-spinner" aria-hidden="true"></span>
+      <span i18n="@@admin.announcements.loadingOne">Chargement de l’annonce…</span>
+    </div>
+  } @else {
+    <form class="ann-edit-form" (submit)="save($event)" novalidate>
+      <div class="admin-bilingual">
+        <section class="ac-card">
+          <div class="admin-card-head">
+            <h2 class="admin-card-title">
+              <span class="ac-badge ac-badge--blue">EN</span>
+              <span i18n="@@admin.announcements.langEn">Anglais</span>
+            </h2>
+          </div>
+
+          <div class="admin-form-grid">
+            <div class="ac-field">
+              <label class="ac-field__label" for="ann-title-en" i18n="@@admin.announcements.titleEn">Titre (EN)</label>
+              <input
+                id="ann-title-en"
+                type="text"
+                class="ac-input"
+                maxlength="200"
+                [acTextValue]="titleEn()"
+                [disabled]="!canSave() || saving()"
+                (input)="onTextInput(titleEn, $event)"
+              />
+              <p class="ac-field__hint" i18n="@@admin.announcements.titleHint">
+                Titre court. Laisser vide pour ne pas afficher de titre.
+              </p>
+            </div>
+
+            <div class="ac-field">
+              <label class="ac-field__label" for="ann-text-en" i18n="@@admin.announcements.textEn">Message (EN)</label>
+              <textarea
+                id="ann-text-en"
+                class="ac-textarea"
+                rows="3"
+                maxlength="1000"
+                [acTextValue]="textEn()"
+                [disabled]="!canSave() || saving()"
+                (input)="onTextInput(textEn, $event)"
+              ></textarea>
+            </div>
+          </div>
+        </section>
+
+        <section class="ac-card">
+          <div class="admin-card-head">
+            <h2 class="admin-card-title">
+              <span class="ac-badge ac-badge--blue">FR</span>
+              <span i18n="@@admin.announcements.langFr">Français</span>
+            </h2>
+          </div>
+
+          <div class="admin-form-grid">
+            <div class="ac-field">
+              <label class="ac-field__label" for="ann-title-fr" i18n="@@admin.announcements.titleFr">Titre (FR)</label>
+              <input
+                id="ann-title-fr"
+                type="text"
+                class="ac-input"
+                maxlength="200"
+                [acTextValue]="titleFr()"
+                [disabled]="!canSave() || saving()"
+                (input)="onTextInput(titleFr, $event)"
+              />
+              <p class="ac-field__hint" i18n="@@admin.announcements.titleFrHint">
+                Titre court. Laisser vide pour ne pas afficher de titre.
+              </p>
+            </div>
+
+            <div class="ac-field">
+              <label class="ac-field__label" for="ann-text-fr" i18n="@@admin.announcements.textFr">Message (FR)</label>
+              <textarea
+                id="ann-text-fr"
+                class="ac-textarea"
+                rows="3"
+                maxlength="1000"
+                [acTextValue]="textFr()"
+                [disabled]="!canSave() || saving()"
+                (input)="onTextInput(textFr, $event)"
+              ></textarea>
+            </div>
+          </div>
+        </section>
+      </div>
+
+      <section class="ac-card">
+        <div class="admin-card-head">
+          <h2 class="admin-card-title" i18n="@@admin.announcements.appearanceTitle">Apparence</h2>
+        </div>
+
+        <div class="admin-form-grid admin-form-grid--3">
+          <div class="ac-field">
+            <label class="ac-field__label" for="ann-color" i18n="@@admin.announcements.colorLabel">Couleur</label>
+            <select
+              id="ann-color"
+              class="ac-select"
+              [value]="color()"
+              [disabled]="!canSave() || saving()"
+              (change)="onColorChange($event)"
+            >
+              @for (opt of colorOptions; track opt.value) {
+                <option [value]="opt.value" [selected]="color() === opt.value">{{ opt.label }}</option>
+              }
+            </select>
+          </div>
+
+          <div class="ac-field">
+            <label class="ac-field__label" for="ann-icon" i18n="@@admin.announcements.iconLabel">Icône</label>
+            <app-admin-icon-picker
+              [(value)]="icon"
+              inputId="ann-icon"
+              [disabled]="!canSave() || saving()"
+            />
+          </div>
+
+          <div class="ac-field">
+            <label class="ac-field__label" for="ann-order" i18n="@@admin.announcements.orderLabel">Ordre</label>
+            <input
+              id="ann-order"
+              type="number"
+              class="ac-input"
+              [value]="sortOrder()"
+              [disabled]="!canSave() || saving()"
+              (input)="onOrderInput($event)"
+            />
+            <p class="ac-field__hint" i18n="@@admin.announcements.orderHint">
+              Plus petit = affiché en premier dans la liste.
+            </p>
+          </div>
+        </div>
+
+        <div class="ann-preview-block">
+          <span class="ann-preview-label" i18n="@@admin.announcements.previewHeading">Aperçu en direct</span>
+          <div [class]="previewNoticeClass()" role="status">
+            @if (icon().trim(); as previewIcon) {
+              <ac-icon [name]="previewIcon" [size]="18" />
+            }
+            <div class="ann-preview-body">
+              @if (previewTitle(); as pt) {
+                <p class="ac-notice__title">{{ pt }}</p>
+              }
+              <p class="ann-preview-text">
+                {{ previewText() }}
+                @if (linkUrl().trim() && previewLinkLabel()) {
+                  <span class="ann-preview-link">{{ previewLinkLabel() }}</span>
+                }
+              </p>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <section class="ac-card">
+        <div class="admin-card-head">
+          <h2 class="admin-card-title" i18n="@@admin.announcements.linkTitle">Lien (optionnel)</h2>
+        </div>
+
+        <div class="admin-form-grid admin-form-grid--2">
+          <div class="ac-field">
+            <label class="ac-field__label" for="ann-link-url" i18n="@@admin.announcements.linkUrl">URL</label>
+            <input
+              id="ann-link-url"
+              type="text"
+              class="ac-input"
+              maxlength="500"
+              [acTextValue]="linkUrl()"
+              [placeholder]="urlPlaceholder"
+              [disabled]="!canSave() || saving()"
+              (input)="onTextInput(linkUrl, $event)"
+            />
+            <p class="ac-field__hint" i18n="@@admin.announcements.linkUrlHint">
+              Laisser vide s’il n’y a pas de lien. Utilisez le marqueur de lien inline dans le texte si souhaité.
+            </p>
+          </div>
+
+          <div class="ac-field">
+            <label class="ac-field__label" for="ann-link-target" i18n="@@admin.announcements.linkTarget">
+              Ouverture
+            </label>
+            <select
+              id="ann-link-target"
+              class="ac-select"
+              [value]="linkTarget()"
+              [disabled]="!canSave() || saving()"
+              (change)="onTargetChange($event)"
+            >
+              <option value="_self" i18n="@@admin.announcements.targetSelf">Même onglet</option>
+              <option value="_blank" i18n="@@admin.announcements.targetBlank">Nouvel onglet</option>
+            </select>
+          </div>
+
+          <div class="ac-field">
+            <label class="ac-field__label" for="ann-link-label-en" i18n="@@admin.announcements.linkLabelEn">
+              Libellé du lien (EN)
+            </label>
+            <input
+              id="ann-link-label-en"
+              type="text"
+              class="ac-input"
+              maxlength="200"
+              [acTextValue]="linkLabelEn()"
+              [placeholder]="linkLabelEnPlaceholder"
+              [disabled]="!canSave() || saving()"
+              (input)="onTextInput(linkLabelEn, $event)"
+            />
+          </div>
+
+          <div class="ac-field">
+            <label class="ac-field__label" for="ann-link-label-fr" i18n="@@admin.announcements.linkLabelFr">
+              Libellé du lien (FR)
+            </label>
+            <input
+              id="ann-link-label-fr"
+              type="text"
+              class="ac-input"
+              maxlength="200"
+              [acTextValue]="linkLabelFr()"
+              [placeholder]="linkLabelFrPlaceholder"
+              [disabled]="!canSave() || saving()"
+              (input)="onTextInput(linkLabelFr, $event)"
+            />
+          </div>
+        </div>
+      </section>
+
+      <div class="admin-form-footer">
+        <a acButton variant="secondary" routerLink="/admin/announcements" i18n="@@admin.common.cancel">Annuler</a>
+        @if (canSave()) {
+          <button type="submit" acButton icon="save" [disabled]="saving()" i18n="@@admin.common.save">Enregistrer</button>
+        }
+      </div>
+    </form>
+  }
+</div>

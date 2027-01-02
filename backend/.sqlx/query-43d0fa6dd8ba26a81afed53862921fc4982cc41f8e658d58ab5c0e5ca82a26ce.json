@@ -1,0 +1,12 @@
+{
+  "db_name": "MySQL",
+  "query": "DELETE FROM `users` WHERE id = ?",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Right": 1
+    },
+    "nullable": []
+  },
+  "hash": "43d0fa6dd8ba26a81afed53862921fc4982cc41f8e658d58ab5c0e5ca82a26ce"
+}

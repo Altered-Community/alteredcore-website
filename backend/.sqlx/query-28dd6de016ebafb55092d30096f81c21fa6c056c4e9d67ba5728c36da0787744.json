@@ -1,0 +1,12 @@
+{
+  "db_name": "MySQL",
+  "query": "DELETE FROM `plugin_cac_favorites` WHERE user_id = ? AND card_ref = ?",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Right": 2
+    },
+    "nullable": []
+  },
+  "hash": "28dd6de016ebafb55092d30096f81c21fa6c056c4e9d67ba5728c36da0787744"
+}

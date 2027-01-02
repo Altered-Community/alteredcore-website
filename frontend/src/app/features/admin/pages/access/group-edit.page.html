@@ -1,0 +1,374 @@
+<div class="admin-page admin-page--narrow">
+  <app-admin-page-header [title]="pageTitle()" icon="shield-user" backLink="/admin/groups" />
+
+  @if (loading()) {
+    <div class="admin-loading">
+      <span class="ac-spinner" aria-hidden="true"></span>
+      <span i18n="@@admin.groups.loadingDetail">Chargement du groupe…</span>
+    </div>
+  } @else if (loadError(); as err) {
+    <div class="ac-notice ac-notice--danger" role="alert">
+      <ac-icon name="circle-alert" [size]="18" />
+      <div class="group-edit-error-body">
+        <p>{{ err }}</p>
+        <button
+          type="button"
+          acButton
+          variant="secondary"
+          size="sm"
+          icon="rotate-ccw"
+          (click)="init()"
+          i18n="@@admin.groups.retry"
+        >Réessayer</button>
+      </div>
+    </div>
+  } @else {
+    @if (!canSave()) {
+      <div class="ac-notice ac-notice--warning" role="status">
+        <ac-icon name="triangle-alert" [size]="18" />
+        <p i18n="@@admin.groups.readonlyNotice">
+          Vous disposez uniquement d’un accès en lecture seule sur cette section.
+        </p>
+      </div>
+    }
+
+    @if (isOwnGroup()) {
+      <div class="ac-notice" role="status">
+        <ac-icon name="info" [size]="18" />
+        <p i18n="@@admin.groups.ownGroupNotice">
+          Vous modifiez votre propre groupe : vous ne pouvez pas augmenter vos propres permissions.
+        </p>
+      </div>
+    }
+
+    @if (errors().length > 0) {
+      <div class="ac-notice ac-notice--danger" role="alert">
+        <ac-icon name="circle-alert" [size]="18" />
+        <ul class="group-edit-errors-list">
+          @for (err of errors(); track err) {
+            <li>{{ err }}</li>
+          }
+        </ul>
+      </div>
+    }
+
+    <form class="ac-stack" (submit)="onSubmit($event)" novalidate>
+      <section class="ac-card ac-stack">
+        <div class="admin-card-head group-edit-card-head">
+          <h2 class="admin-card-title" i18n="@@admin.groups.identitySection">Identité &amp; badge</h2>
+          @if (slug(); as currentSlug) {
+            <span class="ac-badge">
+              <span i18n="@@admin.groups.slugBadgeLabel">Slug :</span>
+              <code class="admin-mono">{{ currentSlug }}</code>
+            </span>
+          }
+        </div>
+
+        <div class="ac-field">
+          <label class="ac-field__label" for="group-name">
+            <span i18n="@@admin.groups.nameLabel">Nom du groupe</span>
+            <span class="ac-field__required" aria-hidden="true"> *</span>
+          </label>
+          <input
+            id="group-name"
+            type="text"
+            class="ac-input"
+            maxlength="100"
+            [attr.placeholder]="namePlaceholder"
+            [acTextValue]="name()"
+            [disabled]="!canSave()"
+            (input)="onNameInput($event)"
+          />
+        </div>
+
+        <div class="admin-form-grid admin-form-grid--2">
+          <div class="ac-field">
+            <label class="ac-field__label" for="group-color-hex" i18n="@@admin.groups.colorLabel">
+              Couleur du badge
+            </label>
+            <div class="admin-color-row">
+              <input
+                id="group-color-picker"
+                type="color"
+                class="admin-color-swatch"
+                [attr.aria-label]="colorPickerAria"
+                [value]="color()"
+                [disabled]="!canSave()"
+                (input)="onColorPickerInput($event)"
+              />
+              <input
+                id="group-color-hex"
+                type="text"
+                class="ac-input group-edit-hex-input"
+                maxlength="7"
+                [attr.aria-label]="colorHexAria"
+                [acTextValue]="colorText()"
+                [disabled]="!canSave()"
+                (input)="onColorTextInput($event)"
+              />
+              <span class="group-edit-preview" [style.background-color]="color()">
+                @if (icon().trim(); as ic) {
+                  <ac-icon [name]="ic" [size]="14" />
+                }
+                <span>{{ name().trim() || previewFallback }}</span>
+              </span>
+            </div>
+            <p class="ac-field__hint" i18n="@@admin.groups.colorHint">Format hexadécimal #rrggbb.</p>
+          </div>
+
+          <div class="ac-field">
+            <label class="ac-field__label" for="group-icon" i18n="@@admin.groups.iconLabel">Icône</label>
+            <app-admin-icon-picker
+              inputId="group-icon"
+              [placeholder]="iconPlaceholder"
+              [disabled]="!canSave()"
+              [(value)]="icon"
+            />
+            <p class="ac-field__hint" i18n="@@admin.groups.iconHint">
+              Facultatif : affichée devant le nom du groupe dans le badge.
+            </p>
+          </div>
+        </div>
+      </section>
+
+      <section class="ac-card ac-stack">
+        <h2 class="admin-card-title" i18n="@@admin.groups.capabilitiesSection">Capacités</h2>
+
+        <div class="group-edit-cap-item">
+          <div class="ac-check">
+            <input
+              id="cap-access-admin"
+              type="checkbox"
+              [checked]="canAccessAdmin()"
+              [disabled]="!canSave() || !isCapabilityGrantable('canAccessAdmin')"
+              (change)="onCapabilityChange('canAccessAdmin', $event)"
+            />
+            <label for="cap-access-admin" i18n="@@admin.groups.capAccessAdminLabel">
+              Accès au panneau d’administration
+            </label>
+          </div>
+          <p class="ac-field__hint group-edit-cap-desc" i18n="@@admin.groups.capAccessAdminDesc">
+            Autorise ce groupe à se connecter au panneau d’administration.
+          </p>
+        </div>
+
+        @if (canAccessAdmin()) {
+          <div class="group-edit-subcaps">
+            <div class="group-edit-cap-item">
+              <div class="ac-check">
+                <input
+                  id="cap-create"
+                  type="checkbox"
+                  [checked]="canCreate()"
+                  [disabled]="!canSave() || !isCapabilityGrantable('canCreate')"
+                  (change)="onCapabilityChange('canCreate', $event)"
+                />
+                <label for="cap-create" i18n="@@admin.groups.capCreateLabel">Création</label>
+              </div>
+              <p class="ac-field__hint group-edit-cap-desc" i18n="@@admin.groups.capCreateDesc">
+                Autorise la création de nouveaux contenus (actualités, projets, pages, etc.).
+              </p>
+            </div>
+
+            <div class="group-edit-cap-item">
+              <div class="ac-check">
+                <input
+                  id="cap-edit"
+                  type="checkbox"
+                  [checked]="canEdit()"
+                  [disabled]="!canSave() || !isCapabilityGrantable('canEdit')"
+                  (change)="onCapabilityChange('canEdit', $event)"
+                />
+                <label for="cap-edit" i18n="@@admin.groups.capEditLabel">Modification</label>
+              </div>
+              <p class="ac-field__hint group-edit-cap-desc" i18n="@@admin.groups.capEditDesc">
+                Autorise la modification des contenus existants.
+              </p>
+            </div>
+
+            <div class="group-edit-cap-item">
+              <div class="ac-check">
+                <input
+                  id="cap-publish"
+                  type="checkbox"
+                  [checked]="canPublish()"
+                  [disabled]="!canSave() || !isCapabilityGrantable('canPublish')"
+                  (change)="onCapabilityChange('canPublish', $event)"
+                />
+                <label for="cap-publish" i18n="@@admin.groups.capPublishLabel">Publication</label>
+              </div>
+              <p class="ac-field__hint group-edit-cap-desc" i18n="@@admin.groups.capPublishDesc">
+                Publie immédiatement les contenus créés ; sans cela, ils nécessitent une validation.
+              </p>
+            </div>
+
+            <div class="group-edit-cap-item">
+              <div class="ac-check">
+                <input
+                  id="cap-delete"
+                  type="checkbox"
+                  [checked]="canDelete()"
+                  [disabled]="!canSave() || !isCapabilityGrantable('canDelete')"
+                  (change)="onCapabilityChange('canDelete', $event)"
+                />
+                <label for="cap-delete" i18n="@@admin.groups.capDeleteLabel">Suppression</label>
+              </div>
+              <p class="ac-field__hint group-edit-cap-desc" i18n="@@admin.groups.capDeleteDesc">
+                Autorise la suppression d’enregistrements dans les sections accordées.
+              </p>
+            </div>
+
+            <div class="group-edit-cap-item">
+              <div class="ac-check">
+                <input
+                  id="cap-readonly-all"
+                  type="checkbox"
+                  [checked]="canReadonlyAll()"
+                  [disabled]="!canSave() || !isCapabilityGrantable('canReadonlyAll')"
+                  (change)="onCapabilityChange('canReadonlyAll', $event)"
+                />
+                <label for="cap-readonly-all" i18n="@@admin.groups.capReadonlyAllLabel">Lecture globale</label>
+              </div>
+              <p class="ac-field__hint group-edit-cap-desc" i18n="@@admin.groups.capReadonlyAllDesc">
+                Accès en lecture seule à toutes les sections non explicitement accordées.
+              </p>
+            </div>
+
+            <div class="group-edit-cap-item">
+              <div class="ac-check">
+                <input
+                  id="cap-preview"
+                  type="checkbox"
+                  [checked]="canPreview()"
+                  [disabled]="!canSave() || !isCapabilityGrantable('canPreview')"
+                  (change)="onCapabilityChange('canPreview', $event)"
+                />
+                <label for="cap-preview" i18n="@@admin.groups.capPreviewLabel">Aperçu de groupe</label>
+              </div>
+              <p class="ac-field__hint group-edit-cap-desc" i18n="@@admin.groups.capPreviewDesc">
+                Permet d’utiliser le menu « Voir en tant que » pour prévisualiser un autre groupe.
+              </p>
+            </div>
+          </div>
+        }
+      </section>
+
+      @if (canAccessAdmin() && schema(); as sc) {
+        <section class="ac-card ac-stack" data-section-block="core">
+          <div class="admin-card-head group-edit-card-head">
+            <h2 class="admin-card-title" i18n="@@admin.groups.coreSectionsTitle">Sections principales</h2>
+            @if (canSave() && hasGrantableCoreSections()) {
+              <div class="admin-actions">
+                <button
+                  type="button"
+                  acButton
+                  variant="ghost"
+                  size="sm"
+                  data-action="select-all-core"
+                  (click)="selectAllCore()"
+                  i18n="@@admin.groups.selectAll"
+                >Tout sélectionner</button>
+                <button
+                  type="button"
+                  acButton
+                  variant="ghost"
+                  size="sm"
+                  data-action="clear-all-core"
+                  (click)="clearAllCore()"
+                  i18n="@@admin.groups.clearAll"
+                >Tout décocher</button>
+              </div>
+            }
+          </div>
+
+          <div class="group-edit-sections-grid">
+            @for (sec of sc.coreSections; track sec.key) {
+              <div class="ac-check">
+                <input
+                  [id]="'sec-' + sec.key"
+                  type="checkbox"
+                  [checked]="isSectionSelected(sec.key)"
+                  [disabled]="!sec.grantable || !canSave()"
+                  (change)="toggleSection(sec.key, sec.grantable, $event)"
+                />
+                <label [attr.for]="'sec-' + sec.key">{{ sec.label }}</label>
+              </div>
+            }
+          </div>
+        </section>
+
+        @if (sc.featureGroups.length > 0) {
+          <section class="ac-card ac-stack" data-section-block="features">
+            <h2 class="admin-card-title" i18n="@@admin.groups.featureSectionsTitle">
+              Sections des fonctionnalités
+            </h2>
+
+            <div class="ac-stack">
+              @for (fg of sc.featureGroups; track fg.featureId) {
+                <div class="group-edit-feature-group" [attr.data-feature-group]="fg.featureId">
+                  <div class="group-edit-feature-head">
+                    <div class="group-edit-feature-title">
+                      <ac-icon [name]="fg.icon || 'puzzle'" [size]="16" />
+                      <strong>{{ fg.name }}</strong>
+                      @if (!fg.active) {
+                        <span class="ac-badge" i18n="@@admin.groups.featureInactive">Inactif</span>
+                      }
+                    </div>
+                    @if (canSave() && hasGrantableFeatureSections(fg.featureId)) {
+                      <div class="admin-actions">
+                        <button
+                          type="button"
+                          acButton
+                          variant="ghost"
+                          size="sm"
+                          [attr.data-action]="'select-all-' + fg.featureId"
+                          (click)="selectAllFeature(fg.featureId)"
+                          i18n="@@admin.groups.selectAll"
+                        >Tout sélectionner</button>
+                        <button
+                          type="button"
+                          acButton
+                          variant="ghost"
+                          size="sm"
+                          [attr.data-action]="'clear-all-' + fg.featureId"
+                          (click)="clearAllFeature(fg.featureId)"
+                          i18n="@@admin.groups.clearAll"
+                        >Tout décocher</button>
+                      </div>
+                    }
+                  </div>
+
+                  <div class="group-edit-sections-grid">
+                    @for (sec of fg.sections; track sec.key) {
+                      <div class="ac-check">
+                        <input
+                          [id]="'sec-' + sec.key"
+                          type="checkbox"
+                          [checked]="isSectionSelected(sec.key)"
+                          [disabled]="!sec.grantable || !canSave()"
+                          (change)="toggleSection(sec.key, sec.grantable, $event)"
+                        />
+                        <label [attr.for]="'sec-' + sec.key">{{ featureSectionLabel(sec) }}</label>
+                      </div>
+                    }
+                  </div>
+                </div>
+              }
+            </div>
+          </section>
+        }
+      }
+
+      <div class="admin-form-footer">
+        <a acButton variant="secondary" routerLink="/admin/groups" i18n="@@admin.common.cancel">Annuler</a>
+        <button type="submit" acButton variant="primary" icon="save" [disabled]="saving() || !canSave()">
+          @if (isEdit()) {
+            <span i18n="@@admin.groups.saveUpdate">Enregistrer les modifications</span>
+          } @else {
+            <span i18n="@@admin.groups.saveCreate">Créer le groupe</span>
+          }
+        </button>
+      </div>
+    </form>
+  }
+</div>

@@ -2,3 +2,13 @@
 @if (actionLabel()) {
   <button type="button" class="ac-toast__action" (click)="action.emit()">{{ actionLabel() }}</button>
 }
+@if (dismissLabel()) {
+  <button
+    type="button"
+    class="ac-toast__action ac-toast__close"
+    [attr.aria-label]="dismissLabel()"
+    (click)="dismissed.emit()"
+  >
+    {{ dismissLabel() }}
+  </button>
+}

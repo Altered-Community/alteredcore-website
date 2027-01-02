@@ -144,12 +144,16 @@ describe('CardCatalogService', () => {
   let http: HttpTestingController;
 
   beforeEach(() => {
+    resetRuntimeConfigForTests();
     TestBed.configureTestingModule({ providers: [provideHttpClient(), provideHttpClientTesting()] });
     catalog = TestBed.inject(CardCatalogService);
     http = TestBed.inject(HttpTestingController);
   });
 
-  afterEach(() => http.verify());
+  afterEach(() => {
+    http.verify();
+    resetRuntimeConfigForTests();
+  });
 
   it('searches /api/v2/search, replays cached pages, and resolves exact ALT_ references via /api/v2/card/', () => {
     let first: CardCollection | undefined;
@@ -265,6 +269,27 @@ describe('CardCatalogService', () => {
     } finally {
       resetRuntimeConfigForTests();
     }
+  });
+
+  it('falls back to legacy /api/cards when SearchApi fails with 5xx or network error in search()', () => {
+    let col: CardCollection | undefined;
+    catalog.search({ factions: ['AX'], page: 1, itemsPerPage: 36 }).subscribe((r) => (col = r));
+    http
+      .expectOne((r) => r.url === `${catalog.baseUrl}/api/v2/search`)
+      .flush('unavailable', { status: 503, statusText: 'Service Unavailable' });
+    const legacyReq = http.expectOne((r) => r.url === `${catalog.legacyBaseUrl}/api/cards`);
+    legacyReq.flush({ member: [{ reference: 'ALT_CORE_B_AX_04_C' }], totalItems: 1 });
+    expect(col?.member.map((c) => c.reference)).toEqual(['ALT_CORE_B_AX_04_C']);
+
+    // 400 Bad Request from SearchApi is a client error and propagates without legacy fallback.
+    let errStatus = 0;
+    catalog.search({ factions: ['YZ'], page: 1, itemsPerPage: 36 }).subscribe({
+      error: (e: { status?: number }) => (errStatus = e?.status ?? 0),
+    });
+    http
+      .expectOne((r) => r.url === `${catalog.baseUrl}/api/v2/search`)
+      .flush('bad filter', { status: 400, statusText: 'Bad Request' });
+    expect(errStatus).toBe(400);
   });
 
   it('unwraps language-keyed rulings & structured lore elements (with en fallback and array compat) in groupDetails()', () => {

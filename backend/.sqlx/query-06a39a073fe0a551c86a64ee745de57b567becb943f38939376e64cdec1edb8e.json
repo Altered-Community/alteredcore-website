@@ -1,0 +1,12 @@
+{
+  "db_name": "MySQL",
+  "query": "INSERT INTO `nav_items` (parent_id, label_en, label_fr, description_en, description_fr, url, icon, sort_order, is_visible, is_iframe, is_blank, is_fullwidth, hide_label, is_separator, is_section_header) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Right": 15
+    },
+    "nullable": []
+  },
+  "hash": "06a39a073fe0a551c86a64ee745de57b567becb943f38939376e64cdec1edb8e"
+}

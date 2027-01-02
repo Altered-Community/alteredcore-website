@@ -45,6 +45,10 @@ export interface ApiCardDetail {
     } | null;
     mainEffect?: Record<string, string>;
     echoEffect?: Record<string, string>;
+    /** Ability lines; `gold`: the line per locale with its hand-set gold zones marked `#…#`. */
+    effects?: {
+        gold?: Record<string, string> | null;
+    }[];
 }
 export interface ApiReferentials {
     cardTypes?: ApiRefEntry[];
@@ -55,6 +59,10 @@ export interface ApiReferentials {
  * Prefers the same-set booster non-reprint common, then any same-set common, then any booster common.
  */
 export declare function pickCanonicalCommon<T extends ApiPrintSummary>(prints: readonly T[] | undefined | null, targetPrint: Pick<ApiPrintSummary, 'setReference'> | undefined | null): T | null;
+/** Gathers the hand-set gold zones of a card's ability lines into `CardRenderData.goldText`; null when there are none. */
+export declare function goldTextOf(lines: readonly {
+    gold?: Record<string, string> | null;
+}[] | undefined | null): Record<string, string> | null;
 /**
  * Converts a CardApi `/api/cards/{ref}` detail response into `CardRenderData` for the shared renderer.
  */

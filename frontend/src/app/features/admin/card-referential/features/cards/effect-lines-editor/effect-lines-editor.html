@@ -1,0 +1,179 @@
+<div class="ac-stack ac-stack--sm">
+  <div class="ac-row ac-row--between ac-row--wrap">
+    <span class="ac-field__label" i18n="@@cardref.effects.linesLabel">Lignes de capacité (fragments existants uniquement)</span>
+    @if (!disabled()) {
+      <div class="ac-row">
+        <button type="button" class="ac-button ac-button--secondary ac-button--sm" (click)="addLine.emit('MAIN_EFFECT')">
+          <ac-icon name="plus" [size]="14" />
+          {{ addMainLabel() }}
+        </button>
+        <button
+          type="button"
+          class="ac-button ac-button--secondary ac-button--sm"
+          [disabled]="hasEchoLine()"
+          [title]="hasEchoLine() ? echoLimitTitle : ''"
+          (click)="addLine.emit('ECHO_EFFECT')"
+        >
+          <ac-icon name="plus" [size]="14" />
+          <ng-container i18n="@@cardref.effects.addEcho">Soutien / Écho</ng-container>
+        </button>
+      </div>
+    }
+  </div>
+
+  @for (line of lines(); track line.uid) {
+    <div class="cr-line-card ac-stack ac-stack--sm">
+      <div class="ac-row ac-row--between">
+        <span class="ac-badge" [class.ac-badge--violet]="line.slot === 'ECHO_EFFECT'">
+          @if (line.slot === 'ECHO_EFFECT') {
+            <ng-container i18n="@@cardref.effects.slotEcho">Écho</ng-container>
+          } @else {
+            <ng-container i18n="@@cardref.effects.slotMain">Principal</ng-container>
+          }
+          #{{ $index + 1 }}
+        </span>
+        @if (!disabled()) {
+          <div class="ac-row">
+            <button
+              type="button"
+              class="ac-icon-button ac-icon-button--ghost ac-icon-button--sm"
+              [disabled]="$first"
+              i18n-aria-label="@@cardref.forge.moveUp"
+              aria-label="Monter"
+              (click)="moveLine.emit({ index: $index, delta: -1 })"
+            >
+              <ac-icon name="arrow-up" [size]="14" />
+            </button>
+            <button
+              type="button"
+              class="ac-icon-button ac-icon-button--ghost ac-icon-button--sm"
+              [disabled]="$last"
+              i18n-aria-label="@@cardref.forge.moveDown"
+              aria-label="Descendre"
+              (click)="moveLine.emit({ index: $index, delta: 1 })"
+            >
+              <ac-icon name="arrow-down" [size]="14" />
+            </button>
+            <button
+              type="button"
+              class="ac-icon-button ac-icon-button--ghost ac-icon-button--sm"
+              i18n-aria-label="@@cardref.forge.removeLine"
+              aria-label="Supprimer"
+              (click)="removeLine.emit(line.uid)"
+            >
+              <ac-icon name="trash-2" [size]="14" />
+            </button>
+          </div>
+        }
+      </div>
+      <div class="ac-grid cr-grid-fragments">
+        <ac-fragment-picker
+          fragmentType="Trigger"
+          [slotFilter]="line.slot"
+          [selected]="line.trigger"
+          [required]="line.slot === 'ECHO_EFFECT'"
+          [disabled]="disabled()"
+          i18n-label="@@cardref.effects.trigger"
+          label="Déclencheur"
+          (picked)="fragmentChange.emit({ uid: line.uid, part: 'trigger', value: $event })"
+        />
+        <ac-fragment-picker
+          fragmentType="Condition"
+          [slotFilter]="line.slot"
+          [selected]="line.condition"
+          [disabled]="disabled()"
+          [label]="conditionLabel()"
+          (picked)="fragmentChange.emit({ uid: line.uid, part: 'condition', value: $event })"
+        />
+        <ac-fragment-picker
+          fragmentType="Output"
+          [slotFilter]="line.slot"
+          [selected]="line.output"
+          [disabled]="disabled()"
+          i18n-label="@@cardref.effects.output"
+          label="Effet"
+          (picked)="fragmentChange.emit({ uid: line.uid, part: 'output', value: $event })"
+        />
+      </div>
+      @if (showReminders() && (line.reminders.length > 0 || (!disabled() && (store.referentials()?.reminders?.length ?? 0) > 0))) {
+        <div class="cr-line-reminders ac-row ac-row--wrap">
+          <span class="ac-text-caption ac-text-muted" i18n="@@cardref.forge.reminders">Rappels imprimés :</span>
+          @for (remId of line.reminders; track remId) {
+            <span class="ac-badge cr-reminder-chip" [title]="reminderLabel(remId)">
+              <span class="cr-reminder-chip__text">{{ reminderLabel(remId) }}</span>
+              @if (!disabled()) {
+                <button
+                  type="button"
+                  class="cr-reminder-chip__remove"
+                  i18n-aria-label="@@cardref.forge.removeReminder"
+                  aria-label="Retirer ce rappel"
+                  (click)="removeReminder.emit({ uid: line.uid, reminderId: remId })"
+                >
+                  <ac-icon name="x" [size]="12" />
+                </button>
+              }
+            </span>
+          }
+          @if (!disabled() && (store.referentials()?.reminders?.length ?? 0) > 0) {
+            <select
+              class="ac-select cr-reminder-add"
+              i18n-aria-label="@@cardref.forge.addReminderAria"
+              aria-label="Ajouter un rappel"
+              (change)="onAddReminder(line.uid, $event)"
+            >
+              <option value="" i18n="@@cardref.forge.addReminder">+ Ajouter un rappel…</option>
+              @for (rem of store.referentials()?.reminders ?? []; track rem.id) {
+                <option [value]="rem.id" [disabled]="line.reminders.includes(rem.id)">{{ reminderLabel(rem.id) }}</option>
+              }
+            </select>
+          }
+        </div>
+      }
+      @if (goldViews().get(line.uid); as view) {
+        <div class="cr-line-gold ac-stack ac-stack--sm">
+          <div class="ac-row ac-row--between ac-row--wrap">
+            <span class="ac-text-caption ac-text-muted" [id]="'cr-gold-label-' + line.uid">
+              <ng-container i18n="@@cardref.forge.gold">Texte orange</ng-container>
+              ({{ view.locale.slice(0, 2) | uppercase }}) ·
+              @if (view.manual) {
+                <ng-container i18n="@@cardref.forge.goldManual">choisi à la main</ng-container>
+              } @else {
+                <ng-container i18n="@@cardref.forge.goldAuto">automatique</ng-container>
+              }
+            </span>
+            @if (view.manual && !disabled()) {
+              <button
+                type="button"
+                class="ac-button ac-button--ghost ac-button--sm"
+                (click)="goldChange.emit({ uid: line.uid, locale: view.locale, marked: null })"
+              >
+                <ac-icon name="rotate-ccw" [size]="14" />
+                <ng-container i18n="@@cardref.forge.goldReset">Revenir à l’automatique</ng-container>
+              </button>
+            }
+          </div>
+          <div class="cr-gold-text" role="group" [attr.aria-labelledby]="'cr-gold-label-' + line.uid">
+            @for (token of view.tokens; track $index) {
+              @if (token.markable) {
+                <button
+                  type="button"
+                  class="cr-gold-token"
+                  [disabled]="disabled()"
+                  [attr.aria-pressed]="token.gold"
+                  (click)="toggleGold(line.uid, view, $index, $event.shiftKey)"
+                >{{ token.text }}</button>
+              } @else if (token.text.trim()) {
+                <span class="ac-text-muted">{{ token.text }}</span>
+              }
+            }
+          </div>
+          @if ($first && !disabled()) {
+            <p class="ac-text-caption ac-text-muted cr-no-margin" i18n="@@cardref.forge.goldHint">Cliquez sur un mot pour le passer en orange ou l’enlever, Maj + clic pour étendre jusqu’à un autre mot. La langue est celle de l’aperçu.</p>
+          }
+        </div>
+      }
+    </div>
+  } @empty {
+    <p class="ac-text-small ac-text-muted cr-no-margin">{{ emptyLabel() }}</p>
+  }
+</div>

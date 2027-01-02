@@ -1,9 +1,14 @@
+/* Same edges as the header, the footer and the hero (css/style.css). */
 .home-container {
   width: 100%;
-  max-width: calc(var(--ac-page-max-width) + 2 * var(--ac-page-padding));
+  max-width: var(--ac-site-max-width);
   margin-inline: auto;
   padding-inline: var(--ac-page-padding);
   box-sizing: border-box;
+}
+
+.home-page-wide {
+  max-width: var(--ac-site-max-width);
 }
 
 .home-loading {
@@ -13,10 +18,6 @@
 
 .home-skeleton-hero {
   height: 220px;
-}
-
-.home-skeleton-grid {
-  --ac-grid-min: 260px;
 }
 
 .home-skeleton-card {

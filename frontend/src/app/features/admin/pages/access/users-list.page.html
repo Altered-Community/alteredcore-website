@@ -1,0 +1,209 @@
+<div class="admin-page">
+  <app-admin-page-header [title]="pageTitle" icon="users-round" [count]="total()">
+    @if (isTrueSuperAdmin() && canCreate()) {
+      <a acButton variant="primary" size="sm" icon="plus" routerLink="/admin/users/new" i18n="@@admin.users.addAdmin">
+        Nouvel administrateur
+      </a>
+    }
+    @if (isTrueSuperAdmin()) {
+      <button
+        type="button"
+        acButton
+        variant="danger"
+        size="sm"
+        icon="power"
+        [disabled]="forcingLogout()"
+        (click)="forceLogoutAll()"
+        i18n="@@admin.users.forceLogoutAll"
+      >
+        Déconnecter tout le monde
+      </button>
+    }
+  </app-admin-page-header>
+
+  <form class="admin-toolbar" (submit)="onSearch($event)">
+    <div class="ac-input-icon admin-toolbar__search">
+      <ac-icon name="search" [size]="16" />
+      <label class="users-sr-only" for="users-search-q" i18n="@@admin.users.searchLabel">Rechercher un utilisateur</label>
+      <input
+        id="users-search-q"
+        type="search"
+        class="ac-input"
+        [attr.placeholder]="searchPlaceholder"
+        [acTextValue]="query()"
+        (input)="onQueryInput($event)"
+      />
+    </div>
+
+    <div class="users-group-filter">
+      <label class="users-sr-only" for="users-filter-group" i18n="@@admin.users.filterGroupLabel">
+        Filtrer par groupe
+      </label>
+      <select
+        id="users-filter-group"
+        class="ac-select"
+        [value]="groupFilter()"
+        (change)="onGroupFilterChange($event)"
+      >
+        <option value="" i18n="@@admin.users.filterAllGroups">Tous les groupes</option>
+        <option value="none" i18n="@@admin.users.filterNoGroup">— Aucun groupe</option>
+        @for (grp of groups(); track grp.id) {
+          <option [value]="grp.id" [selected]="groupFilter() === '' + grp.id">{{ grp.name }}</option>
+        }
+      </select>
+    </div>
+
+    <button type="submit" acButton variant="secondary" size="sm" icon="search" i18n="@@admin.users.searchSubmit">
+      Rechercher
+    </button>
+
+    @if (hasFilters()) {
+      <button
+        type="button"
+        acButton
+        variant="ghost"
+        size="sm"
+        icon="x"
+        (click)="resetFilters()"
+        i18n="@@admin.users.resetFilters"
+      >
+        Réinitialiser
+      </button>
+    }
+  </form>
+
+  @if (loading()) {
+    <div class="admin-loading">
+      <span class="ac-spinner" aria-hidden="true"></span>
+      <span i18n="@@admin.users.loading">Chargement des utilisateurs…</span>
+    </div>
+  } @else if (error(); as err) {
+    <div class="ac-notice ac-notice--danger" role="alert">
+      <ac-icon name="circle-alert" [size]="18" />
+      <div class="users-error-body">
+        <p>{{ err }}</p>
+        <button
+          type="button"
+          acButton
+          variant="secondary"
+          size="sm"
+          icon="rotate-ccw"
+          (click)="load()"
+          i18n="@@admin.users.retry"
+        >Réessayer</button>
+      </div>
+    </div>
+  } @else {
+    <div class="ac-table-wrap">
+      <table class="ac-table">
+        <thead>
+          <tr>
+            <th scope="col" i18n="@@admin.users.colUsername">Utilisateur</th>
+            <th scope="col" i18n="@@admin.users.colEmail">E-mail</th>
+            <th scope="col" i18n="@@admin.users.colGroup">Groupe</th>
+            <th scope="col" class="admin-table-center" i18n="@@admin.users.colKc">KC</th>
+            <th scope="col" i18n="@@admin.users.colLang">Langue</th>
+            <th scope="col" i18n="@@admin.users.colCreated">Création</th>
+            <th scope="col" class="admin-table-actions" i18n="@@admin.users.colActions">Actions</th>
+          </tr>
+        </thead>
+        <tbody>
+          @for (u of items(); track u.id) {
+            <tr>
+              <td class="users-username-cell">
+                @if (u.username) {
+                  <span>{{ u.username }}</span>
+                } @else if (u.kcSub) {
+                  <span class="admin-muted admin-mono" [attr.title]="u.kcSub">KC:{{ u.kcSub.slice(0, 8) }}…</span>
+                } @else {
+                  <span class="admin-muted">—</span>
+                }
+              </td>
+              <td class="admin-muted">{{ u.email || '—' }}</td>
+              <td>
+                <div class="users-group-cell">
+                  @if (u.groupName) {
+                    <span class="users-group-badge" [style.background-color]="u.groupColor || null">
+                      {{ u.groupName }}
+                    </span>
+                  } @else {
+                    <span class="admin-muted">—</span>
+                  }
+
+                  @if (u.canSetGroup) {
+                    <select
+                      class="ac-select users-inline-select"
+                      [attr.aria-label]="changeGroupAria(u)"
+                      [disabled]="busyId() === u.id"
+                      (change)="onInlineGroupChange(u, $event)"
+                    >
+                      <option value="" [selected]="u.groupId === null" i18n="@@admin.users.noGroupOption">— Aucun —</option>
+                      @for (grp of assignableGroups(); track grp.id) {
+                        <option [value]="grp.id" [selected]="u.groupId === grp.id">{{ grp.name }}</option>
+                      }
+                    </select>
+                  }
+                </div>
+              </td>
+              <td class="admin-table-center">
+                @if (u.kcSub) {
+                  <span class="users-kc-ok" [attr.title]="kcLinkedLabel" [attr.aria-label]="kcLinkedLabel">
+                    <ac-icon name="check" [size]="16" />
+                  </span>
+                } @else {
+                  <span class="admin-muted">—</span>
+                }
+              </td>
+              <td class="admin-muted users-lang-cell">
+                {{ u.langPref ? (u.langPref | uppercase) : langAutoLabel }}
+              </td>
+              <td class="admin-muted users-date-cell">{{ fmtDate(u.createdAt) }}</td>
+              <td class="admin-table-actions">
+                <div class="admin-actions admin-actions--end">
+                  @if (u.canEdit) {
+                    <a
+                      acIconButton="pencil"
+                      variant="ghost"
+                      size="sm"
+                      [routerLink]="['/admin/users', u.id, 'edit']"
+                      [ariaLabel]="editLabel"
+                    ></a>
+                  }
+                  @if (u.isSelf) {
+                    <span class="ac-badge" i18n="@@admin.users.youBadge">(vous)</span>
+                  } @else if (u.canDelete) {
+                    <button
+                      type="button"
+                      acIconButton="trash-2"
+                      variant="ghost"
+                      size="sm"
+                      [ariaLabel]="deleteLabel"
+                      [disabled]="busyId() === u.id"
+                      (click)="deleteUser(u)"
+                    ></button>
+                  }
+                </div>
+              </td>
+            </tr>
+          } @empty {
+            <tr>
+              <td colspan="7">
+                <div class="ac-empty">
+                  <ac-icon name="users-round" [size]="28" />
+                  <p class="ac-empty__title" i18n="@@admin.users.empty">Aucun utilisateur trouvé.</p>
+                </div>
+              </td>
+            </tr>
+          }
+        </tbody>
+      </table>
+    </div>
+
+    <app-admin-pagination
+      [page]="page()"
+      [totalPages]="totalPages()"
+      [total]="total()"
+      (pageChange)="onPageChange($event)"
+    />
+  }
+</div>

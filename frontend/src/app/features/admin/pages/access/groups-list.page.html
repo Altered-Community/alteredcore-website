@@ -1,0 +1,129 @@
+<div class="admin-page">
+  <app-admin-page-header [title]="pageTitle" icon="shield-user" [count]="items().length">
+    @if (canCreate()) {
+      <a acButton variant="primary" size="sm" icon="plus" routerLink="/admin/groups/new" i18n="@@admin.groups.add">
+        Nouveau groupe
+      </a>
+    }
+  </app-admin-page-header>
+
+  @if (loading()) {
+    <div class="admin-loading">
+      <span class="ac-spinner" aria-hidden="true"></span>
+      <span i18n="@@admin.groups.loading">Chargement des groupes…</span>
+    </div>
+  } @else if (error(); as err) {
+    <div class="ac-notice ac-notice--danger" role="alert">
+      <ac-icon name="circle-alert" [size]="18" />
+      <div class="groups-error-body">
+        <p>{{ err }}</p>
+        <button
+          type="button"
+          acButton
+          variant="secondary"
+          size="sm"
+          icon="rotate-ccw"
+          (click)="load()"
+          i18n="@@admin.groups.retry"
+        >Réessayer</button>
+      </div>
+    </div>
+  } @else {
+    <div class="ac-table-wrap">
+      <table class="ac-table">
+        <thead>
+          <tr>
+            <th scope="col" i18n="@@admin.groups.colName">Groupe</th>
+            <th scope="col" i18n="@@admin.groups.colSlug">Slug</th>
+            <th scope="col" i18n="@@admin.groups.colCapabilities">Capacités</th>
+            <th scope="col" class="ac-table__num" i18n="@@admin.groups.colSections">Sections</th>
+            <th scope="col" class="ac-table__num" i18n="@@admin.groups.colUsers">Utilisateurs</th>
+            <th scope="col" class="admin-table-actions" i18n="@@admin.groups.colActions">Actions</th>
+          </tr>
+        </thead>
+        <tbody>
+          @for (g of items(); track g.id) {
+            <tr>
+              <td>
+                <span class="groups-badge" [style.background-color]="g.color || null">
+                  @if (g.icon) {
+                    <ac-icon [name]="g.icon" [size]="14" />
+                  }
+                  <span>{{ g.name }}</span>
+                </span>
+              </td>
+              <td>
+                <code class="admin-mono admin-muted">{{ g.slug }}</code>
+              </td>
+              <td>
+                <div class="groups-caps">
+                  @if (!g.canAccessAdmin) {
+                    <span class="ac-badge" i18n="@@admin.groups.capNoAdmin">Aucun accès admin</span>
+                  } @else {
+                    <span class="ac-badge ac-badge--blue" i18n="@@admin.groups.capAdminPill">Admin</span>
+                    @if (g.canCreate) {
+                      <span class="ac-badge ac-badge--green" i18n="@@admin.groups.capCreatePill">Création</span>
+                    }
+                    @if (g.canEdit) {
+                      <span class="ac-badge ac-badge--blue" i18n="@@admin.groups.capEditPill">Modification</span>
+                    }
+                    @if (g.canPublish) {
+                      <span class="ac-badge ac-badge--violet" i18n="@@admin.groups.capPublishPill">Publication</span>
+                    }
+                    @if (g.canDelete) {
+                      <span class="ac-badge ac-badge--red" i18n="@@admin.groups.capDeletePill">Suppression</span>
+                    }
+                    @if (g.canReadonlyAll) {
+                      <span class="ac-badge ac-badge--orange">
+                        <ac-icon name="eye" [size]="12" />
+                        <span i18n="@@admin.groups.capReadonlyAllPill">Lecture globale</span>
+                      </span>
+                    }
+                    @if (g.canPreview) {
+                      <span class="ac-badge" i18n="@@admin.groups.capPreviewPill">Aperçu</span>
+                    }
+                  }
+                </div>
+              </td>
+              <td class="ac-table__num admin-muted">{{ g.sectionCount }}</td>
+              <td class="ac-table__num admin-muted">{{ g.userCount }}</td>
+              <td class="admin-table-actions">
+                <div class="admin-actions admin-actions--end">
+                  @if (canEdit() && g.canManage) {
+                    <a
+                      acIconButton="pencil"
+                      variant="ghost"
+                      size="sm"
+                      [routerLink]="['/admin/groups', g.id, 'edit']"
+                      [ariaLabel]="editLabel"
+                    ></a>
+                  }
+                  @if (canDelete() && g.canManage) {
+                    <button
+                      type="button"
+                      acIconButton="trash-2"
+                      variant="ghost"
+                      size="sm"
+                      [ariaLabel]="g.userCount > 0 ? deleteBlockedHint : deleteLabel"
+                      [disabled]="g.userCount > 0 || busyId() === g.id"
+                      (click)="deleteGroup(g)"
+                    ></button>
+                  }
+                </div>
+              </td>
+            </tr>
+          } @empty {
+            <tr>
+              <td colspan="6">
+                <div class="ac-empty">
+                  <ac-icon name="shield-user" [size]="28" />
+                  <p class="ac-empty__title" i18n="@@admin.groups.empty">Aucun groupe configuré.</p>
+                </div>
+              </td>
+            </tr>
+          }
+        </tbody>
+      </table>
+    </div>
+  }
+</div>

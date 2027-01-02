@@ -1,0 +1,12 @@
+{
+  "db_name": "MySQL",
+  "query": "INSERT INTO `plugin_cac_favorites` (user_id, card_ref, faction, rarity, card_set, created_at) VALUES (?, ?, ?, ?, ?, NOW()) ON DUPLICATE KEY UPDATE faction = VALUES(faction), rarity = VALUES(rarity), card_set = VALUES(card_set)",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Right": 5
+    },
+    "nullable": []
+  },
+  "hash": "bbd408f2646b8d0efc822db0efd9be89dee57549c93e6f194ed9fe64990a9c79"
+}

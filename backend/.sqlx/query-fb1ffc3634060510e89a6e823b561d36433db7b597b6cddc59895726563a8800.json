@@ -1,0 +1,12 @@
+{
+  "db_name": "MySQL",
+  "query": "UPDATE `user_menu_items` SET label_en = ?, label_fr = ?, url = ?, icon = ?, sort_order = ?, admin_only = ? WHERE id = ? AND type = 'link'",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Right": 7
+    },
+    "nullable": []
+  },
+  "hash": "fb1ffc3634060510e89a6e823b561d36433db7b597b6cddc59895726563a8800"
+}

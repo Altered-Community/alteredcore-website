@@ -1,0 +1,12 @@
+{
+  "db_name": "MySQL",
+  "query": "INSERT INTO `project_categories` (name_en, name_fr, slug, is_hidden) VALUES (?, ?, ?, ?)",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Right": 4
+    },
+    "nullable": []
+  },
+  "hash": "89f0837026085ca80a9dbce02b939a6c7e565dc8e5d50d762cd5fd9716bdfccc"
+}

@@ -1,0 +1,34 @@
+{
+  "db_name": "MySQL",
+  "query": "SELECT card_ref, (faction = '' OR rarity = '' OR card_set = '') AS needs_backfill FROM `plugin_cac_favorites` WHERE user_id = ? AND faction IN (?) ORDER BY created_at DESC, card_ref ASC LIMIT ? OFFSET ?",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "card_ref",
+        "type_info": {
+          "type": "VarString",
+          "flags": "NOT_NULL | PRIMARY_KEY | NO_DEFAULT_VALUE",
+          "max_size": 400
+        }
+      },
+      {
+        "ordinal": 1,
+        "name": "needs_backfill",
+        "type_info": {
+          "type": "LongLong",
+          "flags": "NOT_NULL | BINARY",
+          "max_size": 1
+        }
+      }
+    ],
+    "parameters": {
+      "Right": 4
+    },
+    "nullable": [
+      false,
+      false
+    ]
+  },
+  "hash": "80f533263dbf9dbdb6650f0555b3ac1e51558d567ba487dfaa4263f89480c0af"
+}

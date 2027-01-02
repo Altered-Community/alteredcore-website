@@ -1,13 +1,29 @@
 import { DOCUMENT } from '@angular/common';
 import { TestBed } from '@angular/core/testing';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { resetRuntimeConfigForTests } from '../bootstrap/site-bootstrap.service';
+import { resetRuntimeConfigForTests, setRuntimeConfigForTests } from '../bootstrap/site-bootstrap.service';
 import { PwaService } from './pwa.service';
 
 describe('PwaService', () => {
   afterEach(() => {
     localStorage.clear();
     resetRuntimeConfigForTests();
+  });
+
+  it('registers the extensionless /sw.js service worker with baseUrl prefixing', () => {
+    const register = vi.fn().mockResolvedValue(undefined);
+    const fakeDoc = {
+      defaultView: {
+        navigator: { serviceWorker: { register } },
+        addEventListener: vi.fn(),
+        removeEventListener: vi.fn(),
+        localStorage,
+      },
+    };
+    setRuntimeConfigForTests({ baseUrl: '/sub/' });
+    TestBed.configureTestingModule({ providers: [{ provide: DOCUMENT, useValue: fakeDoc }] });
+    TestBed.inject(PwaService).init();
+    expect(register).toHaveBeenCalledWith('/sub/sw.js', { scope: '/sub/' });
   });
 
   it('registers & removes window listeners on destroy and clears installAvailable even when prompt rejects', async () => {

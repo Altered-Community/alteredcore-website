@@ -4,7 +4,7 @@ import { evidence, expect, test, type Page } from '../../../tests/e2e/fixtures';
 
 /**
  * Hero tier list (SPA `hero-tier-list`, /pages/hero-tier-list): heroes from the production cards API, full arts
- * from the CDN, ranking kept in localStorage. Playwright locators pierce the open shadow root.
+ * from the CDN, ranking kept in localStorage. The unified Angular 22 SPA runs directly in the document.
  */
 
 /** In French: the site's language is a session setting (`?lang=`). */

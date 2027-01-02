@@ -1,0 +1,78 @@
+<div class="admin-page">
+  <app-admin-page-header [title]="copy().title" [subtitle]="copy().subtitle" [icon]="meta().icon">
+    <a
+      acButton
+      variant="secondary"
+      size="sm"
+      icon="external-link"
+      [href]="publicUrl()"
+      target="_blank"
+      rel="noopener noreferrer"
+    >
+      {{ copy().viewLabel }}
+    </a>
+  </app-admin-page-header>
+
+  @if (loading()) {
+    <div class="admin-loading">
+      <span class="ac-spinner" aria-hidden="true"></span>
+      <span>{{ copy().loadingLabel }}</span>
+    </div>
+  } @else {
+    @if (!canEdit()) {
+      <div class="ac-notice ac-notice--warning" role="status">
+        <ac-icon name="triangle-alert" [size]="18" />
+        <div i18n="@@admin.cms.readonlyNotice">Vous disposez uniquement d’un accès en lecture seule sur cette section.</div>
+      </div>
+    }
+
+    @if (error(); as err) {
+      <div class="ac-notice ac-notice--danger" role="alert">
+        <ac-icon name="circle-alert" [size]="18" />
+        <div>{{ err }}</div>
+      </div>
+    }
+
+    <form class="ac-stack" (submit)="onSubmit($event)" novalidate>
+      <div [class.admin-bilingual]="meta().sideBySide" [class.ac-stack]="!meta().sideBySide">
+        <section class="ac-card ac-stack">
+          <label class="admin-card-title" [attr.for]="editorEnId()">
+            <span class="ac-badge ac-badge--blue">EN</span>
+            <span>{{ copy().langEnLabel }}</span>
+          </label>
+          <app-admin-tinymce-editor
+            [editorId]="editorEnId()"
+            mediaFolder="editor"
+            [height]="meta().editorHeight"
+            [ariaLabel]="copy().editorEnAria"
+            [disabled]="!canEdit() || saving()"
+            [(value)]="contentEn"
+          />
+        </section>
+
+        <section class="ac-card ac-stack">
+          <label class="admin-card-title" [attr.for]="editorFrId()">
+            <span class="ac-badge ac-badge--blue">FR</span>
+            <span>{{ copy().langFrLabel }}</span>
+          </label>
+          <app-admin-tinymce-editor
+            [editorId]="editorFrId()"
+            mediaFolder="editor"
+            [height]="meta().editorHeight"
+            [ariaLabel]="copy().editorFrAria"
+            [disabled]="!canEdit() || saving()"
+            [(value)]="contentFr"
+          />
+        </section>
+      </div>
+
+      @if (canEdit()) {
+        <div class="admin-form-footer">
+          <button type="submit" acButton variant="primary" icon="save" [disabled]="saving()">
+            {{ copy().saveLabel }}
+          </button>
+        </div>
+      }
+    </form>
+  }
+</div>

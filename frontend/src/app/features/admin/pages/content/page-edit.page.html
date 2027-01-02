@@ -1,0 +1,196 @@
+<div class="admin-page">
+  <app-admin-page-header [title]="pageTitle()" icon="file-text" backLink="/admin/pages">
+    @if (isEdit() && publicUrl(); as url) {
+      <a
+        acButton
+        variant="secondary"
+        size="sm"
+        icon="external-link"
+        [href]="url"
+        target="_blank"
+        rel="noopener"
+        i18n="@@admin.pages.actionView"
+      >Voir la page</a>
+    }
+  </app-admin-page-header>
+
+  @if (loading()) {
+    <div class="admin-loading">
+      <span class="ac-spinner" aria-hidden="true"></span>
+      <span i18n="@@admin.pages.loadingDetail">Chargement de la page…</span>
+    </div>
+  } @else {
+    @if (!canSave()) {
+      <div class="ac-notice ac-notice--warning" role="status">
+        <ac-icon name="triangle-alert" [size]="18" />
+        <div i18n="@@admin.cms.readonlyNotice">Vous disposez uniquement d’un accès en lecture seule sur cette section.</div>
+      </div>
+    }
+
+    @if (isCoreSpa()) {
+      <div class="ac-notice" role="status">
+        <ac-icon name="info" [size]="18" />
+        <p i18n="@@admin.pages.coreSpaNotice">
+          Cette route principale est gérée par l’application Angular SPA. L’enregistrement met uniquement à jour ses métadonnées.
+        </p>
+      </div>
+    }
+
+    @if (errors().length > 0) {
+      <div class="ac-notice ac-notice--danger" role="alert">
+        <ac-icon name="circle-alert" [size]="18" />
+        <ul class="page-edit-errors">
+          @for (err of errors(); track err) {
+            <li>{{ err }}</li>
+          }
+        </ul>
+      </div>
+    }
+
+    <form class="ac-stack" (submit)="onSubmit($event)" novalidate>
+      <section class="ac-card ac-stack">
+        <h2 class="admin-card-title" i18n="@@admin.pages.sectionMetadata">Métadonnées</h2>
+
+        <div class="admin-form-grid admin-form-grid--3">
+          <div class="ac-field">
+            <label class="ac-field__label" for="page-slug">
+              <span i18n="@@admin.cms.slug">Slug</span>
+              <span class="ac-field__required" aria-hidden="true">*</span>
+            </label>
+            <div class="page-edit-slug-wrap">
+              <span class="page-edit-slug-prefix admin-mono">/pages/</span>
+              <input
+                id="page-slug"
+                type="text"
+                class="ac-input admin-mono page-edit-slug-input"
+                required
+                pattern="[a-z0-9][a-z0-9\-]*"
+                [attr.placeholder]="slugPlaceholder"
+                [readonly]="isCoreSpa()"
+                [disabled]="!canSave()"
+                [acTextValue]="slug()"
+                (input)="onTextInput(slug, $event)"
+              />
+            </div>
+            @if (isCoreSpa()) {
+              <p class="ac-field__hint" i18n="@@admin.pages.slugLockedHint">Slug de route principale SPA (verrouillé).</p>
+            } @else {
+              <p class="ac-field__hint" i18n="@@admin.pages.slugHint">Lettres minuscules, chiffres et tirets uniquement.</p>
+            }
+          </div>
+
+          <div class="ac-field">
+            <label class="ac-field__label" for="page-title-en">
+              <span i18n="@@admin.pages.colTitleEn">Titre (EN)</span>
+              <span class="ac-field__required" aria-hidden="true">*</span>
+            </label>
+            <input
+              id="page-title-en"
+              type="text"
+              class="ac-input"
+              required
+              [disabled]="!canSave()"
+              [acTextValue]="titleEn()"
+              (input)="onTextInput(titleEn, $event)"
+            />
+          </div>
+
+          <div class="ac-field">
+            <label class="ac-field__label" for="page-title-fr" i18n="@@admin.pages.colTitleFr">Titre (FR)</label>
+            <input
+              id="page-title-fr"
+              type="text"
+              class="ac-input"
+              [disabled]="!canSave()"
+              [acTextValue]="titleFr()"
+              (input)="onTextInput(titleFr, $event)"
+            />
+          </div>
+        </div>
+
+        <div class="admin-form-grid admin-form-grid--2">
+          <div class="ac-field">
+            <label class="ac-field__label" for="page-sort-order" i18n="@@admin.cms.sortOrder">Ordre d’affichage</label>
+            <input
+              id="page-sort-order"
+              type="number"
+              class="ac-input"
+              step="10"
+              [disabled]="!canSave()"
+              [value]="sortOrder()"
+              (input)="onSortOrderInput($event)"
+            />
+          </div>
+
+          <div class="ac-field page-edit-switch-field">
+            <label class="ac-switch" for="page-is-visible">
+              <input
+                id="page-is-visible"
+                type="checkbox"
+                role="switch"
+                [checked]="canPublish() && isVisible()"
+                [disabled]="!canPublish() || !canSave()"
+                (change)="onVisibleChange($event)"
+              />
+              <span i18n="@@admin.cms.visible">Visible</span>
+            </label>
+            @if (!canPublish()) {
+              @if (isEdit() && originallyVisible()) {
+                <p class="ac-field__hint" i18n="@@admin.pages.publishWarningRevert">
+                  Cette page est actuellement visible : l’enregistrer sans permission de publication la masquera.
+                </p>
+              } @else {
+                <p class="ac-field__hint" i18n="@@admin.cms.needPublish">
+                  Nécessite la permission de publication.
+                </p>
+              }
+            }
+          </div>
+        </div>
+      </section>
+
+      @if (!isCoreSpa()) {
+        <p class="ac-field__hint" i18n="@@admin.pages.bilingualHint">
+          Les deux langues sont optionnelles — la version anglaise sert de repli. Le HTML est assaini côté serveur (aucun script exécutable).
+        </p>
+
+        <section class="ac-card ac-stack">
+          <label class="admin-card-title" for="page-content-en">
+            <span class="ac-badge ac-badge--blue">EN</span>
+            <span i18n="@@admin.pages.contentEn">Contenu anglais</span>
+          </label>
+          <app-admin-tinymce-editor
+            editorId="page-content-en"
+            mediaFolder="editor"
+            [height]="340"
+            [ariaLabel]="contentEnAria"
+            [disabled]="!canSave()"
+            [(value)]="contentEn"
+          />
+        </section>
+
+        <section class="ac-card ac-stack">
+          <label class="admin-card-title" for="page-content-fr">
+            <span class="ac-badge ac-badge--blue">FR</span>
+            <span i18n="@@admin.pages.contentFr">Contenu français</span>
+          </label>
+          <app-admin-tinymce-editor
+            editorId="page-content-fr"
+            mediaFolder="editor"
+            [height]="340"
+            [ariaLabel]="contentFrAria"
+            [disabled]="!canSave()"
+            [(value)]="contentFr"
+          />
+        </section>
+      }
+
+      <div class="admin-form-footer">
+        <a acButton variant="secondary" routerLink="/admin/pages" i18n="@@admin.common.cancel">Annuler</a>
+        @if (canSave()) {
+          <button type="submit" acButton variant="primary" icon="save" [disabled]="saving()" i18n="@@admin.common.save">Enregistrer</button>
+        }
+      </div>
+    </form>
+  }
+</div>

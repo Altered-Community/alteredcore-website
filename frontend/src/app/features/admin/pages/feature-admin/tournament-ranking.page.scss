@@ -1,0 +1,43 @@
+.ranking-player-cell {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--ac-space-2);
+}
+
+.ranking-num {
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.ranking-adjust-row td {
+  background: var(--ac-color-bg-subtle);
+}
+
+.ranking-adjust-panel {
+  padding-block: var(--ac-space-1);
+}
+
+.ranking-existing-note {
+  margin: 0;
+}
+
+.ranking-adjust-form {
+  display: grid;
+  grid-template-columns: 1fr;
+  gap: var(--ac-space-3);
+  align-items: end;
+}
+
+.ranking-adjust-form__actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--ac-space-2);
+}
+
+@media (min-width: 768px) {
+  .ranking-adjust-form {
+    grid-template-columns: 140px 140px minmax(200px, 1fr) auto;
+  }
+}

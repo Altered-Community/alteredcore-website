@@ -1,0 +1,172 @@
+<div class="footer-stack">
+  <form class="ac-card footer-card-form" (submit)="saveTagline($event)" novalidate>
+    <div class="admin-card-head">
+      <h2 class="admin-card-title" i18n="@@admin.footerAdmin.taglineTitle">Slogan</h2>
+    </div>
+
+    <div class="admin-bilingual">
+      <div class="ac-field">
+        <label class="ac-field__label" for="footer-tagline-en" i18n="@@admin.footerAdmin.taglineEn">
+          Slogan (EN)
+        </label>
+        <input
+          id="footer-tagline-en"
+          type="text"
+          class="ac-input"
+          [acTextValue]="taglineEn()"
+          [disabled]="!canEdit() || busy()"
+          (input)="onTextInput(taglineEn, $event)"
+        />
+      </div>
+
+      <div class="ac-field">
+        <label class="ac-field__label" for="footer-tagline-fr" i18n="@@admin.footerAdmin.taglineFr">
+          Slogan (FR)
+        </label>
+        <input
+          id="footer-tagline-fr"
+          type="text"
+          class="ac-input"
+          [acTextValue]="taglineFr()"
+          [disabled]="!canEdit() || busy()"
+          (input)="onTextInput(taglineFr, $event)"
+        />
+      </div>
+    </div>
+
+    @if (canEdit()) {
+      <div class="admin-form-footer">
+        <button
+          type="submit"
+          acButton
+          size="sm"
+          icon="save"
+          [disabled]="busy()"
+          i18n="@@admin.footerAdmin.saveTagline"
+        >
+          Enregistrer le slogan
+        </button>
+      </div>
+    }
+  </form>
+
+  <form class="ac-card footer-card-form" (submit)="saveLegal($event)" novalidate>
+    <div class="admin-card-head">
+      <h2 class="admin-card-title" i18n="@@admin.footerAdmin.legalTitle">Mentions légales / Barre inférieure</h2>
+    </div>
+    <p class="admin-muted footer-lead" i18n="@@admin.footerAdmin.legalHint">
+      Textes affichés dans la barre inférieure du pied de page et sur le badge fan site. Laisser vide pour utiliser les traductions par défaut.
+    </p>
+
+    <div class="footer-group">
+      <span class="footer-group__label" i18n="@@admin.footerAdmin.rightsHeading">Droits (copyright)</span>
+      <div class="admin-bilingual">
+        <div class="ac-field">
+          <label class="ac-field__label" for="footer-rights-en" i18n="@@admin.footerAdmin.rightsEn">
+            Anglais (EN)
+          </label>
+          <input
+            id="footer-rights-en"
+            type="text"
+            class="ac-input"
+            [acTextValue]="rightsEn()"
+            [disabled]="!canEdit() || busy()"
+            (input)="onTextInput(rightsEn, $event)"
+          />
+        </div>
+        <div class="ac-field">
+          <label class="ac-field__label" for="footer-rights-fr" i18n="@@admin.footerAdmin.rightsFr">
+            Français (FR)
+          </label>
+          <input
+            id="footer-rights-fr"
+            type="text"
+            class="ac-input"
+            [acTextValue]="rightsFr()"
+            [disabled]="!canEdit() || busy()"
+            (input)="onTextInput(rightsFr, $event)"
+          />
+        </div>
+      </div>
+    </div>
+
+    <div class="footer-group">
+      <span class="footer-group__label" i18n="@@admin.footerAdmin.fanLabelHeading">Libellé du badge fan</span>
+      <div class="admin-bilingual">
+        <div class="ac-field">
+          <label class="ac-field__label" for="footer-fan-en" i18n="@@admin.footerAdmin.fanLabelEn">
+            Anglais (EN)
+          </label>
+          <input
+            id="footer-fan-en"
+            type="text"
+            class="ac-input"
+            [acTextValue]="fanLabelEn()"
+            [disabled]="!canEdit() || busy()"
+            (input)="onTextInput(fanLabelEn, $event)"
+          />
+        </div>
+        <div class="ac-field">
+          <label class="ac-field__label" for="footer-fan-fr" i18n="@@admin.footerAdmin.fanLabelFr">
+            Français (FR)
+          </label>
+          <input
+            id="footer-fan-fr"
+            type="text"
+            class="ac-input"
+            [acTextValue]="fanLabelFr()"
+            [disabled]="!canEdit() || busy()"
+            (input)="onTextInput(fanLabelFr, $event)"
+          />
+        </div>
+      </div>
+    </div>
+
+    <div class="footer-group">
+      <span class="footer-group__label" i18n="@@admin.footerAdmin.unofficialHeading">Mention non officielle</span>
+      <div class="admin-bilingual">
+        <div class="ac-field">
+          <label class="ac-field__label" for="footer-unofficial-en" i18n="@@admin.footerAdmin.unofficialEn">
+            Anglais (EN)
+          </label>
+          <input
+            id="footer-unofficial-en"
+            type="text"
+            class="ac-input"
+            [acTextValue]="unofficialEn()"
+            [disabled]="!canEdit() || busy()"
+            (input)="onTextInput(unofficialEn, $event)"
+          />
+        </div>
+        <div class="ac-field">
+          <label class="ac-field__label" for="footer-unofficial-fr" i18n="@@admin.footerAdmin.unofficialFr">
+            Français (FR)
+          </label>
+          <input
+            id="footer-unofficial-fr"
+            type="text"
+            class="ac-input"
+            [acTextValue]="unofficialFr()"
+            [disabled]="!canEdit() || busy()"
+            (input)="onTextInput(unofficialFr, $event)"
+          />
+        </div>
+      </div>
+    </div>
+
+    @if (canEdit()) {
+      <div class="admin-form-footer">
+        <button
+          type="submit"
+          acButton
+          size="sm"
+          icon="save"
+          [disabled]="busy()"
+          i18n="@@admin.footerAdmin.saveLegal"
+        >
+          Enregistrer les mentions
+        </button>
+      </div>
+    }
+  </form>
+</div>

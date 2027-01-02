@@ -1,0 +1,161 @@
+<div class="admin-page">
+  <app-admin-page-header [title]="pageTitle()" [subtitle]="pageSubtitle" icon="mail" backLink="/admin/news">
+    @if (id() > 0) {
+      <a
+        acButton
+        variant="secondary"
+        size="sm"
+        icon="pencil"
+        [routerLink]="['/admin/news', id(), 'edit']"
+        i18n="@@admin.newsletter.editNews"
+      >
+        Modifier l’actualité
+      </a>
+    }
+  </app-admin-page-header>
+
+  @if (loading()) {
+    <div class="admin-loading">
+      <span class="ac-spinner" aria-hidden="true"></span>
+      <span i18n="@@admin.newsletter.loading">Chargement de la newsletter…</span>
+    </div>
+  } @else if (error(); as err) {
+    <div class="ac-notice ac-notice--danger" role="alert">
+      <ac-icon name="circle-alert" [size]="18" />
+      <div>{{ err }}</div>
+    </div>
+  } @else if (data(); as d) {
+    @if (!d.news.isPublished) {
+      <div class="ac-notice ac-notice--warning" role="status">
+        <ac-icon name="triangle-alert" [size]="18" />
+        <p i18n="@@admin.newsletter.unpublishedWarning">
+          Cette actualité n’est pas publiée : les liens de l’e-mail vers l’article ne fonctionneront pas tant qu’elle ne le sera pas.
+        </p>
+      </div>
+    }
+
+    <section class="ac-card ac-stack">
+      @if (d.canSave && canPublish()) {
+        <form class="ac-row ac-row--lg" (submit)="saveDrafts($event)">
+          @if (d.lists.fr > 0) {
+            <label class="ac-check" for="nl-lang-fr">
+              <input
+                id="nl-lang-fr"
+                type="checkbox"
+                [checked]="sendFr()"
+                [disabled]="saving()"
+                (change)="onToggleFr($event)"
+              />
+              <span>FR</span>
+              <span class="admin-muted">(#{{ d.lists.fr }})</span>
+            </label>
+          }
+
+          @if (d.lists.en > 0) {
+            <label class="ac-check" for="nl-lang-en">
+              <input
+                id="nl-lang-en"
+                type="checkbox"
+                [checked]="sendEn()"
+                [disabled]="saving()"
+                (change)="onToggleEn($event)"
+              />
+              <span>EN</span>
+              <span class="admin-muted">(#{{ d.lists.en }})</span>
+            </label>
+          }
+
+          <button
+            type="submit"
+            acButton
+            variant="primary"
+            size="sm"
+            icon="send"
+            [disabled]="saving() || !canSubmitDrafts()"
+            i18n="@@admin.newsletter.saveDrafts"
+          >
+            Enregistrer les brouillons Listmonk
+          </button>
+
+          @if (listmonkAdminUrl(); as lmUrl) {
+            <a
+              acButton
+              variant="ghost"
+              size="sm"
+              icon="external-link"
+              [href]="lmUrl"
+              target="_blank"
+              rel="noopener noreferrer"
+              i18n="@@admin.newsletter.openListmonk"
+            >
+              Ouvrir Listmonk
+            </a>
+          }
+        </form>
+
+        <p class="ac-field__hint" i18n="@@admin.newsletter.draftHint">
+          Crée une campagne brouillon par langue, ou la met à jour si cette actualité en possède déjà une. Aucun e-mail n’est envoyé automatiquement : relisez et envoyez depuis Listmonk.
+        </p>
+
+        @if (saveResult(); as res) {
+          @if (res.saved.length > 0) {
+            <div class="ac-notice ac-notice--success" role="status">
+              <ac-icon name="circle-check" [size]="18" />
+              <ul class="newsletter-result-list">
+                @for (item of res.saved; track item.lang) {
+                  <li>{{ formatSavedEntry(item) }}</li>
+                }
+              </ul>
+            </div>
+          }
+          @if (res.errors.length > 0) {
+            <div class="ac-notice ac-notice--danger" role="alert">
+              <ac-icon name="circle-alert" [size]="18" />
+              <ul class="newsletter-result-list">
+                @for (item of res.errors; track item.lang) {
+                  <li>{{ item.lang | uppercase }} : {{ item.error }}</li>
+                }
+              </ul>
+            </div>
+          }
+        }
+      } @else if (!canPublish()) {
+        <p class="ac-field__hint" i18n="@@admin.newsletter.needPublish">
+          L’enregistrement vers Listmonk nécessite la permission de publication.
+        </p>
+      } @else {
+        <p class="ac-field__hint" i18n="@@admin.newsletter.notConfigured">
+          Listmonk n’est pas configuré sur cet environnement.
+        </p>
+      }
+    </section>
+
+    <section class="ac-card ac-stack">
+      <div class="admin-card-head newsletter-preview-head">
+        <div class="ac-segmented" role="group" [attr.aria-label]="previewGroupLabel">
+          <button
+            type="button"
+            [attr.aria-pressed]="previewLang() === 'fr'"
+            (click)="selectPreview('fr')"
+          >
+            FR
+          </button>
+          <button
+            type="button"
+            [attr.aria-pressed]="previewLang() === 'en'"
+            (click)="selectPreview('en')"
+          >
+            EN
+          </button>
+        </div>
+      </div>
+
+      <iframe
+        class="newsletter-preview-frame"
+        sandbox=""
+        [attr.title]="previewFrameTitle()"
+        [srcdoc]="activePreviewHtml()"
+      ></iframe>
+    </section>
+  }
+</div>

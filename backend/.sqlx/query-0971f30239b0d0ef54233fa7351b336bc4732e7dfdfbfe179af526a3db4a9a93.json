@@ -1,0 +1,24 @@
+{
+  "db_name": "MySQL",
+  "query": "SELECT image FROM `community_builders` WHERE id = ? LIMIT 1",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "image",
+        "type_info": {
+          "type": "VarString",
+          "flags": "",
+          "max_size": 2000
+        }
+      }
+    ],
+    "parameters": {
+      "Right": 1
+    },
+    "nullable": [
+      true
+    ]
+  },
+  "hash": "0971f30239b0d0ef54233fa7351b336bc4732e7dfdfbfe179af526a3db4a9a93"
+}

@@ -1,0 +1,56 @@
+.deck-vote-status-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--ac-space-3);
+}
+
+.deck-vote-status-bar__info {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--ac-space-2);
+}
+
+.deck-vote-status-bar__label {
+  font: var(--ac-font-body-strong);
+  color: var(--ac-color-text);
+}
+
+.deck-vote-voters {
+  font: var(--ac-font-small);
+  color: var(--ac-color-text-2);
+}
+
+.deck-vote-refresh-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--ac-space-3);
+}
+
+.deck-vote-hero-link {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--ac-space-1);
+  color: var(--ac-color-link);
+  text-decoration: none;
+
+  &:focus-visible {
+    outline: 2px solid var(--ac-color-focus);
+    outline-offset: 2px;
+    border-radius: var(--ac-radius-xs);
+  }
+}
+
+@media (hover: hover) {
+  .deck-vote-hero-link:hover {
+    color: var(--ac-color-link-hover);
+    text-decoration: underline;
+  }
+}
+
+.deck-vote-row--inactive td {
+  color: var(--ac-color-text-muted);
+}

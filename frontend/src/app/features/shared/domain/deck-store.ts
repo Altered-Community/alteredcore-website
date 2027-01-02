@@ -1,4 +1,4 @@
-import { Service, computed, effect, inject, signal, untracked } from '@angular/core';
+import { DestroyRef, Service, computed, effect, inject, signal, untracked } from '@angular/core';
 import { rxResource, takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { EMPTY, Observable, Subscription, of, throwError } from 'rxjs';
 import { HttpErrorResponse } from '@angular/common/http';
@@ -207,6 +207,10 @@ export class DeckStore {
   readonly lastChange = signal<DeckLastChange | null>(null);
 
   constructor() {
+    inject(DestroyRef).onDestroy(() => {
+      this.uniqueFaces?.unsubscribe();
+      this.autosave.cancelPending();
+    });
     this.decksApi.deckMutated$.pipe(takeUntilDestroyed()).subscribe((id) => {
       if (this.deletingId === id) return;
       this.invalidate(id);

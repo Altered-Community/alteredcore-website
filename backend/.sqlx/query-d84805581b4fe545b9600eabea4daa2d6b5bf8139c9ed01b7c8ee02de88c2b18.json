@@ -1,0 +1,34 @@
+{
+  "db_name": "MySQL",
+  "query": "SELECT is_admin, admin_password_hash FROM `users` WHERE id = ? LIMIT 1",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "is_admin",
+        "type_info": {
+          "type": "Tiny",
+          "flags": "NOT_NULL",
+          "max_size": 1
+        }
+      },
+      {
+        "ordinal": 1,
+        "name": "admin_password_hash",
+        "type_info": {
+          "type": "VarString",
+          "flags": "",
+          "max_size": 1020
+        }
+      }
+    ],
+    "parameters": {
+      "Right": 1
+    },
+    "nullable": [
+      false,
+      true
+    ]
+  },
+  "hash": "d84805581b4fe545b9600eabea4daa2d6b5bf8139c9ed01b7c8ee02de88c2b18"
+}

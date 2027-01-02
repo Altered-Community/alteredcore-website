@@ -1,0 +1,12 @@
+{
+  "db_name": "MySQL",
+  "query": "UPDATE `news` SET category_id = ?, title_en = ?, title_fr = ?, content_en = ?, content_fr = ?, excerpt_en = ?, excerpt_fr = ?, image = ?, youtube_url = ?, authors = ?, translators = ?, published_at = ?, is_published = ?, slug = ? WHERE id = ?",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Right": 15
+    },
+    "nullable": []
+  },
+  "hash": "d62b8d4d2dfa179d63e1ed9c5d2fb236f961c0b40192552a95a8c4f5e41ee8a9"
+}

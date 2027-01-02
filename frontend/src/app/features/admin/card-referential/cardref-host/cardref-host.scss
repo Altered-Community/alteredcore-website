@@ -1,0 +1,21 @@
+@use '../styles/cardref-shared';
+
+app-cardref-host {
+  display: block;
+}
+
+.cr-admin-root {
+  max-width: 1440px;
+
+  .cr-skeleton-title {
+    --ac-skeleton-width: 28%;
+  }
+
+  .cr-skeleton-text {
+    --ac-skeleton-width: 48%;
+  }
+
+  .cr-skeleton-panel {
+    height: 45vh;
+  }
+}

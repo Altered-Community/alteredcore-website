@@ -1,0 +1,201 @@
+<section class="ac-card ac-stack">
+  <h2 class="admin-card-title">
+    <ac-icon name="layers" [size]="18" />
+    <span i18n="@@admin.eventsSettings.frontierSectionTitle">Saisons Frontier</span>
+  </h2>
+
+  <p class="admin-muted events-section-desc" i18n="@@admin.eventsSettings.frontierHelp">
+    Définissez les saisons Frontier avec une date de début, une date de fin et une couleur. Elles apparaissent en bandes sur le calendrier des événements.
+  </p>
+
+  <div class="ac-table-wrap">
+    <table class="ac-table">
+      <thead>
+        <tr>
+          <th scope="col" i18n="@@admin.eventsSettings.frontierColName">Nom</th>
+          <th scope="col" i18n="@@admin.eventsSettings.frontierColStart">Début</th>
+          <th scope="col" i18n="@@admin.eventsSettings.frontierColEnd">Fin</th>
+          <th scope="col" i18n="@@admin.eventsSettings.frontierColColor">Couleur</th>
+          <th scope="col" class="admin-table-actions" i18n="@@admin.eventsSettings.frontierColActions">Actions</th>
+        </tr>
+      </thead>
+      <tbody>
+        @for (season of seasons(); track season.id) {
+          <tr>
+            <td>{{ season.name }}</td>
+            <td class="events-nowrap">{{ season.startDate }}</td>
+            <td class="events-nowrap">{{ season.endDate }}</td>
+            <td>
+              <span class="events-color-cell">
+                <span class="events-color-dot" [style.background-color]="season.color"></span>
+                <code class="admin-mono">{{ season.color }}</code>
+              </span>
+            </td>
+            <td class="admin-table-actions">
+              <div class="admin-actions admin-actions--end">
+                @if (canEdit()) {
+                  <button
+                    type="button"
+                    acIconButton="pencil"
+                    variant="ghost"
+                    size="sm"
+                    [ariaLabel]="editActionLabel"
+                    (click)="editFrontierSeason(season)"
+                  ></button>
+                }
+                @if (canDelete()) {
+                  <button
+                    type="button"
+                    acIconButton="trash-2"
+                    variant="ghost"
+                    size="sm"
+                    [ariaLabel]="deleteActionLabel"
+                    [disabled]="frontierDeletingId() === season.id"
+                    (click)="deleteFrontierSeason(season)"
+                  ></button>
+                }
+              </div>
+            </td>
+          </tr>
+        } @empty {
+          <tr>
+            <td colspan="5" class="admin-table-center admin-muted" i18n="@@admin.eventsSettings.frontierEmpty">
+              Aucune saison Frontier pour le moment.
+            </td>
+          </tr>
+        }
+      </tbody>
+    </table>
+  </div>
+
+  <hr class="ac-divider" />
+
+  <h3 class="events-sub-title">
+    <ac-icon [name]="editingFrontierId() ? 'pencil' : 'plus'" [size]="16" />
+    @if (editingFrontierId()) {
+      <span i18n="@@admin.eventsSettings.frontierEditHeading">Modifier la saison</span>
+    } @else {
+      <span i18n="@@admin.eventsSettings.frontierAddHeading">Ajouter une saison</span>
+    }
+  </h3>
+
+  @if (frontierError(); as err) {
+    <div class="ac-notice ac-notice--danger" role="alert">
+      <ac-icon name="circle-alert" [size]="18" />
+      <div>{{ err }}</div>
+    </div>
+  }
+
+  <form class="ac-stack" (submit)="saveFrontierSeason($event)" novalidate>
+    <div class="admin-form-grid admin-form-grid--2">
+      <div class="ac-field">
+        <label class="ac-field__label" for="events-frontier-name">
+          <span i18n="@@admin.eventsSettings.frontierLabelName">Nom de la saison</span>
+          <span class="ac-field__required" aria-hidden="true">*</span>
+        </label>
+        <input
+          id="events-frontier-name"
+          type="text"
+          class="ac-input"
+          required
+          [attr.placeholder]="frontierNamePlaceholder"
+          [disabled]="!canSaveFrontier() || frontierSaving()"
+          [acTextValue]="frontierName()"
+          (input)="onFrontierInput('name', $event)"
+        />
+      </div>
+
+      <div class="ac-field">
+        <label class="ac-field__label" for="events-frontier-color-hex" i18n="@@admin.eventsSettings.frontierLabelColor">
+          Couleur
+        </label>
+        <div class="admin-color-row">
+          <input
+            id="events-frontier-color-picker"
+            type="color"
+            class="admin-color-swatch"
+            [attr.aria-label]="frontierColorPickerLabel"
+            [value]="frontierColorPickerValue()"
+            [disabled]="!canSaveFrontier() || frontierSaving()"
+            (input)="onFrontierColorPickerInput($event)"
+          />
+          <input
+            id="events-frontier-color-hex"
+            type="text"
+            class="ac-input admin-mono"
+            maxlength="7"
+            required
+            [disabled]="!canSaveFrontier() || frontierSaving()"
+            [acTextValue]="frontierColor()"
+            (input)="onFrontierInput('color', $event)"
+          />
+        </div>
+      </div>
+
+      <div class="ac-field">
+        <label class="ac-field__label" for="events-frontier-start">
+          <span i18n="@@admin.eventsSettings.frontierLabelStart">Date de début</span>
+          <span class="ac-field__required" aria-hidden="true">*</span>
+        </label>
+        <input
+          id="events-frontier-start"
+          type="date"
+          class="ac-input"
+          required
+          [disabled]="!canSaveFrontier() || frontierSaving()"
+          [acTextValue]="frontierStartDate()"
+          (input)="onFrontierInput('startDate', $event)"
+        />
+      </div>
+
+      <div class="ac-field">
+        <label class="ac-field__label" for="events-frontier-end">
+          <span i18n="@@admin.eventsSettings.frontierLabelEnd">Date de fin</span>
+          <span class="ac-field__required" aria-hidden="true">*</span>
+        </label>
+        <input
+          id="events-frontier-end"
+          type="date"
+          class="ac-input"
+          required
+          [disabled]="!canSaveFrontier() || frontierSaving()"
+          [acTextValue]="frontierEndDate()"
+          (input)="onFrontierInput('endDate', $event)"
+        />
+      </div>
+    </div>
+
+    @if (canSaveFrontier()) {
+      <div class="admin-actions">
+        <button
+          type="submit"
+          acButton
+          variant="primary"
+          size="sm"
+          icon="save"
+          [disabled]="frontierSaving()"
+        >
+          @if (editingFrontierId()) {
+            <span i18n="@@admin.eventsSettings.frontierBtnUpdate">Mettre à jour la saison</span>
+          } @else {
+            <span i18n="@@admin.eventsSettings.frontierBtnAdd">Ajouter la saison</span>
+          }
+        </button>
+        @if (editingFrontierId()) {
+          <button
+            type="button"
+            acButton
+            variant="secondary"
+            size="sm"
+            icon="x"
+            [disabled]="frontierSaving()"
+            (click)="cancelFrontierEdit()"
+            i18n="@@admin.eventsSettings.btnCancelEdit"
+          >
+            Annuler la modification
+          </button>
+        }
+      </div>
+    }
+  </form>
+</section>

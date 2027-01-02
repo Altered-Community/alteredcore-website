@@ -1,0 +1,47 @@
+<div class="admin-actions admin-actions--end">
+  @if (showToggle()) {
+    <button
+      type="button"
+      [acIconButton]="isVisible() ? 'eye' : 'eye-off'"
+      size="sm"
+      [variant]="isVisible() ? 'secondary' : 'primary'"
+      [ariaLabel]="isVisible() ? labels().hide : labels().show"
+      [disabled]="busy()"
+      (click)="toggleVisible.emit()"
+    ></button>
+  }
+
+  @if (canEdit()) {
+    <button
+      type="button"
+      acIconButton="chevron-up"
+      size="sm"
+      [ariaLabel]="labels().moveUp"
+      [disabled]="!canMoveUp() || busy()"
+      (click)="move.emit('up')"
+    ></button>
+    <button
+      type="button"
+      acIconButton="chevron-down"
+      size="sm"
+      [ariaLabel]="labels().moveDown"
+      [disabled]="!canMoveDown() || busy()"
+      (click)="move.emit('down')"
+    ></button>
+  }
+
+  @if (showEditLink()) {
+    <a acIconButton="pencil" size="sm" [ariaLabel]="labels().edit" [routerLink]="editLink()"></a>
+  }
+
+  @if (showDelete()) {
+    <button
+      type="button"
+      acIconButton="trash-2"
+      size="sm"
+      [ariaLabel]="labels().delete"
+      [disabled]="busy()"
+      (click)="remove.emit()"
+    ></button>
+  }
+</div>

@@ -1,0 +1,235 @@
+<div class="admin-page admin-page--narrow">
+  <app-admin-page-header [title]="pageTitle()" icon="users" backLink="/admin/community-builders" />
+
+  <app-admin-feature-inactive-banner featureName="Re:Builder" [active]="featureActive()" />
+
+  @if (loading()) {
+    <div class="admin-loading">
+      <span class="ac-spinner" aria-hidden="true"></span>
+      <span i18n="@@admin.communityBuilders.loadingDetail">Chargement du builder…</span>
+    </div>
+  } @else {
+    @if (!canSave()) {
+      <div class="ac-notice ac-notice--warning" role="status">
+        <ac-icon name="triangle-alert" [size]="18" />
+        <div i18n="@@admin.cms.readonlyNotice">Vous disposez uniquement d’un accès en lecture seule sur cette section.</div>
+      </div>
+    }
+
+    @if (errors().length > 0) {
+      <div class="ac-notice ac-notice--danger" role="alert">
+        <ac-icon name="circle-alert" [size]="18" />
+        <ul class="cb-edit-errors">
+          @for (err of errors(); track err) {
+            <li>{{ err }}</li>
+          }
+        </ul>
+      </div>
+    }
+
+    <form class="ac-stack" (submit)="onSubmit($event)" novalidate>
+      <section class="ac-card ac-stack">
+        <h2 class="admin-card-title" i18n="@@admin.communityBuilders.sectionInfo">Informations de l’outil</h2>
+
+        <div class="admin-form-grid admin-form-grid--2">
+          <div class="ac-field">
+            <label class="ac-field__label" for="cb-title">
+              <span i18n="@@admin.communityBuilders.colTitle">Titre</span>
+              <span class="ac-field__required" aria-hidden="true">*</span>
+            </label>
+            <input
+              id="cb-title"
+              type="text"
+              class="ac-input"
+              maxlength="255"
+              required
+              [disabled]="!canSave()"
+              [acTextValue]="title()"
+              (input)="onTextInput(title, $event)"
+            />
+            <p class="ac-field__hint" i18n="@@admin.communityBuilders.titleHint">
+              Nom de l’outil (ex. « Altered-DB »). Non bilingue.
+            </p>
+          </div>
+
+          <div class="ac-field">
+            <label class="ac-field__label" for="cb-sort-order" i18n="@@admin.cms.sortOrder">Ordre d’affichage</label>
+            <input
+              id="cb-sort-order"
+              type="number"
+              class="ac-input"
+              [disabled]="!canSave()"
+              [value]="sortOrder()"
+              (input)="onSortOrderInput($event)"
+            />
+            <p class="ac-field__hint" i18n="@@admin.cms.sortOrderHint">Plus petit = affiché en premier.</p>
+          </div>
+        </div>
+
+        <div class="ac-field">
+          <label class="ac-field__label" for="cb-url">
+            <span i18n="@@admin.communityBuilders.colUrl">URL</span>
+            <span class="ac-field__required" aria-hidden="true">*</span>
+          </label>
+          <input
+            id="cb-url"
+            type="url"
+            class="ac-input"
+            maxlength="500"
+            required
+            [attr.placeholder]="urlPlaceholder"
+            [disabled]="!canSave()"
+            [acTextValue]="url()"
+            (input)="onTextInput(url, $event)"
+          />
+        </div>
+      </section>
+
+      <section class="ac-card ac-stack">
+        <h2 class="admin-card-title" i18n="@@admin.communityBuilders.sectionDesc">Description</h2>
+        <div class="admin-bilingual">
+          <div class="ac-field">
+            <label class="ac-field__label" for="cb-desc-en">
+              <span class="ac-badge ac-badge--blue">EN</span>
+              <span i18n="@@admin.cms.english">Anglais</span>
+            </label>
+            <textarea
+              id="cb-desc-en"
+              class="ac-textarea"
+              rows="3"
+              maxlength="500"
+              [disabled]="!canSave()"
+              [acTextValue]="descEn()"
+              (input)="onTextInput(descEn, $event)"
+            ></textarea>
+          </div>
+
+          <div class="ac-field">
+            <label class="ac-field__label" for="cb-desc-fr">
+              <span class="ac-badge ac-badge--blue">FR</span>
+              <span i18n="@@admin.cms.french">Français</span>
+            </label>
+            <textarea
+              id="cb-desc-fr"
+              class="ac-textarea"
+              rows="3"
+              maxlength="500"
+              [disabled]="!canSave()"
+              [acTextValue]="descFr()"
+              (input)="onTextInput(descFr, $event)"
+            ></textarea>
+          </div>
+        </div>
+      </section>
+
+      <section class="ac-card ac-stack">
+        <h2 class="admin-card-title" i18n="@@admin.communityBuilders.sectionImage">Image</h2>
+        <app-admin-media-picker
+          folder="community-builders"
+          [(value)]="image"
+          [originalValue]="originalImage()"
+          [canDelete]="canDelete()"
+          [canUpload]="canSave()"
+          [disabled]="!canSave()"
+        />
+        <p class="ac-field__hint" i18n="@@admin.communityBuilders.imageHint">
+          Recommandé : vignette carrée ou capture d’écran (JPG, PNG, WebP ou GIF — max 5 Mo).
+        </p>
+      </section>
+
+      <section class="ac-card ac-stack">
+        <h2 class="admin-card-title" i18n="@@admin.communityBuilders.sectionDeckbuilder">Intégration éditeur de deck</h2>
+
+        <div class="ac-field">
+          <label class="ac-field__label" for="cb-deck-url" i18n="@@admin.communityBuilders.fieldDeckUrl">
+            URL de l’éditeur de deck
+          </label>
+          <input
+            id="cb-deck-url"
+            type="text"
+            class="ac-input admin-mono"
+            maxlength="500"
+            [attr.placeholder]="deckbuilderUrlPlaceholder"
+            [disabled]="!canSave()"
+            [acTextValue]="deckbuilderUrl()"
+            (input)="onTextInput(deckbuilderUrl, $event)"
+          />
+          <p class="ac-field__hint" i18n="@@admin.communityBuilders.deckUrlHint">
+            URL pour ouvrir un deck dans cet outil. Utilisez &#123;deck_id&#125; comme espace réservé pour l’UUID du deck.
+          </p>
+        </div>
+
+        <div class="ac-field">
+          <span class="ac-field__label" i18n="@@admin.communityBuilders.fieldDeckLogo">
+            Logo du menu déroulant « Modifier »
+          </span>
+          <app-admin-media-picker
+            folder="community-builders"
+            [(value)]="deckbuilderLogo"
+            [originalValue]="originalLogo()"
+            [canDelete]="canDelete()"
+            [canUpload]="canSave()"
+            [disabled]="!canSave()"
+          />
+          <p class="ac-field__hint" i18n="@@admin.communityBuilders.deckLogoHint">
+            Petit logo affiché à côté du nom de l’outil (ex. icône 32×32 px). Utilise une icône de lien externe par défaut.
+          </p>
+        </div>
+
+        <div class="ac-field">
+          <label class="ac-switch" for="cb-deck-enabled">
+            <input
+              id="cb-deck-enabled"
+              type="checkbox"
+              role="switch"
+              [checked]="deckbuilderEnabled()"
+              [disabled]="!canSave()"
+              (change)="onCheckboxChange(deckbuilderEnabled, $event)"
+            />
+            <span i18n="@@admin.communityBuilders.fieldDeckEnabled">Afficher dans le menu Modifier</span>
+          </label>
+          <p class="ac-field__hint" i18n="@@admin.communityBuilders.deckEnabledHint">
+            Lorsqu’activé (avec une URL d’éditeur définie), cet outil apparaît dans le menu Modifier de la page Decks.
+          </p>
+        </div>
+      </section>
+
+      <section class="ac-card ac-stack">
+        <h2 class="admin-card-title" i18n="@@admin.cms.settings">Paramètres</h2>
+        <div class="ac-field">
+          <label class="ac-switch" for="cb-is-visible">
+            <input
+              id="cb-is-visible"
+              type="checkbox"
+              role="switch"
+              [checked]="canPublish() && isVisible()"
+              [disabled]="!canPublish() || !canSave()"
+              (change)="onCheckboxChange(isVisible, $event)"
+            />
+            <span i18n="@@admin.cms.visible">Visible</span>
+          </label>
+          @if (canPublish()) {
+            <p class="ac-field__hint" i18n="@@admin.communityBuilders.visibleHint">
+              Les entrées masquées ne sont pas affichées dans la modale de la page Decks.
+            </p>
+          } @else if (isEdit() && originallyVisible()) {
+            <p class="ac-field__hint" i18n="@@admin.communityBuilders.publishWarningRevert">
+              Cette entrée est actuellement visible. L’enregistrer sans permission de publication la renverra en attente de validation.
+            </p>
+          } @else {
+            <p class="ac-field__hint" i18n="@@admin.communityBuilders.publishWarningReview">
+              Nécessite la permission de publication — la soumission sera mise en attente.
+            </p>
+          }
+        </div>
+      </section>
+
+      <div class="admin-form-footer">
+        <a acButton variant="secondary" routerLink="/admin/community-builders" i18n="@@admin.common.cancel">Annuler</a>
+        @if (canSave()) {
+          <button type="submit" acButton variant="primary" icon="save" [disabled]="saving()" i18n="@@admin.common.save">Enregistrer</button>
+        }
+      </div>
+    </form>
+  }
+</div>

@@ -1,0 +1,12 @@
+{
+  "db_name": "MySQL",
+  "query": "UPDATE `news_categories` SET name_en = ?, name_fr = ?, slug = ?, is_hidden = ? WHERE id = ?",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Right": 5
+    },
+    "nullable": []
+  },
+  "hash": "647a9ea0102cb71413b23abb0f86c29196551c6411a8c95bc9c35ae26bc8a1ab"
+}

@@ -1,0 +1,12 @@
+{
+  "db_name": "MySQL",
+  "query": "DELETE FROM `users` WHERE id = ? AND (kc_sub IS NOT NULL OR local_password_hash IS NOT NULL)",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Right": 1
+    },
+    "nullable": []
+  },
+  "hash": "91cd9b6480e985b91f96b35f22800e76079ad94b7737eeb0ce874af5620041de"
+}

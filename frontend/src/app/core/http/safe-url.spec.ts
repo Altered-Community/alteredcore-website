@@ -4,6 +4,7 @@ import {
   isSameSiteUrl,
   normalizeSameOriginPath,
   resolveSafeLogoutRedirect,
+  safeHttpUrl,
   sanitizeSafeBaseUrl,
 } from './safe-url';
 
@@ -97,5 +98,20 @@ describe('safe-url helpers (NCS-003, NCS-004, NCS-006, NUB-002)', () => {
       }),
     ).toBe(fb);
     expect(resolveSafeLogoutRedirect('javascript:alert(1)', fb, { origin: 'https://ac.test' })).toBe(fb);
+  });
+
+  it('safeHttpUrl accepts http(s) URLs and rejects javascript:, data:, //, backslashes, quotes, and credentials', () => {
+    expect(safeHttpUrl('https://cdn.altered.re/formats.json')).toBe('https://cdn.altered.re/formats.json');
+    expect(safeHttpUrl('  http://localhost:8080/admin  ')).toBe('http://localhost:8080/admin');
+    expect(safeHttpUrl('javascript:alert(1)')).toBeNull();
+    expect(safeHttpUrl('data:text/html,<script>alert(1)</script>')).toBeNull();
+    expect(safeHttpUrl('//evil.com/path')).toBeNull();
+    expect(safeHttpUrl('https://evil.com\\path')).toBeNull();
+    expect(safeHttpUrl('https://user:pass@example.com')).toBeNull();
+    expect(safeHttpUrl('https://')).toBeNull();
+    expect(safeHttpUrl('https://a.test/bad\nline')).toBeNull();
+    expect(safeHttpUrl('https://a.test/"quote')).toBeNull();
+    expect(safeHttpUrl('')).toBeNull();
+    expect(safeHttpUrl(null)).toBeNull();
   });
 });

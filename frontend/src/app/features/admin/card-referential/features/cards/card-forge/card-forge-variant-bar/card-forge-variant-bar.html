@@ -1,0 +1,136 @@
+<div class="ac-card cr-variant-bar ac-stack ac-stack--sm">
+  <div class="ac-row ac-row--between ac-row--wrap">
+    <div class="ac-row ac-row--wrap">
+      @for (p of prints(); track p.reference) {
+        @let chipTag = printChipTag(p);
+        <button
+          type="button"
+          class="ac-chip"
+          [disabled]="disableSelect()"
+          [attr.aria-pressed]="activePrint()?.reference === p.reference"
+          (click)="selectPrint.emit(p.reference)"
+        >
+          <span>{{ shortLabel(p) }}</span>
+          @if (chipTag) {
+            <span class="ac-tag ac-tag--orange" [title]="chipTag.title">{{ chipTag.label }}</span>
+          }
+        </button>
+      }
+    </div>
+    @if (canEdit() && prints().length > 0) {
+      <div class="ac-row ac-row--wrap">
+        @if (!hasR1()) {
+          <button
+            type="button"
+            class="ac-button ac-button--secondary ac-button--sm"
+            [disabled]="creatingVariant()"
+            i18n-aria-label="@@cardref.forge.addR1Aria"
+            aria-label="Ajouter la variante Rare (R1)"
+            (click)="quickAdd.emit({ raritySegment: 'R1' })"
+          >
+            <ac-icon name="plus" [size]="14" /> R1
+          </button>
+        }
+        @if (!hasR2() && outOfFactionChoices().length > 0) {
+          <button
+            type="button"
+            class="ac-button ac-button--secondary ac-button--sm"
+            [disabled]="creatingVariant()"
+            [attr.aria-expanded]="showR2Picker()"
+            i18n-aria-label="@@cardref.forge.addR2Aria"
+            aria-label="Ajouter une variante hors-faction (R2)"
+            (click)="showR2Picker.set(!showR2Picker())"
+          >
+            <ac-icon name="plus" [size]="14" /> R2
+          </button>
+        }
+        @if (!hasE()) {
+          <button
+            type="button"
+            class="ac-button ac-button--secondary ac-button--sm"
+            [disabled]="creatingVariant()"
+            i18n-aria-label="@@cardref.forge.addEAria"
+            aria-label="Ajouter la variante Exaltée (E)"
+            (click)="quickAdd.emit({ raritySegment: 'E' })"
+          >
+            <ac-icon name="plus" [size]="14" /> E
+          </button>
+        }
+        @if (activePrint()) {
+          <button
+            type="button"
+            class="ac-button ac-button--secondary ac-button--sm"
+            [disabled]="creatingVariant()"
+            [attr.aria-expanded]="showAltArtForm()"
+            (click)="openAltArt.emit()"
+          >
+            <ac-icon name="plus" [size]="14" />
+            <ng-container i18n="@@cardref.forge.addAltArt">Alt-Art (A/P)</ng-container>
+          </button>
+        }
+        @if (canDelete() && activePrint()) {
+          <button
+            type="button"
+            class="ac-button ac-button--danger ac-button--sm"
+            [disabled]="disableSelect() || creatingVariant()"
+            (click)="deletePrint.emit()"
+          >
+            <ac-icon name="trash-2" [size]="14" />
+            <ng-container i18n="@@cardref.forge.deletePrint">Supprimer cette édition</ng-container>
+          </button>
+        }
+      </div>
+    }
+  </div>
+
+  @if (showR2Picker()) {
+    <div class="cr-inline-drawer ac-row ac-row--wrap">
+      <span class="ac-text-small" i18n="@@cardref.forge.chooseR2Faction">Faction hors-faction pour R2 :</span>
+      @for (f of outOfFactionChoices(); track f.reference) {
+        <button
+          type="button"
+          class="ac-button ac-button--secondary ac-button--sm"
+          [disabled]="creatingVariant()"
+          (click)="quickAdd.emit({ raritySegment: 'R2', faction: f.reference })"
+        >
+          {{ refLabel(f) }} ({{ f.reference }})
+        </button>
+      }
+    </div>
+  }
+
+  @if (showAltArtForm()) {
+    <div class="cr-inline-drawer cr-alt-art-drawer">
+      <div class="ac-field">
+        <label class="ac-field__label" for="cr-alt-set" i18n="@@cardref.common.set">Extension</label>
+        <select id="cr-alt-set" class="ac-select" (change)="altSetRef.set(selectValue($event))">
+          @for (s of store.sortedSets(); track s.reference) {
+            <option [value]="s.reference" [selected]="s.reference === altSetRef()">{{ s.reference }}</option>
+          }
+        </select>
+      </div>
+      <div class="ac-field">
+        <label class="ac-field__label" for="cr-alt-prod" i18n="@@cardref.common.product">Produit</label>
+        <select id="cr-alt-prod" class="ac-select" [value]="altProductRef()" (change)="altProductRef.set(selectValue($event))">
+          <option value="A" i18n="@@cardref.forge.productAltArt">A (Illustration alternative)</option>
+          <option value="P" i18n="@@cardref.forge.productPromo">P (Promo)</option>
+        </select>
+      </div>
+      <div class="ac-field">
+        <label class="ac-field__label" for="cr-alt-artist" i18n="@@cardref.common.artist">Artiste</label>
+        <select id="cr-alt-artist" class="ac-select" (change)="altArtistId.set(selectValue($event))">
+          <option value="" [selected]="altArtistId() === ''">—</option>
+          @for (a of store.sortedArtists(); track a.id) {
+            <option [value]="a.id" [selected]="'' + a.id === altArtistId()">{{ a.nickName }}</option>
+          }
+        </select>
+      </div>
+      <div class="cr-alt-art-drawer__actions ac-row">
+        <button type="button" class="ac-button ac-button--sm" [disabled]="creatingVariant()" (click)="submitAltArt.emit()" i18n="@@cardref.common.create">
+          Créer
+        </button>
+        <button type="button" class="ac-button ac-button--ghost ac-button--sm" [disabled]="creatingVariant()" (click)="showAltArtForm.set(false)" i18n="@@cardref.common.cancel">Annuler</button>
+      </div>
+    </div>
+  }
+</div>

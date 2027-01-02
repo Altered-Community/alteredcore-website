@@ -1,0 +1,94 @@
+pub mod health;
+pub mod pwa;
+pub mod rss;
+pub mod security;
+pub mod spa;
+pub mod static_files;
+
+use std::sync::Arc;
+
+use axum::Router;
+use axum::extract::{Path, State};
+use axum::http::{HeaderValue, StatusCode, header};
+use axum::response::{IntoResponse, Response};
+use axum::routing::get;
+
+use crate::state::HostState;
+
+/// Emit an HTTP `302 Found` redirect (POST-redirect-GET safe, matching PHP `Location` 302).
+pub fn redirect_302(location: &str) -> Response {
+    build_redirect(StatusCode::FOUND, location)
+}
+
+/// Emit an HTTP `301 Moved Permanently` redirect (matching `.htaccess` `[R=301]`).
+pub fn redirect_301(location: &str) -> Response {
+    build_redirect(StatusCode::MOVED_PERMANENTLY, location)
+}
+
+fn build_redirect(status: StatusCode, location: &str) -> Response {
+    let mut resp = status.into_response();
+    let header_val = HeaderValue::from_str(location)
+        .unwrap_or_else(|_| HeaderValue::from_static("/"));
+    resp.headers_mut().insert(header::LOCATION, header_val);
+    resp
+}
+
+/// Health endpoints mounted unconditionally.
+pub fn health_router() -> Router<Arc<HostState>> {
+    Router::new()
+        .route("/healthz/live", get(health::live))
+        .route("/healthz/ready", get(health::ready))
+}
+
+/// Public web routes:
+/// PWA, RSS, static file dirs, and the Angular 22 SPA shell (`/` + `/pages/*` + `/admin/*`).
+pub fn web_router() -> Router<Arc<HostState>> {
+    Router::new()
+        // PWA & feeds
+        .route("/sw.js", get(pwa::service_worker))
+        .route("/sw.php", get(pwa::service_worker))
+        .route("/offline", get(pwa::offline_page))
+        .route("/offline.php", get(pwa::offline_page))
+        .route("/assets/favicon/manifest.php", get(pwa::web_manifest))
+        .route("/manifest.webmanifest", get(pwa::web_manifest))
+        .route("/pages/rss", get(rss::rss_feed))
+        .route("/pages/rss.php", get(rss::rss_feed))
+        // Legacy rules plugin asset path redirect (301 to /assets/rules/*)
+        .route("/plugins/rules/assets/{*rest}", get(legacy_rules_assets_redirect))
+        // Static files
+        .route("/uploads/{*path}", get(static_files::serve_uploads))
+        .route("/assets/{*path}", get(static_files::serve_assets))
+        .route("/design-system/{*path}", get(static_files::serve_design_system))
+        .route("/css/{*path}", get(static_files::serve_css))
+        .route("/js/{*path}", get(static_files::serve_js))
+        .route("/frontend/dist/{*path}", get(static_files::serve_frontend_dist))
+        .route(
+            "/features/ownership/assets/boosters/{*path}",
+            get(static_files::serve_ownership_boosters),
+        )
+        .route("/docker/stack/reunion-logo.png", get(static_files::serve_stack_logo))
+        // Unified Angular 22 SPA shell (public + admin routes)
+        .route("/", get(spa::handle_spa_entry))
+        .route("/index.php", get(spa::handle_spa_entry))
+        .route("/pages", get(spa::handle_spa_entry))
+        .route("/pages/{*rest}", get(spa::handle_spa_entry))
+        .route("/admin", get(spa::handle_spa_entry))
+        .route("/admin/", get(spa::handle_spa_entry))
+        .route("/admin/{*rest}", get(spa::handle_spa_entry))
+}
+
+async fn legacy_rules_assets_redirect(
+    State(state): State<Arc<HostState>>,
+    Path(rest): Path<String>,
+) -> Response {
+    let trimmed = rest.trim_start_matches('/');
+    if trimmed.is_empty()
+        || trimmed.contains('\\')
+        || trimmed.contains('\0')
+        || trimmed.split('/').any(|seg| seg.is_empty() || seg == "." || seg == "..")
+    {
+        return StatusCode::NOT_FOUND.into_response();
+    }
+    let base = state.config.base_url.trim_end_matches('/');
+    redirect_301(&format!("{base}/assets/rules/{trimmed}"))
+}

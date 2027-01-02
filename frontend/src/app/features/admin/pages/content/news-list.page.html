@@ -1,0 +1,169 @@
+<div class="admin-page">
+  <app-admin-page-header [title]="pageTitle" icon="newspaper" [count]="total()">
+    @if (canCreate()) {
+      <a acButton variant="primary" size="sm" icon="plus" routerLink="/admin/news/new" i18n="@@admin.news.add">
+        Ajouter une actualité
+      </a>
+    }
+  </app-admin-page-header>
+
+  <form class="admin-toolbar" (submit)="onSearch($event)">
+    <div class="ac-input-icon admin-toolbar__search">
+      <ac-icon name="search" [size]="16" />
+      <label class="news-sr-only" for="news-search-q" i18n="@@admin.news.searchLabel">Rechercher par titre</label>
+      <input
+        id="news-search-q"
+        type="search"
+        class="ac-input"
+        [attr.placeholder]="searchPlaceholder"
+        [acTextValue]="query()"
+        (input)="onQueryInput($event)"
+      />
+    </div>
+
+    <div class="news-date-filter">
+      <label class="news-sr-only" for="news-search-date" i18n="@@admin.news.dateLabel">Filtrer par date</label>
+      <input
+        id="news-search-date"
+        type="text"
+        class="ac-input"
+        [attr.placeholder]="datePlaceholder"
+        [acTextValue]="dateFilter()"
+        (input)="onDateInput($event)"
+      />
+    </div>
+
+    <button type="submit" acButton variant="secondary" size="sm" icon="search" i18n="@@admin.cms.search">
+      Rechercher
+    </button>
+
+    @if (hasFilters()) {
+      <button type="button" acButton variant="ghost" size="sm" icon="x" (click)="resetFilters()" i18n="@@admin.cms.reset">
+        Réinitialiser
+      </button>
+    }
+  </form>
+
+  @if (loading()) {
+    <div class="admin-loading">
+      <span class="ac-spinner" aria-hidden="true"></span>
+      <span i18n="@@admin.news.loading">Chargement des actualités…</span>
+    </div>
+  } @else if (error(); as err) {
+    <div class="ac-notice ac-notice--danger" role="alert">
+      <ac-icon name="circle-alert" [size]="18" />
+      <div>{{ err }}</div>
+    </div>
+  } @else {
+    <div class="ac-table-wrap">
+      <table class="ac-table">
+        <thead>
+          <tr>
+            <th scope="col">#</th>
+            <th scope="col" i18n="@@admin.news.colTitleEn">Titre (EN)</th>
+            <th scope="col" i18n="@@admin.news.colTitleFr">Titre (FR)</th>
+            <th scope="col" i18n="@@admin.news.colCategory">Catégorie</th>
+            <th scope="col" i18n="@@admin.cms.status">Statut</th>
+            <th scope="col" i18n="@@admin.cms.date">Date</th>
+            <th scope="col" class="admin-table-actions" i18n="@@admin.cms.actions">Actions</th>
+          </tr>
+        </thead>
+        <tbody>
+          @for (row of items(); track row.id) {
+            <tr>
+              <td class="admin-muted">{{ row.id }}</td>
+              <td>
+                <span class="news-title-cell">
+                  @if (row.isPinned) {
+                    <ac-icon name="pin" [size]="14" class="news-pin-icon" />
+                  }
+                  <span>{{ row.titleEn }}</span>
+                </span>
+              </td>
+              <td>{{ row.titleFr }}</td>
+              <td>{{ row.categoryNameEn ?? '—' }}</td>
+              <td>
+                @if (row.isPublished) {
+                  <span class="ac-badge ac-badge--green" i18n="@@admin.news.statusPublished">Publiée</span>
+                } @else {
+                  <span class="ac-badge" i18n="@@admin.news.statusDraft">Brouillon</span>
+                }
+              </td>
+              <td class="news-date-cell">{{ fmtDate(row) }}</td>
+              <td class="admin-table-actions">
+                <div class="admin-actions admin-actions--end">
+                  <a
+                    acIconButton="eye"
+                    variant="ghost"
+                    size="sm"
+                    [href]="previewUrl(row)"
+                    target="_blank"
+                    rel="noopener"
+                    [ariaLabel]="previewLabel"
+                  ></a>
+
+                  <a
+                    acIconButton="mail"
+                    variant="ghost"
+                    size="sm"
+                    [routerLink]="['/admin/news', row.id, 'newsletter']"
+                    [ariaLabel]="newsletterLabel"
+                  ></a>
+
+                  @if (canEdit()) {
+                    <button
+                      type="button"
+                      acIconButton="pin"
+                      size="sm"
+                      [variant]="row.isPinned ? 'primary' : 'ghost'"
+                      [ariaLabel]="row.isPinned ? unpinLabel : pinLabel"
+                      [attr.aria-pressed]="row.isPinned"
+                      [disabled]="busyId() === row.id"
+                      (click)="togglePin(row)"
+                    ></button>
+
+                    <a
+                      acIconButton="pencil"
+                      variant="ghost"
+                      size="sm"
+                      [routerLink]="['/admin/news', row.id, 'edit']"
+                      [ariaLabel]="editLabel"
+                    ></a>
+                  }
+
+                  @if (canDelete()) {
+                    <button
+                      type="button"
+                      acIconButton="trash-2"
+                      variant="ghost"
+                      size="sm"
+                      [ariaLabel]="deleteLabel"
+                      [disabled]="busyId() === row.id"
+                      (click)="deleteItem(row)"
+                    ></button>
+                  }
+                </div>
+              </td>
+            </tr>
+          } @empty {
+            <tr>
+              <td colspan="7">
+                <div class="ac-empty">
+                  <ac-icon name="newspaper" [size]="28" />
+                  <p class="ac-empty__title" i18n="@@admin.news.empty">Aucune actualité trouvée.</p>
+                </div>
+              </td>
+            </tr>
+          }
+        </tbody>
+      </table>
+    </div>
+
+    <app-admin-pagination
+      [page]="page()"
+      [totalPages]="totalPages()"
+      [total]="total()"
+      (pageChange)="onPageChange($event)"
+    />
+  }
+</div>

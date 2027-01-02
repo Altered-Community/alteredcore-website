@@ -1,0 +1,12 @@
+{
+  "db_name": "MySQL",
+  "query": "INSERT INTO `page_views` (page, date, views) VALUES (?, CURDATE(), 1) ON DUPLICATE KEY UPDATE views = views + 1",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Right": 1
+    },
+    "nullable": []
+  },
+  "hash": "c923070bedabadfdd374bd60800eabaa40e9f31e2b57defcec1d161ede20e04b"
+}

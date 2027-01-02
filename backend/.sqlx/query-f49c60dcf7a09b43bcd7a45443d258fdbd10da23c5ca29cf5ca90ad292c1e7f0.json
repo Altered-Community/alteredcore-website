@@ -1,0 +1,12 @@
+{
+  "db_name": "MySQL",
+  "query": "UPDATE `user_menu_items` SET sort_order = ? WHERE id = ?",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Right": 2
+    },
+    "nullable": []
+  },
+  "hash": "f49c60dcf7a09b43bcd7a45443d258fdbd10da23c5ca29cf5ca90ad292c1e7f0"
+}

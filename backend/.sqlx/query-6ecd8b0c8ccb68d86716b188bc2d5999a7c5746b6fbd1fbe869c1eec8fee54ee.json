@@ -1,0 +1,12 @@
+{
+  "db_name": "MySQL",
+  "query": "DELETE FROM `rss_cache` WHERE feed_id = ? AND lang = ''",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Right": 1
+    },
+    "nullable": []
+  },
+  "hash": "6ecd8b0c8ccb68d86716b188bc2d5999a7c5746b6fbd1fbe869c1eec8fee54ee"
+}

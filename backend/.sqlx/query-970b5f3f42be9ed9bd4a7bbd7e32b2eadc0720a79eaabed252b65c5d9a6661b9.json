@@ -1,0 +1,12 @@
+{
+  "db_name": "MySQL",
+  "query": "DELETE FROM `rss_feeds` WHERE id = ?",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Right": 1
+    },
+    "nullable": []
+  },
+  "hash": "970b5f3f42be9ed9bd4a7bbd7e32b2eadc0720a79eaabed252b65c5d9a6661b9"
+}

@@ -1,0 +1,12 @@
+{
+  "db_name": "MySQL",
+  "query": "INSERT INTO `sidebar_items` (label_en, label_fr, url, icon, sort_order, is_visible, is_separator, is_section_header, is_blank) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Right": 9
+    },
+    "nullable": []
+  },
+  "hash": "c44c37324a3b4c48dd1ab3512e22f0664b269126e66aab7f7fcfe77e2867087b"
+}

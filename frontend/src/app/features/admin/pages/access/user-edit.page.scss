@@ -1,0 +1,39 @@
+.user-edit-error-body {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: var(--ac-space-2);
+}
+
+.user-edit-errors-list {
+  margin: 0;
+  padding-inline-start: var(--ac-space-4);
+}
+
+.user-edit-creds-hint {
+  margin: 0;
+}
+
+.user-edit-kc-sub {
+  display: flex;
+  flex-direction: column;
+  gap: var(--ac-space-1);
+  padding: var(--ac-space-2-5) var(--ac-space-3);
+  border-radius: var(--ac-radius-md);
+  background: var(--ac-color-track);
+}
+
+.user-edit-kc-sub__code {
+  word-break: break-all;
+  color: var(--ac-color-text);
+}
+
+.user-edit-bytes {
+  margin-inline-start: var(--ac-space-1);
+  font-variant-numeric: tabular-nums;
+}
+
+.user-edit-bytes--invalid {
+  color: var(--ac-color-required);
+  font-weight: 700;
+}

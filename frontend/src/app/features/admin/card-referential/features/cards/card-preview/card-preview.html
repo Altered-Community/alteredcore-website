@@ -1,0 +1,76 @@
+<div class="cr-preview ac-stack ac-stack--sm">
+  <div class="ac-row ac-row--between">
+    <div class="ac-segmented" role="group" i18n-aria-label="@@cardref.preview.langSwitch" aria-label="Langue d’aperçu">
+      @for (l of langs; track l) {
+        <button type="button" [attr.aria-pressed]="activeLang() === l" (click)="setLang(l)">
+          {{ l | uppercase }}
+        </button>
+      }
+    </div>
+    @if (statusLabel()) {
+      <span
+        class="ac-badge"
+        [class.ac-badge--green]="statusTone() === 'green'"
+        [class.ac-badge--orange]="statusTone() === 'orange'"
+      >
+        {{ statusLabel() }}
+      </span>
+    }
+  </div>
+
+  @if (showReminderToggle()) {
+    <div class="cr-preview-reminders">
+      <span class="ac-text-caption ac-text-muted" i18n="@@cardref.preview.reminders.label">Aide de jeu</span>
+      <div class="ac-segmented" role="group" i18n-aria-label="@@cardref.preview.reminders.label" aria-label="Aide de jeu">
+        @for (opt of visibleReminderOptions(); track opt.value) {
+          <button
+            type="button"
+            [disabled]="opt.value === 'printed' && printedDisabled()"
+            [attr.aria-pressed]="reminderMode() === opt.value"
+            [attr.title]="opt.value === 'printed' && printedDisabled() ? printedDisabledHint : opt.hint"
+            (click)="setReminderMode(opt.value)"
+          >
+            {{ opt.label }}
+          </button>
+        }
+      </div>
+    </div>
+  }
+
+  <div
+    class="cr-card-stage"
+    [class.cr-card-stage--editable]="canDragArt()"
+    [class.cr-card-stage--dragging]="dragging()"
+    [attr.tabindex]="canDragArt() ? 0 : null"
+    [attr.role]="canDragArt() ? 'group' : null"
+    [attr.aria-label]="canDragArt() ? cropStageAriaLabel : null"
+    (pointerdown)="onPointerDown($event)"
+    (pointermove)="onPointerMove($event)"
+    (pointerup)="onPointerUp($event)"
+    (pointercancel)="onPointerUp($event)"
+    (lostpointercapture)="onPointerUp($event)"
+    (wheel)="onWheel($event)"
+    (keydown)="onStageKeydown($event)"
+  >
+    <div #stageHost class="cr-card-host"></div>
+    @if (artState() === 'missing') {
+      <div class="cr-art-placeholder-badge" role="status">
+        <ac-icon name="image" [size]="16" />
+        <span i18n="@@cardref.preview.noArtBadge">Aucune illustration</span>
+      </div>
+    }
+  </div>
+
+  @if (canDragArt()) {
+    <p class="ac-text-caption ac-text-muted cr-preview-hint" i18n="@@cardref.preview.dragHint">
+      Glissez directement l’illustration sur l’aperçu pour recadrer, ou utilisez la molette pour zoomer.
+    </p>
+  } @else if (editableArt() && artState() === 'missing') {
+    <p class="ac-text-caption ac-text-muted cr-preview-hint" i18n="@@cardref.preview.noArtHint">
+      Aucune illustration associée — importez une image ci-contre.
+    </p>
+  }
+  <p class="ac-text-caption ac-text-muted cr-preview-ref">
+    <code>{{ card().reference }}</code>
+  </p>
+</div>

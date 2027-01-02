@@ -1,0 +1,225 @@
+<div class="admin-page">
+  <app-admin-page-header [title]="pageTitle" icon="puzzle" [count]="total()">
+    @if (pendingCount() > 0) {
+      <button
+        type="button"
+        class="ac-badge ac-badge--orange projects-pending-btn"
+        (click)="filterPending()"
+      >
+        <ac-icon name="clock" [size]="13" />
+        <span>{{ pendingBadgeLabel() }}</span>
+      </button>
+    }
+    @if (canCreate()) {
+      <a acButton variant="primary" size="sm" icon="plus" routerLink="/admin/projects/new" i18n="@@admin.projects.add">
+        Ajouter un projet
+      </a>
+    }
+  </app-admin-page-header>
+
+  <form class="admin-toolbar" (submit)="onSearch($event)">
+    <div class="ac-input-icon admin-toolbar__search">
+      <ac-icon name="search" [size]="16" />
+      <label class="projects-sr-only" for="projects-search-q" i18n="@@admin.projects.searchLabel">Rechercher un projet</label>
+      <input
+        id="projects-search-q"
+        type="search"
+        class="ac-input"
+        [attr.placeholder]="searchPlaceholder"
+        [acTextValue]="query()"
+        (input)="onQueryInput($event)"
+      />
+    </div>
+
+    <div class="projects-filter">
+      <label class="projects-sr-only" for="projects-filter-source" i18n="@@admin.projects.filterSourceLabel">Source</label>
+      <select id="projects-filter-source" class="ac-select" [value]="source()" (change)="onSourceChange($event)">
+        <option value="" i18n="@@admin.projects.sourceAll">Toutes les sources</option>
+        <option value="admin" i18n="@@admin.projects.sourceAdmin">Admin</option>
+        <option value="user" i18n="@@admin.projects.sourceUser">Soumission utilisateur</option>
+      </select>
+    </div>
+
+    <div class="projects-filter">
+      <label class="projects-sr-only" for="projects-filter-status" i18n="@@admin.projects.filterStatusLabel">Statut</label>
+      <select id="projects-filter-status" class="ac-select" [value]="status()" (change)="onStatusChange($event)">
+        <option value="" i18n="@@admin.projects.statusAll">Tous les statuts</option>
+        <option value="pending" i18n="@@admin.projects.statusPending">En attente</option>
+        <option value="hidden" i18n="@@admin.cms.hiddenMasc">Masqué</option>
+      </select>
+    </div>
+
+    <div class="projects-filter">
+      <label class="projects-sr-only" for="projects-filter-cat" i18n="@@admin.projects.filterCatLabel">Catégorie</label>
+      <select id="projects-filter-cat" class="ac-select" [value]="cat()" (change)="onCatChange($event)">
+        <option value="" [selected]="cat() === ''" i18n="@@admin.projects.catAll">Toutes les catégories</option>
+        <option value="none" [selected]="cat() === 'none'" i18n="@@admin.projects.catUncategorized">— Sans catégorie</option>
+        @for (c of categories(); track c.id) {
+          <option [value]="c.id" [selected]="cat() === '' + c.id">{{ c.nameEn }}</option>
+        }
+      </select>
+    </div>
+
+    <button type="submit" acButton variant="secondary" size="sm" icon="search" i18n="@@admin.cms.search">
+      Rechercher
+    </button>
+
+    @if (hasFilters()) {
+      <button type="button" acButton variant="ghost" size="sm" icon="x" (click)="resetFilters()" i18n="@@admin.cms.reset">
+        Réinitialiser
+      </button>
+    }
+  </form>
+
+  @if (loading()) {
+    <div class="admin-loading">
+      <span class="ac-spinner" aria-hidden="true"></span>
+      <span i18n="@@admin.projects.loading">Chargement des projets…</span>
+    </div>
+  } @else if (error(); as err) {
+    <div class="ac-notice ac-notice--danger" role="alert">
+      <ac-icon name="circle-alert" [size]="18" />
+      <div>{{ err }}</div>
+    </div>
+  } @else {
+    <div class="ac-table-wrap">
+      <table class="ac-table">
+        <thead>
+          <tr>
+            <th scope="col">#</th>
+            <th scope="col" i18n="@@admin.projects.colTitle">Titre</th>
+            <th scope="col" i18n="@@admin.projects.colUrl">URL</th>
+            <th scope="col" i18n="@@admin.projects.colCategory">Catégorie</th>
+            <th scope="col" i18n="@@admin.projects.colSource">Source</th>
+            <th scope="col" i18n="@@admin.projects.colSubmitter">Auteur</th>
+            <th scope="col" i18n="@@admin.cms.status">Statut</th>
+            <th scope="col" class="admin-table-center" i18n="@@admin.projects.colOrder">Ordre</th>
+            <th scope="col" i18n="@@admin.cms.date">Date</th>
+            <th scope="col" class="admin-table-actions" i18n="@@admin.cms.actions">Actions</th>
+          </tr>
+        </thead>
+        <tbody>
+          @for (row of items(); track row.id) {
+            <tr>
+              <td class="admin-muted">{{ row.id }}</td>
+              <td>{{ row.title }}</td>
+              <td class="projects-url-cell">
+                @if (safeUrl(row.url); as href) {
+                  <a [href]="href" target="_blank" rel="noopener noreferrer" class="projects-url-link" [attr.title]="row.url">
+                    {{ row.url }}
+                  </a>
+                } @else {
+                  <span class="admin-muted">{{ row.url }}</span>
+                }
+              </td>
+              <td class="admin-muted">{{ row.categoryName ?? '—' }}</td>
+              <td>
+                @if (row.source === 'user') {
+                  <span class="ac-badge ac-badge--blue" i18n="@@admin.projects.badgeUser">Utilisateur</span>
+                } @else {
+                  <span class="ac-badge" i18n="@@admin.projects.sourceAdmin">Admin</span>
+                }
+              </td>
+              <td class="admin-muted">{{ row.submittedBy ?? '—' }}</td>
+              <td>
+                @if (!row.isApproved) {
+                  <span class="ac-badge ac-badge--orange" i18n="@@admin.projects.statusPending">En attente</span>
+                } @else if (!row.isVisible) {
+                  <span class="ac-badge" i18n="@@admin.cms.hiddenMasc">Masqué</span>
+                } @else {
+                  <span class="ac-badge ac-badge--green" i18n="@@admin.cms.visible">Visible</span>
+                }
+              </td>
+              <td class="admin-table-center admin-muted">{{ row.sortOrder }}</td>
+              <td class="projects-nowrap admin-muted">{{ fmtDate(row.createdAt) }}</td>
+              <td class="admin-table-actions">
+                <div class="admin-actions admin-actions--end">
+                  @if (canPublish()) {
+                    @if (!row.isApproved) {
+                      <button
+                        type="button"
+                        acIconButton="check"
+                        variant="primary"
+                        size="sm"
+                        [ariaLabel]="approveLabel"
+                        [disabled]="busyId() !== null"
+                        (click)="approve(row)"
+                      ></button>
+                    } @else {
+                      <button
+                        type="button"
+                        [acIconButton]="row.isVisible ? 'eye' : 'eye-off'"
+                        variant="ghost"
+                        size="sm"
+                        [ariaLabel]="row.isVisible ? hideLabel : showLabel"
+                        [attr.aria-pressed]="row.isVisible"
+                        [disabled]="busyId() !== null"
+                        (click)="toggleVisible(row)"
+                      ></button>
+                    }
+                  }
+
+                  @if (canEdit()) {
+                    <button
+                      type="button"
+                      acIconButton="chevron-up"
+                      variant="ghost"
+                      size="sm"
+                      [ariaLabel]="moveUpLabel"
+                      [disabled]="$first || busyId() !== null"
+                      (click)="move(row, 'up')"
+                    ></button>
+                    <button
+                      type="button"
+                      acIconButton="chevron-down"
+                      variant="ghost"
+                      size="sm"
+                      [ariaLabel]="moveDownLabel"
+                      [disabled]="$last || busyId() !== null"
+                      (click)="move(row, 'down')"
+                    ></button>
+                    <a
+                      acIconButton="pencil"
+                      variant="ghost"
+                      size="sm"
+                      [routerLink]="['/admin/projects', row.id, 'edit']"
+                      [ariaLabel]="editLabel"
+                    ></a>
+                  }
+
+                  @if (canDelete()) {
+                    <button
+                      type="button"
+                      acIconButton="trash-2"
+                      variant="ghost"
+                      size="sm"
+                      [ariaLabel]="deleteLabel"
+                      [disabled]="busyId() !== null"
+                      (click)="deleteItem(row)"
+                    ></button>
+                  }
+                </div>
+              </td>
+            </tr>
+          } @empty {
+            <tr>
+              <td colspan="10">
+                <div class="ac-empty">
+                  <ac-icon name="puzzle" [size]="28" />
+                  <p class="ac-empty__title" i18n="@@admin.projects.empty">Aucun projet trouvé.</p>
+                </div>
+              </td>
+            </tr>
+          }
+        </tbody>
+      </table>
+    </div>
+
+    <app-admin-pagination
+      [page]="page()"
+      [totalPages]="totalPages()"
+      [total]="total()"
+      (pageChange)="onPageChange($event)"
+    />
+  }
+</div>
