@@ -169,6 +169,7 @@ test.describe('Admin · tabs, internal links & Referential', () => {
   test.setTimeout(300_000);
 
   let authCookies: Cookie[] = [];
+  /** Only with a Keycloak role on the cards: the seeded local super admin has none. */
   let cardApiConfigured = false;
   let representativeAdminSubpages: string[] = [];
   let representativePublicLinks: string[] = [];
@@ -194,7 +195,7 @@ test.describe('Admin · tabs, internal links & Referential', () => {
       await expect(p.locator('.admin-sidebar nav')).toBeVisible();
       await p.goto('/admin/feature?section=cardref-cards');
       const cardrefHtml = await p.content();
-      cardApiConfigured = !cardrefHtml.includes('CARDAPI_URL');
+      cardApiConfigured = p.url().includes('section=cardref-cards') && !cardrefHtml.includes('CARDAPI_URL');
       authCookies = await ctx.cookies();
     } finally {
       await ctx.close();
@@ -214,18 +215,9 @@ test.describe('Admin · tabs, internal links & Referential', () => {
 
     const sidebarLinks = await collectSidebarAdminLinks(page);
     expect(sidebarLinks.length).toBeGreaterThanOrEqual(15);
-    for (const expected of [
-      '/admin/features',
-      '/admin/feature?section=cardref-cards',
-      '/admin/feature?section=cardref-lore',
-      '/admin/feature?section=cardref-rulings',
-      '/admin/feature?section=cardref-releases',
-      '/admin/feature?section=cardref-index',
-      '/admin/feature?section=cardref-formats',
-      '/admin/feature?section=cardref-banlists',
-    ]) {
-      expect(sidebarLinks, `Sidebar missing ${expected}`).toContain(expected);
-    }
+    expect(sidebarLinks, 'Sidebar missing /admin/features').toContain('/admin/features');
+    // The Referential pages come from Keycloak roles, which the local super admin does not have.
+    expect(sidebarLinks.filter((url) => url.includes('section=cardref-'))).toEqual([]);
 
     for (const url of sidebarLinks) {
       const res = await page.goto(url, { waitUntil: 'domcontentloaded' });
@@ -400,7 +392,7 @@ test.describe('Admin · tabs, internal links & Referential', () => {
   });
 
   test('walks through all 7 Referential sections, sub-tabs, and detail links', async ({ page }) => {
-    test.skip(!cardApiConfigured, 'CARDAPI_URL is not configured in this stack');
+    test.skip(!cardApiConfigured, 'No CARDAPI_URL in this stack, or no Keycloak role on the cards');
     const pageErrors: string[] = [];
     page.on('pageerror', (err) => pageErrors.push(`${page.url()}: ${err.message}`));
 
