@@ -24,6 +24,7 @@ $sections = adminSections();
 // Feature admin sections — grouped by feature for display, flat for POST validation
 $featureSectionsGrouped = [];
 foreach (featureAdminSections(false) as $_fs) {
+    if (adminIsCardSection((string)$_fs['section'])) continue; // granted by Keycloak roles, not by these groups
     $_fid = $_fs['feature_id'];
     if (!isset($featureSectionsGrouped[$_fid])) {
         $featureSectionsGrouped[$_fid] = [
@@ -373,6 +374,7 @@ $canGrantSection = static function (string $sec) use ($isTrueSa, $callerSecs): b
                 </div>
             </div>
             <?php endforeach; ?>
+            <div class="form-text">The card referential is not listed: its pages come from the Keycloak roles (cards-edit, cards-lore, cards-bans) of the organisation's groups.</div>
         </div>
         <?php endif; ?>
 

@@ -92,7 +92,8 @@ define('DECKS_API_MAINTENANCE_KEY', '');
 //                       CARDAPI_URL are empty, `includes/spa-shell.php` intentionally falls back to
 //                       `https://cardapi.altered.re` for read-only public card data (admin referential pages
 //                       still treat empty CARDAPI_URL as unconfigured).
-//   CARDAPI_ADMIN_KEY:  CardApi's ApiKeys:Admin (ADMIN_API_KEY of the cardapi-prod secrets). Never sent to browsers.
+//   CARDAPI_ADMIN_KEY:  only for the CardApi versions that do not read the Keycloak roles yet (their ApiKeys:Admin).
+//                       Never sent to browsers. The client KC_CLIENT_ID must send the realm roles in its tokens.
 //   CARDAPI_CARDSDATA_REPO_URL: optional, the CardsData repository the release links point to.
 define('CARDAPI_URL',       '');
 // define('CARDAPI_PUBLIC_URL', '');

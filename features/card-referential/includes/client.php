@@ -1,7 +1,8 @@
 <?php
-// Server-side client of CardApi (the card referential, https://cardapi.altered.re). Every admin call sends
-// X-Api-Key (CARDAPI_ADMIN_KEY, never exposed to the browser) and names the acting admin: X-Actor-Id (their
-// Keycloak user id, stored with every change) and X-Actor (their pseudo, shown in the history).
+// Server-side client of CardApi (the card referential, https://cardapi.altered.re). Every admin call carries the
+// admin's own Keycloak access token: CardApi reads in it who they are and what their roles (cards-edit, cards-lore,
+// cards-bans) allow. The CardApi versions before that want X-Api-Key (CARDAPI_ADMIN_KEY, never exposed to the
+// browser) with X-Actor-Id / X-Actor instead: both are sent while the key is set; remove it once CardApi is updated.
 // CardApi runs in production only: without CARDAPI_URL the admin pages say so and do nothing.
 
 require_once dirname(__DIR__, 3) . '/includes/service-client.php';
@@ -11,7 +12,7 @@ function crBaseUrl(): string {
 }
 
 function crConfigured(): bool {
-    return crBaseUrl() !== '' && defined('CARDAPI_ADMIN_KEY') && (string) CARDAPI_ADMIN_KEY !== '';
+    return crBaseUrl() !== '';
 }
 
 /** One header value: no line breaks (header injection), at most 100 characters (CardApi's limit). */
@@ -54,20 +55,35 @@ function crUrl(string $path, array $query = []): string {
     return crBaseUrl() . $path . ($query ? '?' . http_build_query($query) : '');
 }
 
-function crReadActorHeadersFromSession(): array {
+/** The access token of the Keycloak user in $session, renewed when it is about to expire; null without one. */
+function crAccessToken(array $session): ?string {
+    if (trim((string) ($session['kc_sub'] ?? '')) === '') return null;
+    return AcServiceClient::defaultTokenProvider((int) ($session['user_id'] ?? 0), false);
+}
+
+/**
+ * Who calls: their token, and the headers of the former CardApi. Read together, before the session lock is released
+ * (a renewed token is written to the session).
+ *
+ * @return array{token: ?string, headers: array<int, string>}
+ */
+function crReadActorFromSession(): array {
     if (session_status() === PHP_SESSION_NONE && !headers_sent()) session_start();
-    $headers = crActorHeaders(is_array($_SESSION ?? null) ? $_SESSION : []);
+    $session = is_array($_SESSION ?? null) ? $_SESSION : [];
+    $key     = defined('CARDAPI_ADMIN_KEY') ? trim((string) CARDAPI_ADMIN_KEY) : '';
+    $actor   = [
+        'token'   => crAccessToken($session),
+        'headers' => $key !== '' ? array_merge(['X-Api-Key: ' . $key], crActorHeaders($session)) : [],
+    ];
     if (session_status() === PHP_SESSION_ACTIVE && !headers_sent()) {
         session_write_close();
     }
-    return $headers;
+    return $actor;
 }
 
-function crBuildHttpRequest(string $method, string $path, array $query = [], mixed $body = null, ?array $actorHeaders = null): AcHttpRequest {
-    $headers = array_merge(
-        ['Accept: application/json', 'X-Api-Key: ' . (string) CARDAPI_ADMIN_KEY],
-        $actorHeaders ?? crReadActorHeadersFromSession()
-    );
+function crBuildHttpRequest(string $method, string $path, array $query = [], mixed $body = null, ?array $actor = null): AcHttpRequest {
+    $actor ??= crReadActorFromSession();
+    $headers     = array_merge(['Accept: application/json'], $actor['headers']);
     $encodedBody = null;
     if ($body !== null) {
         $headers[]   = 'Content-Type: application/json';
@@ -76,7 +92,7 @@ function crBuildHttpRequest(string $method, string $path, array $query = [], mix
             $encodedBody = 'null';
         }
     }
-    // Session lock was already released by crReadActorHeadersFromSession().
+    // Session lock was already released by crReadActorFromSession().
     return new AcHttpRequest(
         method: $method,
         url: crUrl($path, $query),
@@ -86,7 +102,7 @@ function crBuildHttpRequest(string $method, string $path, array $query = [], mix
         connectTimeout: 3,
         followLocation: false,
         userId: null,
-        bearerToken: null,
+        bearerToken: $actor['token'],
         retryOn401: false,
         releaseSessionLock: false
     );
@@ -108,7 +124,7 @@ function crFormatResponse(AcHttpResponse $res): array {
 /** @return array{ok: bool, status: int, data: mixed, error: ?string} */
 function crRequest(string $method, string $path, array $query = [], mixed $body = null): array {
     if (!crConfigured()) {
-        return ['ok' => false, 'status' => 0, 'data' => null, 'error' => 'CARDAPI_URL / CARDAPI_ADMIN_KEY not configured'];
+        return ['ok' => false, 'status' => 0, 'data' => null, 'error' => 'CARDAPI_URL not configured'];
     }
     $res    = AcServiceClient::default()->send(crBuildHttpRequest($method, $path, $query, $body));
     $result = crFormatResponse($res);
@@ -129,17 +145,17 @@ function crGet(string $path, array $query = []): array {
 function crGetMany(array $requests): array {
     if (!crConfigured()) {
         return array_map(
-            static fn() => ['ok' => false, 'status' => 0, 'data' => null, 'error' => 'CARDAPI_URL / CARDAPI_ADMIN_KEY not configured'],
+            static fn() => ['ok' => false, 'status' => 0, 'data' => null, 'error' => 'CARDAPI_URL not configured'],
             $requests
         );
     }
     if ($requests === []) {
         return [];
     }
-    $actorHeaders = crReadActorHeadersFromSession();
-    $httpReqs     = [];
+    $actor    = crReadActorFromSession();
+    $httpReqs = [];
     foreach ($requests as $key => [$path, $query]) {
-        $httpReqs[$key] = crBuildHttpRequest('GET', $path, $query ?? [], null, $actorHeaders);
+        $httpReqs[$key] = crBuildHttpRequest('GET', $path, $query ?? [], null, $actor);
     }
     $responses = AcServiceClient::default()->sendMulti($httpReqs, null);
     $results   = [];

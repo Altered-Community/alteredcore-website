@@ -4,7 +4,7 @@ return [
     'en' => [
         // Shared
         'not_configured_title' => 'CardApi is not configured',
-        'not_configured_text'  => 'CARDAPI_URL and CARDAPI_ADMIN_KEY are not set in config.local.php: the card referential (CardApi) only runs in production. To develop, point them to a local CardApi.',
+        'not_configured_text'  => 'CARDAPI_URL is not set in config.local.php: the card referential (CardApi) only runs in production. To develop, point it to a local CardApi.',
         'readonly_text'        => 'Read only: your group cannot edit this section.',
         'err_token'            => 'Invalid form token: reload the page and try again.',
         'err_readonly'         => 'You do not have permission to edit this section.',
@@ -345,7 +345,7 @@ return [
     'fr' => [
         // Shared
         'not_configured_title' => 'CardApi n\'est pas configurée',
-        'not_configured_text'  => 'CARDAPI_URL et CARDAPI_ADMIN_KEY ne sont pas définies dans config.local.php : le référentiel des cartes (CardApi) ne tourne qu\'en production. Pour développer, pointez-les vers une CardApi locale.',
+        'not_configured_text'  => 'CARDAPI_URL n\'est pas définie dans config.local.php : le référentiel des cartes (CardApi) ne tourne qu\'en production. Pour développer, pointez-la vers une CardApi locale.',
         'readonly_text'        => 'Lecture seule : votre groupe ne peut pas modifier cette section.',
         'err_token'            => 'Jeton de formulaire invalide : rechargez la page et recommencez.',
         'err_readonly'         => 'Vous n\'avez pas la permission de modifier cette section.',

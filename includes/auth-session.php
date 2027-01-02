@@ -186,7 +186,7 @@ final class AuthSessionManager
         foreach ([
             'kc_logged_in', 'kc_logged_in_at', 'kc_sub', 'kc_email',
             'kc_username', 'kc_id_token', 'kc_access_token',
-            'kc_access_token_exp', 'kc_is_admin', 'sa_preview_group_id', 'user_id',
+            'kc_access_token_exp', 'kc_roles', 'kc_is_admin', 'sa_preview_group_id', 'user_id',
         ] as $key) {
             unset($session[$key]);
         }
@@ -201,7 +201,7 @@ final class AuthSessionManager
             'admin_logged_in', 'admin_logged_in_at', 'admin_username', 'admin_pw_fp',
             'local_logged_in', 'local_logged_in_at', 'local_email', 'local_username',
             'kc_logged_in', 'kc_logged_in_at', 'kc_sub', 'kc_email', 'kc_username', 'kc_id_token',
-            'kc_access_token', 'kc_access_token_exp', 'kc_is_admin', 'kc_return_url',
+            'kc_access_token', 'kc_access_token_exp', 'kc_roles', 'kc_is_admin', 'kc_return_url',
             'sa_preview_group_id', 'csrf_token', 'user_id',
         ] as $key) {
             unset($session[$key]);
@@ -324,6 +324,7 @@ final class AuthSessionManager
         if (!empty($tokens['access_token'])) {
             $session['kc_access_token']     = $tokens['access_token'];
             $session['kc_access_token_exp'] = $this->now() + (int)($tokens['expires_in'] ?? 300);
+            $session['kc_roles']            = self::realmRoles((string)$tokens['access_token']);
         }
 
         $refreshToken = (string)($tokens['refresh_token'] ?? '');
@@ -356,6 +357,21 @@ final class AuthSessionManager
             'kc_refresh_token' => $encrypted,
             'kc_token_expiry'  => $rtExp,
         ];
+    }
+
+    /**
+     * The realm roles of an access token just received from Keycloak (its signature is not checked here: only used to
+     * choose which admin pages to show, the APIs check the token themselves).
+     *
+     * @return array<int, string>
+     */
+    public static function realmRoles(string $accessToken): array
+    {
+        $parts   = explode('.', $accessToken);
+        $payload = count($parts) === 3 ? base64_decode(strtr($parts[1], '-_', '+/'), true) : false;
+        $claims  = is_string($payload) ? json_decode($payload, true) : null;
+        $roles   = is_array($claims) ? ($claims['realm_access']['roles'] ?? null) : null;
+        return is_array($roles) ? array_values(array_filter($roles, 'is_string')) : [];
     }
 
     public function dropRefreshToken(int $userId): void

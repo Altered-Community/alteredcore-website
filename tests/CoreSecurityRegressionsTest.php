@@ -259,6 +259,7 @@ function adminGetUserGroup(): ?array { return $GLOBALS['__group'] ?? null; }
 %s
 %s
 %s
+%s
 
 $results = [];
 
@@ -377,6 +378,7 @@ PHP,
     $extractFnDef($functionsSrc, '_adminSectionState'),
     $extractFnDef($functionsSrc, 'adminSetSection'),
     $extractFnDef($functionsSrc, 'adminCurrentSection'),
+    $extractFnDef($functionsSrc, 'adminIsCardSection'),
     $extractFnDef($functionsSrc, 'adminCanDelete'),
     $extractFnDef($functionsSrc, 'adminCanPublish'),
     $extractFnDef($functionsSrc, 'adminCanCreate'),

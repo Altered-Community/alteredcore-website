@@ -764,6 +764,7 @@ function requireAdmin(): void {
     if (kcCurrentUserId() > 0) {
         $g = adminGetRealUserGroup();
         if ($g && $g['can_access_admin']) return; // no group = no admin access
+        if (adminCardSections() !== []) return;
     }
     header('Location: ' . BASE_URL . '/admin/login');
     exit;
@@ -814,10 +815,37 @@ function adminSections(): array {
 }
 
 function adminAllSectionKeys(): array {
-    return array_values(array_unique(array_merge(
+    return array_values(array_filter(array_unique(array_merge(
         array_keys(adminSections()),
         array_column(featureAdminSections(), 'section')
-    )));
+    )), static fn(string $section): bool => !adminIsCardSection($section)));
+}
+
+/**
+ * The card referential (sections `cardref-*`) is not granted by the site's groups but by Keycloak: the realm roles
+ * the organisation's groups give. The site only shows the matching pages; CardApi checks the roles again, in the
+ * token each call carries. Keep in step with CardApi's `Access:Roles`.
+ */
+const ADMIN_CARD_ROLE_SECTIONS = [
+    'cards-edit' => ['cardref-cards', 'cardref-lore', 'cardref-rulings', 'cardref-releases', 'cardref-index'],
+    'cards-lore' => ['cardref-lore'],
+    'cards-bans' => ['cardref-banlists', 'cardref-formats'],
+];
+
+function adminIsCardSection(string $section): bool {
+    return str_starts_with($section, 'cardref-');
+}
+
+/** The `cardref-*` sections the signed-in Keycloak user's roles open (none while previewing a group: it has no role). */
+function adminCardSections(): array {
+    if (session_status() === PHP_SESSION_NONE) session_start();
+    if (!kcIsLoggedIn() || saIsPreviewingGroup()) return [];
+    $roles = is_array($_SESSION['kc_roles'] ?? null) ? $_SESSION['kc_roles'] : [];
+    $sections = [];
+    foreach (ADMIN_CARD_ROLE_SECTIONS as $role => $opened) {
+        if (in_array($role, $roles, true)) $sections = array_merge($sections, $opened);
+    }
+    return array_values(array_unique($sections));
 }
 
 function _adminSectionState(?string $set = null): string {
@@ -948,6 +976,7 @@ function adminGetUserGroup(): ?array {
 
 function adminCanDelete(): bool {
     if (session_status() === PHP_SESSION_NONE) session_start();
+    if (adminIsCardSection(adminCurrentSection())) return adminHasSection(adminCurrentSection());
     if (adminSessionIsValid() && !saIsPreviewingGroup()) return true;
     $g = adminGetUserGroup();
     if (!$g || empty($g['can_access_admin'])) return false;
@@ -958,6 +987,7 @@ function adminCanDelete(): bool {
 
 function adminCanPublish(): bool {
     if (session_status() === PHP_SESSION_NONE) session_start();
+    if (adminIsCardSection(adminCurrentSection())) return adminHasSection(adminCurrentSection());
     if (adminSessionIsValid() && !saIsPreviewingGroup()) return true;
     $g = adminGetUserGroup();
     if (!$g || empty($g['can_access_admin'])) return false;
@@ -968,6 +998,7 @@ function adminCanPublish(): bool {
 
 function adminCanCreate(): bool {
     if (session_status() === PHP_SESSION_NONE) session_start();
+    if (adminIsCardSection(adminCurrentSection())) return adminHasSection(adminCurrentSection());
     if (adminSessionIsValid() && !saIsPreviewingGroup()) return true;
     $g = adminGetUserGroup();
     if (!$g || empty($g['can_access_admin'])) return false;
@@ -978,6 +1009,7 @@ function adminCanCreate(): bool {
 
 function adminCanEdit(): bool {
     if (session_status() === PHP_SESSION_NONE) session_start();
+    if (adminIsCardSection(adminCurrentSection())) return adminHasSection(adminCurrentSection());
     if (adminSessionIsValid() && !saIsPreviewingGroup()) return true;
     $g = adminGetUserGroup();
     if (!$g || empty($g['can_access_admin'])) return false;
@@ -988,6 +1020,7 @@ function adminCanEdit(): bool {
 
 function adminHasSection(string $section): bool {
     if (session_status() === PHP_SESSION_NONE) session_start();
+    if (adminIsCardSection($section)) return in_array($section, adminCardSections(), true);
     if (adminSessionIsValid() && !saIsPreviewingGroup()) return true;
     $g = adminGetUserGroup();
     if (!$g) return false; // no group assigned = no admin access
@@ -1001,8 +1034,8 @@ function canViewAdminPanel(): bool {
     if (adminSessionIsValid()) return true;
     if (kcCurrentUserId() > 0) {
         $g = adminGetRealUserGroup();
-        if ($g) return $g['can_access_admin'];
-        return false; // no group assigned = no admin access
+        if ($g && $g['can_access_admin']) return true;
+        return adminCardSections() !== []; // no group and no role = no admin access
     }
     return false;
 }

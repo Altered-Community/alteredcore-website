@@ -192,9 +192,14 @@ if (!defined('CARDAPI_URL')) define('CARDAPI_URL', 'https://cardapi.example.test
 if (!defined('CARDAPI_ADMIN_KEY')) define('CARDAPI_ADMIN_KEY', 'adm-secret');
 $_SESSION['kc_sub']      = 'sub-admin';
 $_SESSION['kc_username'] = 'Alice';
+$_SESSION['user_id']             = 7;
+$_SESSION['kc_access_token']     = 'alice-token';
+$_SESSION['kc_access_token_exp'] = time() + 300;
+require_once __DIR__ . '/../../../includes/auth-session.php';
+AuthSessionManager::setDefault(new AuthSessionManager(['KC_URL' => 'https://kc.test']));
 $crSeen = [];
 $crFakeTransport = static function (AcHttpRequest $req, ?string $token) use (&$crSeen): AcHttpResponse {
-    $crSeen[] = ['method' => $req->method, 'url' => $req->url, 'headers' => $req->headers, 'body' => $req->body];
+    $crSeen[] = ['method' => $req->method, 'url' => $req->url, 'headers' => $req->headers, 'body' => $req->body, 'token' => $token];
     if (str_contains($req->url, '/fail')) {
         return new AcHttpResponse(422, json_encode(['detail' => 'Bad payload']));
     }
@@ -217,6 +222,8 @@ try {
     assertSame(true, $single['ok'], 'crRequest returns ok=true on 200 via AcServiceClient');
     assertSame(200, $single['status'], 'crRequest returns HTTP 200 status');
     assertSame('https://cardapi.example.test/api/admin/rulings?locale=en', $crSeen[0]['url'] ?? null, 'crRequest trims base URL and filters empty query params');
+    assertSame('alice-token', $crSeen[0]['token'] ?? null, 'crRequest sends the admin\'s own Keycloak token');
+    // For the CardApi versions that do not read the token yet, while CARDAPI_ADMIN_KEY is set.
     assertTrue(in_array('X-Api-Key: adm-secret', $crSeen[0]['headers'] ?? [], true), 'crRequest attaches X-Api-Key header');
     assertTrue(in_array('X-Actor-Id: sub-admin', $crSeen[0]['headers'] ?? [], true), 'crRequest attaches X-Actor-Id header');
     assertTrue(in_array('X-Actor: Alice', $crSeen[0]['headers'] ?? [], true), 'crRequest attaches X-Actor header');
@@ -226,6 +233,7 @@ try {
         'a' => ['/api/admin/formats', ['page' => 1]],
         'b' => ['/api/admin/fail', []],
     ]);
+    assertSame(['alice-token', 'alice-token'], array_column(array_slice($crSeen, 1), 'token'), 'crGetMany sends the token with every call');
     assertSame(['a', 'b'], array_keys($many), 'crGetMany preserves associative result keys');
     assertSame(true, $many['a']['ok'], 'crGetMany returns ok=true for 200 entry');
     assertSame(false, $many['b']['ok'], 'crGetMany returns ok=false for 422 entry');
@@ -233,8 +241,10 @@ try {
     assertSame([], crGetMany([]), 'crGetMany short-circuits empty batch');
 } finally {
     AcServiceClient::setDefault(null);
-    unset($_SESSION['kc_sub'], $_SESSION['kc_username']);
+    AuthSessionManager::setDefault(null);
+    unset($_SESSION['kc_sub'], $_SESSION['kc_username'], $_SESSION['user_id'], $_SESSION['kc_access_token'], $_SESSION['kc_access_token_exp']);
 }
+assertSame(null, crAccessToken(['admin_logged_in' => true]), 'crAccessToken: none for the local admin login');
 
 // PFA-011: non-string / nested array inputs do not trigger TypeError or 'Array' stringification.
 assertSame(false, crShortInput(['nested']), 'crShortInput rejects array without warning/TypeError');
