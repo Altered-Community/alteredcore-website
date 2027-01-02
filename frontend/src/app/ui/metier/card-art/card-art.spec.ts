@@ -1,7 +1,7 @@
 import { TestBed } from '@angular/core/testing';
 import { cardBackUrl } from '../card-art-urls';
 import { DEFAULT_HOST_CONFIG, setHostConfig, type LocalArt } from '../../../core/host/host-config';
-import { AcCardArt } from './card-art';
+import { AcCardArt, AcViewportLoader } from './card-art';
 
 describe('AcCardArt', () => {
   afterEach(() => {
@@ -98,5 +98,125 @@ describe('AcCardArt', () => {
     img.dispatchEvent(new Event('error'));
     fixture.detectChanges();
     expect(missingSpy).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe('AcViewportLoader', () => {
+  interface FakeIOInstance {
+    readonly root: Element | Document | null;
+    readonly observed: Set<Element>;
+    readonly disconnected: boolean;
+    trigger(target: Element, isIntersecting: boolean): void;
+  }
+
+  let instances: FakeIOInstance[];
+
+  beforeEach(() => {
+    vi.useFakeTimers();
+    instances = [];
+    class FakeIntersectionObserver {
+      readonly root: Element | Document | null;
+      readonly observed = new Set<Element>();
+      disconnected = false;
+      private readonly cb: IntersectionObserverCallback;
+      constructor(cb: IntersectionObserverCallback, options?: IntersectionObserverInit) {
+        this.cb = cb;
+        this.root = options?.root ?? null;
+        instances.push(this as unknown as FakeIOInstance);
+      }
+      observe(el: Element): void {
+        this.observed.add(el);
+      }
+      unobserve(el: Element): void {
+        this.observed.delete(el);
+      }
+      disconnect(): void {
+        this.disconnected = true;
+        this.observed.clear();
+      }
+      trigger(target: Element, isIntersecting: boolean): void {
+        this.cb(
+          [{ target, isIntersecting } as IntersectionObserverEntry],
+          this as unknown as IntersectionObserver,
+        );
+      }
+    }
+    vi.stubGlobal('IntersectionObserver', FakeIntersectionObserver);
+  });
+
+  afterEach(() => {
+    vi.useRealTimers();
+    vi.unstubAllGlobals();
+    TestBed.resetTestingModule();
+    setHostConfig(DEFAULT_HOST_CONFIG);
+    document.body.innerHTML = '';
+  });
+
+  it('uses viewport observer (root: null) for elements outside scroller() while keeping scroller() for descendants', () => {
+    const main = document.createElement('main');
+    const inside = document.createElement('div');
+    main.appendChild(inside);
+    const overlay = document.createElement('div');
+    document.body.append(main, overlay);
+
+    setHostConfig({ ...DEFAULT_HOST_CONFIG, scroller: main });
+    const loader = TestBed.inject(AcViewportLoader);
+
+    const onInside = vi.fn();
+    const onOutside = vi.fn();
+    loader.observe(inside, onInside);
+    loader.observe(overlay, onOutside);
+
+    expect(instances).toHaveLength(2);
+    const scrollerObs = instances.find((io) => io.root === main);
+    const viewportObs = instances.find((io) => io.root === null);
+    expect(scrollerObs?.observed.has(inside)).toBe(true);
+    expect(viewportObs?.observed.has(overlay)).toBe(true);
+
+    viewportObs!.trigger(overlay, true);
+    vi.advanceTimersByTime(150);
+    expect(onOutside).toHaveBeenCalledTimes(1);
+    expect(viewportObs!.observed.has(overlay)).toBe(false);
+
+    scrollerObs!.trigger(inside, true);
+    vi.advanceTimersByTime(150);
+    expect(onInside).toHaveBeenCalledTimes(1);
+    expect(scrollerObs!.observed.has(inside)).toBe(false);
+  });
+
+  it('uses viewport observer for .cdk-overlay-container elements inside a ShadowRoot hosted under scroller()', () => {
+    const main = document.createElement('main');
+    const host = document.createElement('div');
+    main.appendChild(host);
+    document.body.appendChild(main);
+
+    const shadow = host.attachShadow({ mode: 'open' });
+    const gridTile = document.createElement('div');
+    const cdkOverlay = document.createElement('div');
+    cdkOverlay.className = 'cdk-overlay-container';
+    const heroTile = document.createElement('div');
+    cdkOverlay.appendChild(heroTile);
+    shadow.append(gridTile, cdkOverlay);
+
+    setHostConfig({ ...DEFAULT_HOST_CONFIG, scroller: main });
+    const loader = TestBed.inject(AcViewportLoader);
+
+    const onGrid = vi.fn();
+    const onHero = vi.fn();
+    loader.observe(gridTile, onGrid);
+    loader.observe(heroTile, onHero);
+
+    const scrollerObs = instances.find((io) => io.root === main);
+    const viewportObs = instances.find((io) => io.root === null);
+    expect(scrollerObs?.observed.has(gridTile)).toBe(true);
+    expect(viewportObs?.observed.has(heroTile)).toBe(true);
+
+    viewportObs!.trigger(heroTile, true);
+    vi.advanceTimersByTime(150);
+    expect(onHero).toHaveBeenCalledTimes(1);
+
+    loader.unobserve(gridTile);
+    expect(scrollerObs!.observed.has(gridTile)).toBe(false);
+    expect(onGrid).not.toHaveBeenCalled();
   });
 });
