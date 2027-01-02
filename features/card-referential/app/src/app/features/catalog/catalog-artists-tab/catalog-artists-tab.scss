@@ -1,0 +1,14 @@
+@use '../catalog-shared';
+
+.cr-artist-search {
+  flex: 1 1 auto;
+  max-width: 36ch;
+}
+
+.cr-members-box {
+  max-height: 12.5rem;
+  overflow-y: auto;
+  padding: var(--ac-space-2);
+  border: 1px solid var(--ac-color-border);
+  border-radius: var(--ac-radius-md);
+}

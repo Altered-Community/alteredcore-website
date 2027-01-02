@@ -1,0 +1,20 @@
+@use '../catalog-shared';
+
+.cr-logo-thumb {
+  width: var(--ac-space-6);
+  height: var(--ac-space-6);
+  object-fit: contain;
+}
+
+.cr-logo-box {
+  padding: var(--ac-space-3);
+  border: 1px solid var(--ac-color-border);
+  border-radius: var(--ac-radius-md);
+  background: var(--ac-color-bg-subtle);
+}
+
+.cr-logo-preview {
+  width: var(--ac-space-10);
+  height: var(--ac-space-10);
+  object-fit: contain;
+}

@@ -1,7 +1,7 @@
-import { DatePipe } from '@angular/common';
-import { Component, computed, effect, inject, input, output, signal } from '@angular/core';
+import { Component, computed, effect, inject, input, output, signal, untracked } from '@angular/core';
 import { AdminNavService } from '../../../core/admin-nav.service';
 import { CardApiService } from '../../../core/card-api.service';
+import { entityLabel } from '../../../core/entity-labels';
 import type {
   ChangeHistoryItemDto,
   FieldDiffDto,
@@ -9,6 +9,7 @@ import type {
   RevertOutcomeDto,
 } from '../../../core/models';
 import { ReferentialStore } from '../../../core/referential.store';
+import { errorMessage, formatDate } from '../../../core/utils';
 import { AcIcon } from '../../../ui/icon/icon';
 import { ToastService } from '../../../ui/toast/toast.service';
 import { categoryLabel, domainSectionLabel, hasDomainEditPerm, levelLabel, operationLabel } from '../history-labels';
@@ -17,7 +18,7 @@ let nextChangeDetailInstanceId = 1;
 
 @Component({
   selector: 'ac-change-detail',
-  imports: [AcIcon, DatePipe],
+  imports: [AcIcon],
   templateUrl: './change-detail.html',
   styleUrl: './change-detail.scss',
 })
@@ -61,13 +62,18 @@ export class ChangeDetail {
   protected readonly operationLabel = operationLabel;
   protected readonly levelLabel = levelLabel;
   protected readonly domainSectionLabel = domainSectionLabel;
+  protected readonly entityLabel = entityLabel;
+
+  protected formatCreatedAt(iso: string | null | undefined): string {
+    return formatDate(iso, this.store.uiLang());
+  }
 
   constructor() {
     // Reset transient UI state and raw JSON cache whenever the bound action changes in place.
     effect(() => {
       const actionId = this.batch().actionId;
       if (this.lastActionId !== null && this.lastActionId !== actionId) {
-        this.resetTransientState();
+        untracked(() => this.resetTransientState());
       }
       this.lastActionId = actionId;
     });
@@ -190,7 +196,7 @@ export class ChangeDetail {
     this.loadingRaw.set(true);
     try {
       const items =
-        b.batchId && b.changes.length > 1
+        b.batchId && b.changeCount > 1
           ? (await this.api.getHistoryBatch(b.batchId)).batch.changes
           : (await this.api.getHistoryChange(b.primaryChangeId)).batch.changes;
       if (seq !== this.rawSeq) return;
@@ -203,7 +209,7 @@ export class ChangeDetail {
       });
     } catch (err) {
       if (seq === this.rawSeq) {
-        this.rawLoadError.set(err instanceof Error ? err.message : String(err));
+        this.rawLoadError.set(errorMessage(err));
       }
     } finally {
       if (seq === this.rawSeq) this.loadingRaw.set(false);
@@ -220,7 +226,7 @@ export class ChangeDetail {
   }
 
   protected async startRevert(kind: 'change' | 'batch', id: number | string, label: string): Promise<void> {
-    if (this.executingRevert()) return;
+    if (this.checkingRevert() || this.executingRevert()) return;
     const seq = ++this.revertSeq;
     this.revertTarget.set({ kind, id, label });
     this.dryRunOutcome.set(null);
@@ -233,7 +239,7 @@ export class ChangeDetail {
       this.dryRunOutcome.set(outcome);
     } catch (err) {
       if (seq === this.revertSeq) {
-        this.revertError.set(err instanceof Error ? err.message : String(err));
+        this.revertError.set(errorMessage(err));
       }
     } finally {
       if (seq === this.revertSeq) this.checkingRevert.set(false);
@@ -278,7 +284,7 @@ export class ChangeDetail {
       this.reverted.emit(outcome);
     } catch (err) {
       if (seq === this.revertSeq) {
-        this.revertError.set(err instanceof Error ? err.message : String(err));
+        this.revertError.set(errorMessage(err));
       }
     } finally {
       if (seq === this.revertSeq) this.executingRevert.set(false);

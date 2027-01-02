@@ -11,57 +11,42 @@ crProxyRequireAnySection(['cardref-cards', 'cardref-releases']);
 crProxyRequireConfigured();
 
 $reference = trim((string) ($_GET['reference'] ?? ''));
-if (!preg_match('/^[A-Za-z0-9_-]{3,80}$/', $reference)) {
+if (preg_match('/^' . CR_PRINT_REF_PATTERN . '\z/', $reference) !== 1) {
     crProxyJsonError(422, 'invalid_reference', 'Invalid print reference.');
 }
 
-$headers = array_merge(
-    ['X-Api-Key: ' . (string) CARDAPI_ADMIN_KEY],
-    crReadActorHeadersFromSession()
+$headers = crProxyBuildUpstreamHeaders([], acceptJson: false);
+$res = crProxyCurlExec(
+    'GET',
+    crUrl('/api/admin/prints/' . rawurlencode($reference) . '/source-art'),
+    $headers,
+    [],
+    CR_SOURCE_ART_MAX_BYTES
 );
 
-$ch = curl_init();
-$respContentType = 'application/octet-stream';
-$respColorSpace  = '';
-curl_setopt_array($ch, [
-    CURLOPT_URL            => crUrl('/api/admin/prints/' . rawurlencode($reference) . '/source-art'),
-    CURLOPT_HTTPGET        => true,
-    CURLOPT_HTTPHEADER     => $headers,
-    CURLOPT_RETURNTRANSFER => true,
-    CURLOPT_FOLLOWLOCATION => false,
-    CURLOPT_CONNECTTIMEOUT => 5,
-    CURLOPT_TIMEOUT        => 30,
-    CURLOPT_HEADERFUNCTION => static function ($ch, string $headerLine) use (&$respContentType, &$respColorSpace): int {
-        if (stripos($headerLine, 'Content-Type:') === 0) {
-            $respContentType = trim(substr($headerLine, strlen('Content-Type:')));
-        } elseif (stripos($headerLine, 'X-Source-Color-Space:') === 0) {
-            $respColorSpace = trim(substr($headerLine, strlen('X-Source-Color-Space:')));
-        }
-        return strlen($headerLine);
-    },
-]);
-
-$body   = curl_exec($ch);
-$status = (int) curl_getinfo($ch, CURLINFO_HTTP_CODE);
-$err    = curl_error($ch);
-unset($ch);
-
-if ($status === 0) {
-    crProxyJsonError(502, 'cardapi_unreachable', $err !== '' ? $err : 'Unable to reach CardApi.');
+if ($res['tooLarge']) {
+    crProxyJsonError(502, 'upstream_too_large', 'Upstream source-art response exceeded the maximum allowed size.');
 }
-if ($status < 200 || $status >= 300) {
+if ($res['status'] === 0) {
+    crProxyJsonError(502, 'cardapi_unreachable', $res['error'] !== '' ? $res['error'] : 'Unable to reach CardApi.');
+}
+if ($res['status'] < 200 || $res['status'] >= 300) {
     crProxySendJsonHeaders();
-    http_response_code($status);
-    echo is_string($body) && $body !== '' ? $body : json_encode(['error' => 'HTTP ' . $status]);
+    http_response_code($res['status']);
+    if ($res['body'] !== '' && crProxyIsJsonContentType($res['contentType'])) {
+        echo $res['body'];
+    } else {
+        echo json_encode(['error' => 'HTTP ' . $res['status']], JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES);
+    }
     exit;
 }
 
-$safeMime = crProxyNormalizeSourceArtMime($respContentType);
+$safeMime = crProxyNormalizeSourceArtMime($res['contentType']);
 if ($safeMime === null) {
     crProxyJsonError(502, 'invalid_upstream_media_type', 'Upstream source-art returned an unsupported Content-Type.');
 }
 
-$safeColorSpace = crProxyNormalizeSourceColorSpace($respColorSpace);
+$safeColorSpace = crProxyNormalizeSourceColorSpace($res['headers']['x-source-color-space'] ?? '');
 
 header('Content-Type: ' . $safeMime);
 if ($safeColorSpace !== null) {
@@ -69,5 +54,5 @@ if ($safeColorSpace !== null) {
 }
 header('X-Content-Type-Options: nosniff');
 header('Cache-Control: no-store');
-echo $body;
+echo $res['body'];
 exit;

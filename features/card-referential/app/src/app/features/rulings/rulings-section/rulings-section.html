@@ -1,0 +1,286 @@
+<div class="ac-stack">
+  <header class="ac-page-header">
+    <div>
+      <h1 class="ac-page-header__title">
+        <ac-icon name="message-circle-question" [size]="24" />
+        <ng-container i18n="@@rulings.title">Référentiel · Q&amp;R de règles</ng-container>
+      </h1>
+      @if (!isFormMode()) {
+        <p class="ac-page-header__subtitle" i18n="@@rulings.subtitle">
+          Questions et réponses de règles affichées sur les pages des cartes. Celles reprises du document d'Equinox ne sont qu'en anglais : traduisez-les ici.
+        </p>
+      }
+    </div>
+    <ac-referential-header-actions [historyParams]="headerHistoryParams()" />
+  </header>
+
+  @if (isFormMode()) {
+    <nav class="ac-breadcrumb" i18n-aria-label="@@common.breadcrumb" aria-label="Fil d’Ariane">
+      <a
+        [href]="nav.phpSectionUrl('cardref-rulings')"
+        (click)="nav.openRulingsFromLink($event)"
+        i18n="@@rulings.title"
+      >Référentiel · Q&amp;R de règles</a>
+      <ac-icon name="chevron-right" [size]="14" />
+      <span aria-current="page">{{ editTitle() }}</span>
+    </nav>
+
+    @if (formError(); as ferr) {
+      <div class="ac-notice ac-notice--danger" role="alert">
+        <ac-icon name="circle-alert" />
+        <div><p>{{ ferr }}</p></div>
+      </div>
+    }
+
+    @if (formLoading()) {
+      <div class="ac-stack" aria-busy="true">
+        <span class="ac-skeleton ac-skeleton--title" style="--ac-skeleton-width: 30%"></span>
+        <span class="ac-skeleton ac-skeleton--panel" style="height: 40vh"></span>
+      </div>
+    } @else if (!navState().id || current()) {
+      <form class="ac-card ac-stack" (submit)="save($event)">
+        @if (!canEdit()) {
+          <div class="ac-notice ac-notice--neutral">
+            <ac-icon name="lock" />
+            <div><p i18n="@@common.readOnly">Lecture seule : votre groupe ne peut pas modifier cette section.</p></div>
+          </div>
+        }
+        <fieldset class="ac-stack" [disabled]="!canEdit() || saving() || deleting()">
+          <div class="ac-grid" style="--ac-grid-min: 220px">
+            <ac-family-autocomplete
+              inputId="cr-ruling-family"
+              [familyId]="cardFamilyId()"
+              [familyName]="familyName()"
+              [disabled]="!canEdit() || saving() || deleting()"
+              [required]="!navState().id"
+              (picked)="onFamilyPicked($event)"
+            />
+            <div class="ac-field">
+              <label class="ac-field__label" for="cr-ruling-date" i18n="@@rulings.date">Date</label>
+              <input id="cr-ruling-date" type="date" class="ac-input" [value]="date()" (input)="date.set($any($event.target).value)" />
+            </div>
+            <div class="ac-field">
+              <label class="ac-field__label" for="cr-ruling-source" i18n="@@rulings.source">Source</label>
+              <input id="cr-ruling-source" class="ac-input" maxlength="500" [value]="source()" (input)="source.set($any($event.target).value)" />
+              <p class="ac-field__hint" i18n="@@rulings.sourceHint">D'où vient la réponse (un lien, un document) ; facultatif.</p>
+            </div>
+          </div>
+
+          <fieldset class="ac-field cr-scope-fieldset">
+            <legend class="ac-field__label" i18n="@@rulings.scope">S'applique à</legend>
+            <div class="ac-row ac-row--wrap">
+              @for (choice of scopeChoices(); track choice.entry) {
+                <label class="ac-check">
+                  <input type="checkbox" [checked]="scope().includes(choice.entry)" (change)="toggleScope(choice.entry)" />
+                  <span>{{ scopeLabel(choice) }}</span>
+                </label>
+              }
+              @for (other of extraScopeEntries(); track other) {
+                <label class="ac-check">
+                  <input type="checkbox" [checked]="true" (change)="toggleScope(other)" />
+                  <span>{{ other }}</span>
+                </label>
+              }
+            </div>
+            <p class="ac-field__hint" i18n="@@rulings.scopeHint">
+              Rien de coché : toutes les cartes de la famille, uniques comprises. Cochez une rareté pour la restreindre, quand la réponse ne vaut que pour certaines cartes (une Rare hors faction à l'effet différent).
+            </p>
+          </fieldset>
+
+          @for (loc of locales; track loc) {
+            <details class="cr-locale" [open]="isLocaleOpen(loc)" (toggle)="onLocaleToggle(loc, $any($event.target).open)">
+              <summary class="ac-field__label">
+                <span i18n="@@rulings.textsFor">Textes · {{ loc.slice(0, 2) | uppercase }}</span>
+                @if (loc === 'en_US') {
+                  <span> · <ng-container i18n="@@rulings.required">obligatoire</ng-container></span>
+                }
+              </summary>
+              <div class="ac-stack ac-stack--sm">
+                <div class="ac-field">
+                  <label class="ac-field__label" [for]="'cr-ruling-title-' + loc" i18n="@@rulings.titleField">Titre (la règle en jeu)</label>
+                  <input
+                    [id]="'cr-ruling-title-' + loc"
+                    class="ac-input"
+                    maxlength="300"
+                    [value]="texts().title[loc] ?? ''"
+                    (input)="setText('title', loc, $any($event.target).value)"
+                  />
+                </div>
+                <div class="cr-two-cols">
+                  <div class="ac-field">
+                    <label class="ac-field__label" [for]="'cr-ruling-q-' + loc" i18n="@@rulings.question">Question</label>
+                    <textarea
+                      [id]="'cr-ruling-q-' + loc"
+                      class="ac-textarea"
+                      rows="4"
+                      [required]="loc === 'en_US'"
+                      [value]="texts().question[loc] ?? ''"
+                      (input)="setText('question', loc, $any($event.target).value)"
+                    ></textarea>
+                  </div>
+                  <div class="ac-field">
+                    <label class="ac-field__label" [for]="'cr-ruling-a-' + loc" i18n="@@rulings.answer">Réponse</label>
+                    <textarea
+                      [id]="'cr-ruling-a-' + loc"
+                      class="ac-textarea"
+                      rows="4"
+                      [required]="loc === 'en_US'"
+                      [value]="texts().answer[loc] ?? ''"
+                      (input)="setText('answer', loc, $any($event.target).value)"
+                    ></textarea>
+                  </div>
+                </div>
+              </div>
+            </details>
+          }
+
+          <p class="ac-field__hint cr-no-margin" i18n="@@rulings.symbolsHint">
+            Les symboles s'écrivent comme dans les textes des cartes : {{ symbolTokens }}, les nombres {{ numberToken }}… ; les mots-clés entre crochets.
+          </p>
+
+          <div class="ac-field">
+            <label class="ac-field__label" for="cr-ruling-reason" i18n="@@common.reason">Motif</label>
+            <input id="cr-ruling-reason" class="ac-input" maxlength="500" [value]="reason()" (input)="reason.set($any($event.target).value)" />
+          </div>
+
+          <div class="ac-row ac-row--between ac-row--wrap">
+            <button type="submit" class="ac-button" [disabled]="saving()">
+              <ac-icon [name]="saving() ? 'loader-circle' : 'save'" [spin]="saving()" />
+              <ng-container i18n="@@common.save">Enregistrer</ng-container>
+            </button>
+            @if (navState().id) {
+              <button type="button" class="ac-button ac-button--danger" [disabled]="deleting()" (click)="remove()">
+                <ac-icon [name]="deleting() ? 'loader-circle' : 'trash-2'" [spin]="deleting()" />
+                <ng-container i18n="@@common.delete">Supprimer</ng-container>
+              </button>
+            }
+          </div>
+        </fieldset>
+      </form>
+    }
+
+    @if (!formLoading() && navState().id; as rulingId) {
+      <ac-entity-history
+        [heading]="historyHeading"
+        domain="lore_rulings"
+        entityType="ruling"
+        [entityKey]="rulingId"
+        [refreshToken]="historyRefresh()"
+        (reverted)="onHistoryReverted()"
+      />
+    }
+  } @else {
+    <form class="ac-card ac-stack ac-stack--sm" (submit)="onSearchSubmit($event)">
+      <div class="cr-search-text">
+        <div class="ac-field">
+          <label class="ac-field__label" for="cr-rulings-q" i18n="@@common.search">Recherche</label>
+          <div class="ac-input-icon">
+            <ac-icon name="search" />
+            <input
+              id="cr-rulings-q"
+              type="search"
+              class="ac-input"
+              [value]="qInput()"
+              (input)="qInput.set($any($event.target).value)"
+              i18n-placeholder="@@rulings.searchPlaceholder"
+              placeholder="Chercher un nom de carte, une question, une réponse…"
+            />
+          </div>
+        </div>
+        <div class="ac-row">
+          <button type="submit" class="ac-button ac-button--secondary">
+            <ac-icon name="search" />
+            <ng-container i18n="@@common.searchAction">Rechercher</ng-container>
+          </button>
+          @if (canEdit()) {
+            <a
+              class="ac-button"
+              [href]="nav.phpSectionUrl('cardref-rulings', { new: 1, family: navState().familyId })"
+              (click)="nav.openRulingsFromLink($event, { creating: true, familyId: navState().familyId })"
+            >
+              <ac-icon name="plus" />
+              <ng-container i18n="@@rulings.new">Nouvelle Q&amp;R</ng-container>
+            </a>
+          }
+        </div>
+      </div>
+      @if (navState().familyId; as famId) {
+        <p class="ac-text-small ac-text-muted cr-no-margin">
+          <span i18n="@@rulings.ofFamily">Q&amp;R de règles de la famille #{{ famId }}</span>
+          <span> · </span>
+          <a
+            [href]="nav.phpSectionUrl('cardref-rulings', { q: navState().q || null })"
+            (click)="nav.openRulingsFromLink($event, { q: navState().q })"
+            i18n="@@rulings.all"
+          >Toutes les Q&amp;R de règles</a>
+        </p>
+      }
+    </form>
+
+    @if (error(); as err) {
+      <div class="ac-notice ac-notice--danger" role="alert">
+        <ac-icon name="circle-alert" />
+        <div><p>{{ err }}</p></div>
+      </div>
+    } @else if (loading()) {
+      <div class="ac-stack" aria-busy="true">
+        <span class="ac-skeleton ac-skeleton--panel" style="height: 36vh"></span>
+      </div>
+    } @else if (items().length === 0) {
+      <div class="ac-empty">
+        <p class="ac-empty__title" i18n="@@rulings.none">Aucune Q&amp;R de règles.</p>
+      </div>
+    } @else {
+      <p class="ac-text-small ac-text-muted cr-no-margin" i18n="@@rulings.count">{{ total() }} Q&amp;R de règles</p>
+      <div class="ac-table-wrap">
+        <table class="ac-table">
+          <thead>
+            <tr>
+              <th scope="col" i18n="@@common.name">Nom</th>
+              <th scope="col" i18n="@@rulings.question">Question</th>
+              <th scope="col" i18n="@@rulings.scope">S'applique à</th>
+              <th scope="col" i18n="@@rulings.languages">Langues</th>
+              <th scope="col" i18n="@@rulings.date">Date</th>
+            </tr>
+          </thead>
+          <tbody>
+            @for (item of items(); track item.id) {
+              <tr>
+                <td>
+                  <a
+                    [href]="nav.phpSectionUrl('cardref-cards', { family: item.cardFamilyId })"
+                    (click)="nav.openFamilyFromLink($event, item.cardFamilyId)"
+                  >{{ familyDisplay(item) }}</a>
+                </td>
+                <td>
+                  <a
+                    [href]="nav.phpSectionUrl('cardref-rulings', { id: item.id })"
+                    (click)="nav.openRulingsFromLink($event, { id: item.id })"
+                  >{{ questionPreview(item) }}</a>
+                  @if (titlePreview(item); as title) {
+                    <br /><span class="ac-text-small ac-text-muted">{{ title }}</span>
+                  }
+                </td>
+                <td>
+                  @if ((item.scope?.length ?? 0) === 0) {
+                    <span class="ac-text-small ac-text-muted" i18n="@@rulings.scopeAll">Toutes les cartes</span>
+                  } @else {
+                    <div class="ac-row ac-row--wrap">
+                      @for (s of item.scope ?? []; track s) {
+                        <span class="ac-badge">{{ s }}</span>
+                      }
+                    </div>
+                  }
+                </td>
+                <td>{{ langsSummary(item) }}</td>
+                <td class="cr-nowrap">{{ item.date }}</td>
+              </tr>
+            }
+          </tbody>
+        </table>
+      </div>
+
+      <ac-pagination [page]="navState().page" [totalPages]="totalPages()" (pageChange)="goToPage($event)" />
+    }
+  }
+</div>

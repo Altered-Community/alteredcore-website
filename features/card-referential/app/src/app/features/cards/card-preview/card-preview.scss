@@ -13,6 +13,7 @@
 
 .cr-card-stage {
   position: relative;
+  isolation: isolate;
   width: 100%;
   max-width: 340px;
   aspect-ratio: 744 / 1039;
@@ -21,6 +22,11 @@
   overflow: hidden;
   box-shadow: var(--ac-shadow-card);
   user-select: none;
+
+  &:focus-visible {
+    outline: 2px solid var(--ac-color-primary);
+    outline-offset: 2px;
+  }
 }
 
 .cr-card-stage--editable {
@@ -33,6 +39,9 @@
 }
 
 .cr-card-host {
+  position: relative;
+  z-index: 0;
+  isolation: isolate;
   width: 100%;
   height: 100%;
 }
@@ -42,7 +51,7 @@
   top: 33%;
   left: 50%;
   transform: translate(-50%, -50%);
-  z-index: 6;
+  z-index: 1;
   display: inline-flex;
   align-items: center;
   gap: var(--ac-space-1-5);

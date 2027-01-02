@@ -9,52 +9,32 @@
         Familles, variantes C/R1/R2/E, éditions et rendu communautaire 5 langues.
       </p>
     </div>
-    <div class="ac-page-header__actions">
-      @if (store.context()?.sections?.history?.access && mode() !== 'forge') {
-        <a
-          class="ac-button ac-button--secondary"
-          [href]="nav.phpSectionUrl('cardref-history', { domain: 'cards' })"
-          (click)="nav.openHistoryFromLink($event, { domain: 'cards' })"
-        >
-          <ac-icon name="history" />
-          <ng-container i18n="@@links.history">Historique</ng-container>
-        </a>
-      }
-      @if (canAccessReleases() && mode() !== 'forge') {
-        <a
-          [class]="releaseBadgeCount() > 0 ? 'ac-button' : 'ac-button ac-button--secondary'"
-          [href]="nav.phpSectionUrl('cardref-releases')"
-          [title]="releasesButtonTitle()"
-        >
-          <ac-icon name="git-branch" />
-          <ng-container i18n="@@links.releases">Releases</ng-container>
-          <span class="ac-count">{{ releaseBadgeCount() }}</span>
-        </a>
-      }
+    <ac-referential-header-actions
+      [historyParams]="mode() !== 'forge' ? { domain: 'cards' } : null"
+      [showReleases]="mode() !== 'forge'"
+    >
       @if (canEdit() && mode() !== 'create') {
-        <button type="button" class="ac-button ac-button--secondary" (click)="nav.openCreateFamily()">
-          <ac-icon name="plus" />
+        <button type="button" class="ac-button ac-button--secondary ac-button--sm" (click)="nav.openCreateFamily()">
+          <ac-icon name="plus" [size]="14" />
           <ng-container i18n="@@cards.newFanCard">Nouvelle carte FAN_</ng-container>
         </button>
       }
-    </div>
+    </ac-referential-header-actions>
   </header>
 
   @switch (mode()) {
     @case ('create') {
       <ac-create-family
         (cancelled)="nav.openSearch()"
-        (created)="nav.openFamily($event.familyId, $event.printRef); refreshStatusCounts()"
+        (created)="nav.openFamily($event.familyId, $event.printRef); releaseStatus.refresh()"
       />
     }
     @case ('forge') {
       <ac-card-forge
         [familyId]="nav.state().familyId"
         [initialPrintRef]="nav.state().printRef"
-        [releaseBadgeCount]="releaseBadgeCount()"
-        [releasesButtonTitle]="releasesButtonTitle()"
-        (backToList)="nav.openSearch(); refreshStatusCounts()"
-        (staleChanged)="refreshStatusCounts()"
+        (backToList)="nav.openSearch(); releaseStatus.refresh()"
+        (staleChanged)="releaseStatus.refresh()"
       />
     }
     @default {
@@ -77,15 +57,15 @@
           </div>
           <div class="ac-field">
             <label class="ac-field__label" for="cr-cards-type" i18n="@@common.cardType">Type de carte</label>
-            <select id="cr-cards-type" class="ac-select" [value]="typeFilter()" (change)="onTypeChange($any($event.target).value)">
+            <select id="cr-cards-type" class="ac-select" (change)="onTypeChange($any($event.target).value)">
               <option value="" [selected]="typeFilter() === ''" i18n="@@cards.allTypes">Tous les types</option>
               @for (t of store.referentials()?.cardTypes ?? []; track t.reference) {
                 <option [value]="t.reference" [selected]="t.reference === typeFilter()">{{ refLabel(t) }}</option>
               }
             </select>
           </div>
-          <button type="submit" class="ac-button">
-            <ac-icon name="search" />
+          <button type="submit" class="ac-button" [disabled]="searching()">
+            <ac-icon [name]="searching() ? 'loader-circle' : 'search'" [spin]="searching()" />
             <ng-container i18n="@@common.searchAction">Rechercher</ng-container>
           </button>
         </div>
@@ -107,7 +87,7 @@
           <p class="ac-empty__title" i18n="@@cards.empty">Aucune famille trouvée.</p>
         </div>
       } @else {
-        <p class="ac-text-small ac-text-muted mb-0" i18n="@@cards.totalCount">{{ total() }} famille(s)</p>
+        <p class="ac-text-small ac-text-muted cr-no-margin" i18n="@@cards.totalCount">{{ total() }} famille(s)</p>
         <div class="ac-table-wrap">
           <table class="ac-table">
             <thead>
@@ -135,29 +115,12 @@
           </table>
         </div>
 
-        @if (totalPages() > 1) {
-          <nav class="ac-row ac-row--between" aria-label="Pagination">
-            <button
-              type="button"
-              class="ac-button ac-button--secondary ac-button--sm"
-              [disabled]="nav.state().page <= 1"
-              (click)="goToPage(nav.state().page - 1)"
-            >
-              <ac-icon name="chevron-left" [size]="14" />
-              <ng-container i18n="@@common.prev">Précédent</ng-container>
-            </button>
-            <span class="ac-text-small ac-text-muted">{{ nav.state().page }} / {{ totalPages() }}</span>
-            <button
-              type="button"
-              class="ac-button ac-button--secondary ac-button--sm"
-              [disabled]="nav.state().page >= totalPages()"
-              (click)="goToPage(nav.state().page + 1)"
-            >
-              <ng-container i18n="@@common.next">Suivant</ng-container>
-              <ac-icon name="chevron-right" [size]="14" />
-            </button>
-          </nav>
-        }
+        <ac-pagination
+          [page]="nav.state().page"
+          [totalPages]="totalPages()"
+          [ariaLabel]="paginationAriaLabel"
+          (pageChange)="goToPage($event)"
+        />
       }
     }
   }

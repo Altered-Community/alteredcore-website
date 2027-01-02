@@ -1,6 +1,10 @@
 <div class="cr-fp">
   @if (label()) {
-    <span class="ac-field__label">{{ label() }}@if (required()) {<span aria-hidden="true"> *</span>}</span>
+    @if (selected()) {
+      <span class="ac-field__label">{{ label() }}@if (required()) {<span aria-hidden="true"> *</span>}</span>
+    } @else {
+      <label class="ac-field__label" [for]="inputId">{{ label() }}@if (required()) {<span aria-hidden="true"> *</span>}</label>
+    }
   }
   @if (selected(); as sel) {
     <div class="cr-fp__chosen">
@@ -23,47 +27,74 @@
       <div class="ac-input-icon">
         <ac-icon name="search" [size]="15" />
         <input
+          [id]="inputId"
           type="search"
           class="ac-input"
-          [disabled]="disabled()"
+          role="combobox"
+          autocomplete="off"
+          aria-autocomplete="list"
+          [attr.aria-expanded]="open()"
+          [attr.aria-controls]="open() ? inputId + '-list' : null"
+          [attr.aria-activedescendant]="activeDescendant()"
+          [attr.aria-invalid]="error() ? 'true' : null"
+          [attr.aria-describedby]="error() ? inputId + '-error' : null"
           [attr.aria-required]="required() ? 'true' : null"
+          [disabled]="disabled()"
           [value]="query()"
           i18n-placeholder="@@effects.picker.placeholder"
           placeholder="Rechercher un fragment existant…"
           (focus)="onFocus()"
           (blur)="onBlur()"
-          (keydown.escape)="onEscape($event)"
+          (keydown)="onKeydown($event)"
           (input)="onInput($any($event.target).value)"
         />
       </div>
+      <span class="ac-sr-only" aria-live="polite">{{ liveAnnouncement() }}</span>
       @if (open() && !disabled()) {
-        <div class="ac-listbox__panel ac-listbox__panel--suggestions cr-fp__panel" role="listbox">
-          <div class="ac-listbox__list">
+        <div class="ac-listbox__panel ac-listbox__panel--suggestions cr-fp__panel">
+          <div
+            #listboxEl
+            class="ac-listbox__list"
+            [id]="inputId + '-list'"
+            role="listbox"
+            [attr.aria-label]="label() || defaultListboxLabel"
+          >
             @if (loading()) {
               <div class="ac-listbox__empty" i18n="@@common.loading">Chargement…</div>
+            } @else if (error(); as err) {
+              <div class="ac-listbox__empty cr-fp__error" role="alert">{{ err }}</div>
             } @else {
               @for (item of results(); track item.idGd) {
-                <button
-                  type="button"
+                <div
                   class="ac-listbox__option cr-fp__option"
+                  [class.is-active]="$index === activeIndex()"
                   role="option"
-                  aria-selected="false"
-                  (mousedown)="$event.preventDefault(); choose(item)"
+                  [id]="inputId + '-opt-' + $index"
+                  [attr.aria-selected]="$index === activeIndex()"
+                  (mousedown)="onOptionMouseDown($event, item)"
                 >
                   <span class="ac-listbox__label">{{ itemText(item) }}</span>
                   <span class="ac-listbox__meta">
                     #{{ item.idGd }}
                     @if (item.slot) {
-                      · {{ item.slot === 'ECHO_EFFECT' ? 'Écho' : 'Principal' }}
+                      ·
+                      @if (item.slot === 'ECHO_EFFECT') {
+                        <ng-container i18n="@@effects.slotEcho">Écho</ng-container>
+                      } @else {
+                        <ng-container i18n="@@effects.slotMain">Principal</ng-container>
+                      }
                     }
                   </span>
-                </button>
+                </div>
               } @empty {
                 <div class="ac-listbox__empty" i18n="@@effects.picker.empty">Aucun fragment correspondant.</div>
               }
             }
           </div>
         </div>
+      }
+      @if (!open() && error(); as err) {
+        <p class="ac-field__hint cr-fp__error" [id]="inputId + '-error'" role="alert">{{ err }}</p>
       }
     </div>
   }

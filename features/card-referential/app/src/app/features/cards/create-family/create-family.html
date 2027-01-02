@@ -1,341 +1,303 @@
-<div class="cr-forge-layout">
-  <div class="ac-stack">
-    <div class="ac-row ac-row--between">
-      <button type="button" class="ac-button ac-button--ghost ac-button--sm" (click)="cancelled.emit()">
+<div class="ac-stack">
+  <div class="ac-row ac-row--between ac-row--wrap">
+    <div class="ac-row">
+      <button type="button" class="ac-button ac-button--ghost ac-button--sm" [disabled]="saving()" (click)="onCancel()">
         <ac-icon name="arrow-left" [size]="15" />
-        <ng-container i18n="@@common.back">Retour</ng-container>
+        <ng-container i18n="@@forge.back">Recherche</ng-container>
       </button>
-      <span class="ac-badge ac-badge--blue">{{ computedReference() }}</span>
+      <h2 class="ac-section-title cr-no-margin" i18n="@@create.title">Nouvelle carte</h2>
     </div>
-
-    @if (error(); as err) {
-      <div class="ac-notice ac-notice--danger" role="alert">
-        <ac-icon name="circle-alert" />
-        <div><p>{{ err }}</p></div>
-      </div>
-    }
-
-    <section class="ac-card ac-stack">
-      <h2 class="ac-section-title mb-0" i18n="@@create.identityTitle">1. Identité et référence</h2>
-      <div class="ac-grid cr-grid-2">
-        <div class="ac-field">
-          <label class="ac-field__label" for="cr-new-set" i18n="@@common.set">Extension</label>
-          <select
-            id="cr-new-set"
-            class="ac-select"
-            [value]="setReference()"
-            (change)="onSetOrFactionChange($any($event.target).value, undefined)"
-          >
-            @for (s of setsOrdered(); track s.reference) {
-              <option [value]="s.reference" [selected]="s.reference === setReference()">
-                {{ s.reference }} — {{ refLabel(s) }} ({{ s.origin === 'FanContent' ? 'FAN' : 'ALT' }})
-              </option>
-            }
-          </select>
-        </div>
-
-        <div class="ac-field">
-          <label class="ac-field__label" for="cr-new-faction" i18n="@@common.faction">Faction</label>
-          <select
-            id="cr-new-faction"
-            class="ac-select"
-            [value]="factionReference()"
-            (change)="onSetOrFactionChange(undefined, $any($event.target).value)"
-          >
-            @for (f of store.referentials()?.factions ?? []; track f.reference) {
-              <option [value]="f.reference" [selected]="f.reference === factionReference()">{{ refLabel(f) }} ({{ f.reference }})</option>
-            }
-          </select>
-        </div>
-
-        <div class="ac-field">
-          <label class="ac-field__label" for="cr-new-number" i18n="@@create.number">Numéro de famille</label>
-          <input
-            id="cr-new-number"
-            class="ac-input"
-            maxlength="12"
-            [value]="numberFormatted()"
-            (input)="numberFormatted.set($any($event.target).value)"
-          />
-          @if (usedNumbers().length > 0) {
-            <p class="ac-field__hint" i18n="@@create.usedHint">
-              Déjà utilisés : {{ usedNumbers().slice(-6).join(', ') }}
-            </p>
-          }
-        </div>
-
-        <div class="ac-field">
-          <label class="ac-field__label" for="cr-new-rarity" i18n="@@create.initialVariant">Variante initiale</label>
-          <select
-            id="cr-new-rarity"
-            class="ac-select"
-            [value]="raritySegment()"
-            (change)="raritySegment.set($any($event.target).value)"
-          >
-            <option value="C" i18n="@@rarity.common">Commune (C)</option>
-            <option value="E" i18n="@@rarity.exalted">Exaltée (E)</option>
-          </select>
-        </div>
-
-        <div class="ac-field">
-          <label class="ac-field__label" for="cr-new-product" i18n="@@common.product">Produit</label>
-          <select
-            id="cr-new-product"
-            class="ac-select"
-            [value]="productReference()"
-            (change)="productReference.set($any($event.target).value)"
-          >
-            @for (p of store.referentials()?.products ?? []; track p.reference) {
-              <option [value]="p.reference" [selected]="p.reference === productReference()">{{ p.reference }} — {{ refLabel(p) }}</option>
-            }
-          </select>
-        </div>
-
-        <div class="ac-field">
-          <label class="ac-field__label" for="cr-new-type" i18n="@@common.cardType">Type de carte</label>
-          <select
-            id="cr-new-type"
-            class="ac-select"
-            [value]="cardTypeReference()"
-            (change)="cardTypeReference.set($any($event.target).value)"
-          >
-            @for (t of store.referentials()?.cardTypes ?? []; track t.reference) {
-              <option [value]="t.reference" [selected]="t.reference === cardTypeReference()">{{ refLabel(t) }}</option>
-            }
-          </select>
-        </div>
-      </div>
-
-      <div class="ac-field">
-        <span class="ac-field__label" i18n="@@common.subTypes">Sous-types</span>
-        <div class="ac-row ac-row--wrap">
-          @for (st of store.referentials()?.cardSubTypes ?? []; track st.reference) {
-            <button
-              type="button"
-              class="ac-chip"
-              [attr.aria-pressed]="selectedSubTypes().includes(st.reference)"
-              (click)="toggleSubType(st.reference)"
-            >
-              {{ refLabel(st) }}
-            </button>
-          }
-        </div>
-      </div>
-    </section>
-
-    <section class="ac-card ac-stack">
-      <div class="ac-row ac-row--between">
-        <h2 class="ac-section-title mb-0" i18n="@@create.textsTitle">2. Noms et textes d’ambiance</h2>
-        <div class="ac-tabs ac-tabs--pill" role="tablist">
-          @for (loc of locales; track loc) {
-            <button
-              type="button"
-              role="tab"
-              [attr.aria-selected]="activeLocaleTab() === loc"
-              (click)="activeLocaleTab.set(loc)"
-            >
-              {{ loc.slice(0, 2) | uppercase }}{{ loc === 'en_US' ? ' *' : '' }}
-            </button>
-          }
-        </div>
-      </div>
-
-      @let loc = activeLocaleTab();
-      <div class="ac-field">
-        <label class="ac-field__label" for="cr-new-name">
-          <ng-container i18n="@@common.name">Nom</ng-container> ({{ loc }})
-          @if (loc === 'en_US') {
-            <span class="ac-field__required" aria-hidden="true">*</span>
-          }
-        </label>
-        <input
-          id="cr-new-name"
-          class="ac-input"
-          maxlength="200"
-          [value]="names()[loc] ?? ''"
-          (input)="setNameLoc(loc, $any($event.target).value)"
-        />
-      </div>
-
-      <div class="ac-field">
-        <label class="ac-field__label" for="cr-new-flavor">
-          <ng-container i18n="@@common.flavorText">Texte d’ambiance</ng-container> ({{ loc }})
-        </label>
-        <textarea
-          id="cr-new-flavor"
-          class="ac-textarea"
-          rows="2"
-          [value]="flavorTexts()[loc] ?? ''"
-          (input)="setFlavorLoc(loc, $any($event.target).value)"
-        ></textarea>
-      </div>
-    </section>
-
-    <section class="ac-card ac-stack">
-      <h2 class="ac-section-title mb-0" i18n="@@create.gameplayTitle">3. Caractéristiques et capacités</h2>
-      <div class="ac-grid cr-grid-stats">
-        @if (!isHero()) {
-          <div class="ac-field">
-            <label class="ac-field__label" for="cr-new-mc" i18n="@@stat.mainCost">Coût main</label>
-            <input id="cr-new-mc" class="ac-input" inputmode="numeric" [value]="mainCost()" (input)="mainCost.set($any($event.target).value)" />
-          </div>
-          <div class="ac-field">
-            <label class="ac-field__label" for="cr-new-rc" i18n="@@stat.recallCost">Coût réserve</label>
-            <input id="cr-new-rc" class="ac-input" inputmode="numeric" [value]="recallCost()" (input)="recallCost.set($any($event.target).value)" />
-          </div>
-        }
-        @if (!isHero() && !isSpell()) {
-          <div class="ac-field">
-            <label class="ac-field__label" for="cr-new-fp" i18n="@@stat.forest">Forêt</label>
-            <input id="cr-new-fp" class="ac-input" inputmode="numeric" [value]="forestPower()" (input)="forestPower.set($any($event.target).value)" />
-          </div>
-          <div class="ac-field">
-            <label class="ac-field__label" for="cr-new-mp" i18n="@@stat.mountain">Montagne</label>
-            <input id="cr-new-mp" class="ac-input" inputmode="numeric" [value]="mountainPower()" (input)="mountainPower.set($any($event.target).value)" />
-          </div>
-          <div class="ac-field">
-            <label class="ac-field__label" for="cr-new-op" i18n="@@stat.ocean">Océan</label>
-            <input id="cr-new-op" class="ac-input" inputmode="numeric" [value]="oceanPower()" (input)="oceanPower.set($any($event.target).value)" />
-          </div>
-        }
-        @if (isHero()) {
-          <div class="ac-field">
-            <label class="ac-field__label" for="cr-new-res" i18n="@@stat.reserve">Réserve</label>
-            <input id="cr-new-res" class="ac-input" inputmode="numeric" [value]="reserve()" (input)="reserve.set($any($event.target).value)" />
-          </div>
-          <div class="ac-field">
-            <label class="ac-field__label" for="cr-new-perm" i18n="@@stat.permanent">Repères</label>
-            <input id="cr-new-perm" class="ac-input" inputmode="numeric" [value]="permanent()" (input)="permanent.set($any($event.target).value)" />
-          </div>
-        }
-      </div>
-
-      <div class="ac-stack ac-stack--sm">
-        <div class="ac-row ac-row--between">
-          <span class="ac-field__label" i18n="@@effects.linesLabel">Lignes de capacité (fragments existants uniquement)</span>
-          <div class="ac-row">
-            <button type="button" class="ac-button ac-button--secondary ac-button--sm" (click)="addLine('MAIN_EFFECT')">
-              <ac-icon name="plus" [size]="14" />
-              <ng-container i18n="@@effects.addMain">Capacité principale</ng-container>
-            </button>
-            <button
-              type="button"
-              class="ac-button ac-button--secondary ac-button--sm"
-              [disabled]="hasEchoLine()"
-              [title]="hasEchoLine() ? echoLimitTitle : ''"
-              (click)="addLine('ECHO_EFFECT')"
-            >
-              <ac-icon name="plus" [size]="14" />
-              <ng-container i18n="@@effects.addEcho">Soutien / Écho</ng-container>
-            </button>
-          </div>
-        </div>
-
-        @for (line of lines(); track line.uid) {
-          <div class="cr-line-card ac-stack ac-stack--sm">
-            <div class="ac-row ac-row--between">
-              <span class="ac-badge" [class.ac-badge--violet]="line.slot === 'ECHO_EFFECT'">
-                {{ line.slot === 'ECHO_EFFECT' ? 'Écho' : 'Principal' }} #{{ $index + 1 }}
-              </span>
-              <div class="ac-row">
-                <button type="button" class="ac-icon-button ac-icon-button--ghost ac-icon-button--sm" [disabled]="$first" aria-label="Monter" (click)="moveLine($index, -1)">
-                  <ac-icon name="arrow-up" [size]="14" />
-                </button>
-                <button type="button" class="ac-icon-button ac-icon-button--ghost ac-icon-button--sm" [disabled]="$last" aria-label="Descendre" (click)="moveLine($index, 1)">
-                  <ac-icon name="arrow-down" [size]="14" />
-                </button>
-                <button type="button" class="ac-icon-button ac-icon-button--ghost ac-icon-button--sm" aria-label="Supprimer" (click)="removeLine(line.uid)">
-                  <ac-icon name="trash-2" [size]="14" />
-                </button>
-              </div>
-            </div>
-            <div class="ac-grid cr-grid-fragments">
-              <ac-fragment-picker
-                fragmentType="Trigger"
-                [slotFilter]="line.slot"
-                [selected]="line.trigger"
-                [required]="line.slot === 'ECHO_EFFECT'"
-                i18n-label="@@effects.trigger"
-                label="Déclencheur"
-                (picked)="setLineFragment(line.uid, 'trigger', $event)"
-              />
-              <ac-fragment-picker
-                fragmentType="Condition"
-                [slotFilter]="line.slot"
-                [selected]="line.condition"
-                [optional]="true"
-                i18n-label="@@create.conditionOptional"
-                label="Condition (optionnel)"
-                (picked)="setLineFragment(line.uid, 'condition', $event)"
-              />
-              <ac-fragment-picker
-                fragmentType="Output"
-                [slotFilter]="line.slot"
-                [selected]="line.output"
-                i18n-label="@@effects.output"
-                label="Effet"
-                (picked)="setLineFragment(line.uid, 'output', $event)"
-              />
-            </div>
-          </div>
-        } @empty {
-          <p class="ac-text-small ac-text-muted mb-0" i18n="@@create.noEffectsYet">Aucune capacité ajoutée.</p>
-        }
-      </div>
-
-      <div class="ac-grid cr-grid-2">
-        <div class="ac-field">
-          <label class="ac-field__label" for="cr-new-artist" i18n="@@common.artist">Artiste</label>
-          <select id="cr-new-artist" class="ac-select" [value]="artistId()" (change)="artistId.set($any($event.target).value)">
-            <option value="" [selected]="artistId() === ''">—</option>
-            @for (a of store.sortedArtists(); track a.id) {
-              <option [value]="a.id" [selected]="'' + a.id === artistId()">{{ a.nickName }}</option>
-            }
-          </select>
-        </div>
-        <div class="ac-field">
-          <label class="ac-field__label" for="cr-new-colnum" i18n="@@common.collectorNumber">Numéro de collection</label>
-          <input id="cr-new-colnum" class="ac-input" maxlength="50" [value]="collectorNumberFormatted()" (input)="collectorNumberFormatted.set($any($event.target).value)" />
-        </div>
-      </div>
-
-      <label class="ac-check">
-        <input type="checkbox" [checked]="isOwnerless()" (change)="isOwnerless.set($any($event.target).checked)" />
-        <span i18n="@@flags.ownerless">Sans propriété (Ownerless)</span>
-      </label>
-
-      <div class="ac-field">
-        <label class="ac-field__label" for="cr-new-reason" i18n="@@common.reason">Motif</label>
-        <input id="cr-new-reason" class="ac-input" maxlength="500" [value]="reason()" (input)="reason.set($any($event.target).value)" />
-      </div>
-
-      <div class="ac-row ac-row--between">
-        <button type="button" class="ac-button ac-button--ghost" [disabled]="saving()" (click)="cancelled.emit()" i18n="@@common.cancel">
-          Annuler
-        </button>
-        <div class="ac-row">
-          <button type="button" class="ac-button ac-button--secondary" [disabled]="saving()" (click)="submit(false)">
-            <ac-icon name="save" />
-            <ng-container i18n="@@create.saveDraft">Créer en brouillon</ng-container>
-          </button>
-          @if (canPublish()) {
-            <button type="button" class="ac-button" [disabled]="saving()" (click)="submit(true)">
-              <ac-icon name="globe" />
-              <ng-container i18n="@@create.savePublish">Créer et publier</ng-container>
-            </button>
-          }
-        </div>
-      </div>
-    </section>
+    <span class="ac-badge ac-badge--blue">{{ computedReference() }}</span>
   </div>
 
-  <aside class="cr-forge-aside">
-    <ac-card-preview
-      [card]="previewInput()"
-      [(activeLang)]="previewLang"
-      [(reminderMode)]="previewReminderMode"
-      [printedDisabled]="true"
-      [allowCdnFallback]="false"
-    />
-  </aside>
+  @if (error(); as err) {
+    <div class="ac-notice ac-notice--danger" role="alert">
+      <ac-icon name="circle-alert" />
+      <div><p>{{ err }}</p></div>
+    </div>
+  }
+
+  <div class="cr-forge-layout">
+    <div class="cr-levels-stack">
+      <section class="ac-card cr-level cr-level--3">
+        <header class="cr-level__header ac-row ac-row--between ac-row--wrap">
+          <h3 class="cr-level__title">
+            <ac-icon name="image" [size]="15" />
+            <span i18n="@@forge.level3Eyebrow">Illustration et édition</span>
+          </h3>
+          <span class="cr-level__meta"><code>{{ computedReference() }}</code></span>
+        </header>
+        <div class="cr-level__body ac-stack">
+          <div class="ac-grid cr-grid-2">
+            <div class="ac-field">
+              <label class="ac-field__label" for="cr-new-set" i18n="@@common.set">Extension</label>
+              <select id="cr-new-set" class="ac-select" (change)="onSetOrFactionChange($any($event.target).value, undefined)">
+                @for (s of setsOrdered(); track s.reference) {
+                  <option [value]="s.reference" [selected]="s.reference === setReference()">
+                    {{ s.reference }} — {{ refLabel(s) }} ({{ s.origin === 'FanContent' ? 'FAN' : 'ALT' }})
+                  </option>
+                }
+              </select>
+            </div>
+
+            <div class="ac-field">
+              <label class="ac-field__label" for="cr-new-faction" i18n="@@common.faction">Faction</label>
+              <select id="cr-new-faction" class="ac-select" (change)="onSetOrFactionChange(undefined, $any($event.target).value)">
+                @for (f of store.referentials()?.factions ?? []; track f.reference) {
+                  <option [value]="f.reference" [selected]="f.reference === factionReference()">{{ refLabel(f) }} ({{ f.reference }})</option>
+                }
+              </select>
+            </div>
+
+            <div class="ac-field">
+              <label class="ac-field__label" for="cr-new-number" i18n="@@create.number">Numéro de famille</label>
+              <input
+                id="cr-new-number"
+                class="ac-input"
+                maxlength="12"
+                [value]="numberFormatted()"
+                (input)="numberFormatted.set($any($event.target).value)"
+              />
+              @if (nextNumberError(); as numErr) {
+                <p class="ac-field__hint cr-field-error" role="alert">{{ numErr }}</p>
+              } @else if (usedNumbers().length > 0) {
+                <p class="ac-field__hint" i18n="@@create.usedHint">
+                  Déjà utilisés : {{ usedNumbers().slice(-6).join(', ') }}
+                </p>
+              }
+            </div>
+
+            <div class="ac-field">
+              <label class="ac-field__label" for="cr-new-rarity" i18n="@@create.initialVariant">Variante initiale</label>
+              <select id="cr-new-rarity" class="ac-select" [value]="raritySegment()" (change)="raritySegment.set($any($event.target).value)">
+                <option value="C" i18n="@@rarity.common">Commune (C)</option>
+                <option value="E" i18n="@@rarity.exalted">Exaltée (E)</option>
+              </select>
+            </div>
+
+            <div class="ac-field">
+              <label class="ac-field__label" for="cr-new-product" i18n="@@common.product">Produit</label>
+              <select id="cr-new-product" class="ac-select" (change)="productReference.set($any($event.target).value)">
+                @for (p of store.referentials()?.products ?? []; track p.reference) {
+                  <option [value]="p.reference" [selected]="p.reference === productReference()">{{ p.reference }} — {{ refLabel(p) }}</option>
+                }
+              </select>
+            </div>
+
+            <div class="ac-field">
+              <label class="ac-field__label" for="cr-new-artist" i18n="@@common.artist">Artiste</label>
+              <select id="cr-new-artist" class="ac-select" (change)="artistId.set($any($event.target).value)">
+                <option value="" [selected]="artistId() === ''">—</option>
+                @for (a of store.sortedArtists(); track a.id) {
+                  <option [value]="a.id" [selected]="'' + a.id === artistId()">{{ a.nickName }}</option>
+                }
+              </select>
+            </div>
+
+            <div class="ac-field">
+              <label class="ac-field__label" for="cr-new-colnum" i18n="@@common.collectorNumber">Numéro de collection</label>
+              <input id="cr-new-colnum" class="ac-input" maxlength="50" [value]="collectorNumberFormatted()" (input)="collectorNumberFormatted.set($any($event.target).value)" />
+            </div>
+
+            <div class="ac-field cr-align-bottom">
+              <label class="ac-check">
+                <input type="checkbox" [checked]="isOwnerless()" (change)="isOwnerless.set($any($event.target).checked)" />
+                <span i18n="@@flags.ownerless">Sans propriété (Ownerless)</span>
+              </label>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <section class="ac-card cr-level cr-level--2">
+        <header class="cr-level__header ac-row ac-row--between ac-row--wrap">
+          <h3 class="cr-level__title">
+            <ac-icon name="sparkles" [size]="15" />
+            <span i18n="@@forge.level2Eyebrow">Variante de jeu</span>
+          </h3>
+          <span class="cr-level__meta">{{ factionReference() }} · {{ raritySegment() }}</span>
+        </header>
+        <div class="cr-level__body ac-stack">
+          <div class="ac-grid cr-grid-stats">
+            @if (!isHero()) {
+              <div class="ac-field">
+                <label class="ac-field__label" for="cr-new-mc" i18n="@@stat.mainCost">Coût main</label>
+                <input id="cr-new-mc" class="ac-input" inputmode="numeric" [value]="mainCost()" (input)="mainCost.set($any($event.target).value)" />
+              </div>
+              <div class="ac-field">
+                <label class="ac-field__label" for="cr-new-rc" i18n="@@stat.recallCost">Coût réserve</label>
+                <input id="cr-new-rc" class="ac-input" inputmode="numeric" [value]="recallCost()" (input)="recallCost.set($any($event.target).value)" />
+              </div>
+            }
+            @if (!isHero() && !isSpell()) {
+              <div class="ac-field">
+                <label class="ac-field__label" for="cr-new-fp" i18n="@@stat.forest">Forêt</label>
+                <input id="cr-new-fp" class="ac-input" inputmode="numeric" [value]="forestPower()" (input)="forestPower.set($any($event.target).value)" />
+              </div>
+              <div class="ac-field">
+                <label class="ac-field__label" for="cr-new-mp" i18n="@@stat.mountain">Montagne</label>
+                <input id="cr-new-mp" class="ac-input" inputmode="numeric" [value]="mountainPower()" (input)="mountainPower.set($any($event.target).value)" />
+              </div>
+              <div class="ac-field">
+                <label class="ac-field__label" for="cr-new-op" i18n="@@stat.ocean">Océan</label>
+                <input id="cr-new-op" class="ac-input" inputmode="numeric" [value]="oceanPower()" (input)="oceanPower.set($any($event.target).value)" />
+              </div>
+            }
+            @if (isHero()) {
+              <div class="ac-field">
+                <label class="ac-field__label" for="cr-new-res" i18n="@@stat.reserve">Réserve</label>
+                <input id="cr-new-res" class="ac-input" inputmode="numeric" [value]="reserve()" (input)="reserve.set($any($event.target).value)" />
+              </div>
+              <div class="ac-field">
+                <label class="ac-field__label" for="cr-new-perm" i18n="@@stat.permanent">Repères</label>
+                <input id="cr-new-perm" class="ac-input" inputmode="numeric" [value]="permanent()" (input)="permanent.set($any($event.target).value)" />
+              </div>
+            }
+          </div>
+
+          <ac-effect-lines-editor
+            [lines]="lines()"
+            [disabled]="saving()"
+            [showReminders]="false"
+            [addMainLabel]="addMainLabel"
+            [conditionLabel]="conditionOptionalLabel"
+            [emptyLabel]="emptyEffectsLabel"
+            (addLine)="addLine($event)"
+            (fragmentChange)="onFragmentChange($event)"
+            (moveLine)="onMoveLine($event)"
+            (removeLine)="removeLine($event)"
+          />
+        </div>
+      </section>
+
+      <section class="ac-card cr-level cr-level--1">
+        <header class="cr-level__header ac-row ac-row--between ac-row--wrap">
+          <h3 class="cr-level__title">
+            <ac-icon name="layers" [size]="15" />
+            <span i18n="@@forge.level1Eyebrow">Famille</span>
+          </h3>
+          <span class="cr-level__meta" i18n="@@forge.level1Title">Noms, textes d’ambiance et type</span>
+        </header>
+        <div class="cr-level__body ac-stack">
+          <div class="ac-tabs ac-tabs--pill" role="tablist" i18n-aria-label="@@common.localesTablist" aria-label="Langues de la carte">
+            @for (loc of locales; track loc) {
+              <button
+                type="button"
+                role="tab"
+                [id]="'cr-new-tab-' + loc"
+                [attr.aria-selected]="activeLocaleTab() === loc"
+                [attr.aria-controls]="'cr-new-panel-' + loc"
+                [attr.tabindex]="activeLocaleTab() === loc ? 0 : -1"
+                (click)="activeLocaleTab.set(loc)"
+                (keydown)="onTabKeydown($event, $index)"
+              >
+                {{ loc.slice(0, 2) | uppercase }}{{ loc === 'en_US' ? ' *' : '' }}
+              </button>
+            }
+          </div>
+
+          @let loc = activeLocaleTab();
+          <div role="tabpanel" [id]="'cr-new-panel-' + loc" [attr.aria-labelledby]="'cr-new-tab-' + loc" class="ac-stack">
+            <div class="ac-grid cr-grid-2">
+              <div class="ac-field">
+                <label class="ac-field__label" for="cr-new-name">
+                  <ng-container i18n="@@common.name">Nom</ng-container> ({{ loc }})
+                  @if (loc === 'en_US') {
+                    <span class="ac-field__required" aria-hidden="true">*</span>
+                  }
+                </label>
+                <input
+                  id="cr-new-name"
+                  class="ac-input"
+                  maxlength="200"
+                  [value]="names()[loc] ?? ''"
+                  (input)="setNameLoc(loc, $any($event.target).value)"
+                />
+              </div>
+
+              <div class="ac-field">
+                <label class="ac-field__label" for="cr-new-type" i18n="@@common.cardType">Type de carte</label>
+                <select id="cr-new-type" class="ac-select" (change)="cardTypeReference.set($any($event.target).value)">
+                  @for (t of store.referentials()?.cardTypes ?? []; track t.reference) {
+                    <option [value]="t.reference" [selected]="t.reference === cardTypeReference()">{{ refLabel(t) }}</option>
+                  }
+                </select>
+              </div>
+            </div>
+
+            <div class="ac-field">
+              <label class="ac-field__label" for="cr-new-flavor">
+                <ng-container i18n="@@common.flavorText">Texte d’ambiance</ng-container> ({{ loc }})
+              </label>
+              <textarea
+                id="cr-new-flavor"
+                class="ac-textarea"
+                rows="2"
+                [value]="flavorTexts()[loc] ?? ''"
+                (input)="setFlavorLoc(loc, $any($event.target).value)"
+              ></textarea>
+            </div>
+          </div>
+
+          <div class="ac-field">
+            <span class="ac-field__label" i18n="@@common.subTypes">Sous-types</span>
+            <div class="ac-row ac-row--wrap">
+              @for (st of store.referentials()?.cardSubTypes ?? []; track st.reference) {
+                <button
+                  type="button"
+                  class="ac-chip"
+                  [attr.aria-pressed]="selectedSubTypes().includes(st.reference)"
+                  (click)="toggleSubType(st.reference)"
+                >
+                  {{ refLabel(st) }}
+                </button>
+              }
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <div class="ac-card cr-create-footer">
+        <footer class="cr-level__footer cr-create-footer__bar">
+          <div class="ac-row ac-row--between ac-row--wrap">
+            <label class="ac-sr-only" for="cr-new-reason" i18n="@@common.reason">Motif</label>
+            <input
+              id="cr-new-reason"
+              class="ac-input cr-reason-inline"
+              maxlength="500"
+              [value]="reason()"
+              (input)="reason.set($any($event.target).value)"
+              i18n-placeholder="@@common.reasonPlaceholder"
+              placeholder="Motif (facultatif)"
+            />
+            <div class="ac-row ac-row--wrap">
+              <button type="button" class="ac-button ac-button--ghost" [disabled]="saving()" (click)="onCancel()" i18n="@@common.cancel">
+                Annuler
+              </button>
+              <button type="button" class="ac-button ac-button--secondary" [disabled]="saving()" (click)="submit(false)">
+                <ac-icon [name]="saving() ? 'loader-circle' : 'save'" [spin]="saving()" />
+                <ng-container i18n="@@create.saveDraft">Créer en brouillon</ng-container>
+              </button>
+              @if (canPublish()) {
+                <button type="button" class="ac-button" [disabled]="saving()" (click)="submit(true)">
+                  <ac-icon [name]="saving() ? 'loader-circle' : 'globe'" [spin]="saving()" />
+                  <ng-container i18n="@@create.savePublish">Créer et publier</ng-container>
+                </button>
+              }
+            </div>
+          </div>
+        </footer>
+      </div>
+    </div>
+
+    <aside class="cr-forge-aside">
+      <ac-card-preview
+        [card]="previewInput()"
+        [(activeLang)]="previewLang"
+        [(reminderMode)]="previewReminderMode"
+        [printedDisabled]="true"
+        [allowCdnFallback]="false"
+      />
+    </aside>
+  </div>
 </div>

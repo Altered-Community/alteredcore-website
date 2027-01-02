@@ -16,6 +16,7 @@
 }
 .ac-notice .ac-icon { --ac-icon-size: 18px; margin-top: 1px; }
 .ac-notice__title { font-weight: 800; margin: 0 0 var(--ac-space-0-5); }
+.ac-notice :is(p:first-child, ul:first-child) { margin-top: 0; }
 .ac-notice :is(p:last-child, ul:last-child) { margin-bottom: 0; }
 /* Text links take the notice's colour; a link styled as a button keeps the button's. */
 .ac-notice a:not(.ac-button, .ac-icon-button) { color: inherit; text-decoration: underline; }

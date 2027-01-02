@@ -9,6 +9,7 @@ import {
   type OrganizationEntry,
   type Referentials,
 } from './models';
+import { errorMessage } from './utils';
 
 @Service()
 export class ReferentialStore {
@@ -21,6 +22,8 @@ export class ReferentialStore {
   readonly artists = signal<ArtistEntry[]>([]);
   readonly creditMembers = signal<Record<number, number[]>>({});
   readonly referentialsLoaded = signal(false);
+  readonly artistsLoaded = signal(false);
+  readonly artistsError = signal<string | null>(null);
   private referentialsInFlight: Promise<void> | null = null;
 
   readonly uiLang = computed<'en' | 'fr'>(() => this.context()?.lang ?? 'en');
@@ -50,24 +53,42 @@ export class ReferentialStore {
       this.context.set(ctx);
       this.status.set('ready');
     } catch (err) {
-      this.error.set(err instanceof Error ? err.message : String(err));
+      this.error.set(errorMessage(err));
       this.status.set('error');
     }
   }
 
   async ensureReferentialsLoaded(): Promise<void> {
-    if (!this.configured() || this.referentialsLoaded()) return;
+    if (!this.configured()) return;
+    if (this.referentialsLoaded() && this.artistsLoaded()) return;
     if (this.referentialsInFlight) return this.referentialsInFlight;
+
     this.referentialsInFlight = (async () => {
-      const [refs, arts] = await Promise.all([
-        this.api.getReferentials(),
-        this.api.getArtists().catch(() => ({ artists: [], creditMembers: [] })),
+      const needRefs = !this.referentialsLoaded();
+      const needArtists = !this.artistsLoaded();
+      const [refsResult, artsResult] = await Promise.allSettled([
+        needRefs ? this.api.getReferentials() : Promise.resolve(null),
+        needArtists ? this.api.getArtists() : Promise.resolve(null),
       ]);
-      this.referentials.set(refs);
-      this.artists.set(arts.artists ?? []);
-      this.mapCreditMembers(arts.creditMembers ?? []);
-      this.referentialsLoaded.set(true);
+
+      if (refsResult.status === 'fulfilled' && refsResult.value) {
+        this.referentials.set(refsResult.value);
+        this.referentialsLoaded.set(true);
+      }
+      if (artsResult.status === 'fulfilled' && artsResult.value) {
+        this.artists.set(artsResult.value.artists ?? []);
+        this.mapCreditMembers(artsResult.value.creditMembers ?? []);
+        this.artistsError.set(null);
+        this.artistsLoaded.set(true);
+      } else if (artsResult.status === 'rejected') {
+        this.artistsError.set(errorMessage(artsResult.reason));
+      }
+
+      if (refsResult.status === 'rejected') {
+        throw refsResult.reason;
+      }
     })();
+
     try {
       await this.referentialsInFlight;
     } finally {
@@ -78,12 +99,20 @@ export class ReferentialStore {
   async reloadReferentials(): Promise<void> {
     const refs = await this.api.getReferentials();
     this.referentials.set(refs);
+    this.referentialsLoaded.set(true);
   }
 
   async reloadArtists(): Promise<void> {
-    const arts = await this.api.getArtists();
-    this.artists.set(arts.artists ?? []);
-    this.mapCreditMembers(arts.creditMembers ?? []);
+    try {
+      const arts = await this.api.getArtists();
+      this.artists.set(arts.artists ?? []);
+      this.mapCreditMembers(arts.creditMembers ?? []);
+      this.artistsError.set(null);
+      this.artistsLoaded.set(true);
+    } catch (err) {
+      this.artistsError.set(errorMessage(err));
+      throw err;
+    }
   }
 
   setByRef(ref: string | null | undefined): CardSet | null {
@@ -92,33 +121,32 @@ export class ReferentialStore {
   }
 
   setName(ref: string | null | undefined): string {
-    if (!ref) return '';
-    const s = this.setByRef(ref);
-    return s ? localizedValue(s.name, this.uiLang()) || ref : ref;
+    return this.refLabel(this.referentials()?.sets, ref);
   }
 
   factionName(ref: string | null | undefined): string {
-    if (!ref) return '';
-    const f = this.referentials()?.factions.find((x) => x.reference === ref);
-    return f ? localizedValue(f.name, this.uiLang()) || ref : ref;
+    return this.refLabel(this.referentials()?.factions, ref);
   }
 
   cardTypeName(ref: string | null | undefined): string {
-    if (!ref) return '';
-    const t = this.referentials()?.cardTypes.find((x) => x.reference === ref);
-    return t ? localizedValue(t.name, this.uiLang()) || ref : ref;
+    return this.refLabel(this.referentials()?.cardTypes, ref);
   }
 
   subTypeName(ref: string | null | undefined): string {
-    if (!ref) return '';
-    const t = this.referentials()?.cardSubTypes.find((x) => x.reference === ref);
-    return t ? localizedValue(t.name, this.uiLang()) || ref : ref;
+    return this.refLabel(this.referentials()?.cardSubTypes, ref);
   }
 
   rarityName(ref: string | null | undefined): string {
+    return this.refLabel(this.referentials()?.rarities, ref);
+  }
+
+  refLabel(
+    list: readonly { reference: string; name?: Record<string, string> }[] | undefined | null,
+    ref: string | null | undefined,
+  ): string {
     if (!ref) return '';
-    const r = this.referentials()?.rarities.find((x) => x.reference === ref);
-    return r ? localizedValue(r.name, this.uiLang()) || ref : ref;
+    const entry = list?.find((x) => x.reference === ref);
+    return entry ? localizedValue(entry.name, this.uiLang()) || ref : ref;
   }
 
   artistName(id: number | null | undefined): string {

@@ -1,8 +1,5 @@
 /*
  * Document-level styles for card-referential admin SPA:
  * @font-face declarations must live in the light document (not inside the Shadow DOM).
- * Font URLs will be aligned with @renderer's shared card-renderer asset path.
+ * Font URLs are served via the shared card-renderer asset path.
  */
-.ac-spa-page[data-ac-page^='cardref-'] .ac-plugin-root {
-  min-height: 0;
-}
