@@ -128,9 +128,11 @@
 
 /* ---- Select ---- */
 .ac-select {
+  --ac-select-height: var(--ac-control-md);
   width: 100%;
-  height: var(--ac-control-md);
-  padding: 0 32px 0 var(--ac-space-2-5);
+  height: var(--ac-select-height);
+  padding-block: max(0px, calc((var(--ac-select-height) - 2px - 1.4em) / 2));
+  padding-inline: var(--ac-space-2-5) 32px;
   border: 1px solid var(--ac-color-border-control);
   border-radius: var(--ac-radius-control);
   background-color: var(--ac-color-surface);
@@ -143,6 +145,8 @@
   font-family: var(--ac-font-family);
   font-size: var(--ac-select-font-size);
   font-weight: 600;
+  line-height: 1.4;
+  align-content: center;
   -webkit-appearance: none;
   appearance: none;
   cursor: pointer;

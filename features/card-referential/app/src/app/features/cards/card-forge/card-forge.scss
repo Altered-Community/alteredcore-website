@@ -239,9 +239,9 @@
 }
 
 .cr-reminder-add {
+  --ac-select-height: var(--ac-control-sm);
   width: auto;
   max-width: 240px;
-  height: var(--ac-control-sm);
 }
 
 .cr-reason-inline {

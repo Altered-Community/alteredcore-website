@@ -440,6 +440,23 @@ export interface EffectLineInput {
   conditionId: number | null;
   effectId: number | null;
   reminders?: string[] | null;
+  slot?: 'MAIN_EFFECT' | 'ECHO_EFFECT';
+}
+
+export function isValidEchoLine(line: {
+  trigger?: { slot?: string | null; text?: Record<string, string> } | null;
+  condition?: { text?: Record<string, string> } | null;
+  output?: { text?: Record<string, string> } | null;
+}): boolean {
+  if (line.trigger?.slot === 'ECHO_EFFECT') return true;
+  if (line.trigger?.slot) return false;
+  for (const part of [line.trigger, line.condition, line.output]) {
+    const en = (part?.text?.['en_US'] ?? '').trimStart();
+    if (en.startsWith('{D}') || en.startsWith('#{D}') || en.startsWith('{I}') || en.startsWith('#{I}')) {
+      return true;
+    }
+  }
+  return false;
 }
 
 export function localizedValue(dict: Record<string, string> | undefined | null, uiLang: 'en' | 'fr'): string {

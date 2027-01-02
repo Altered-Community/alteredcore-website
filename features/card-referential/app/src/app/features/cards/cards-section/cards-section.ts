@@ -93,14 +93,17 @@ export class CardsSection {
   }
 
   protected async refreshSyncStatus(): Promise<void> {
-    try {
-      const [relRes, idxRes] = await Promise.all([this.api.getReleases(), this.api.getSearchIndex()]);
+    const [relRes, idxRes] = await Promise.all([
+      this.api.getReleases().catch(() => null),
+      this.api.getSearchIndex().catch(() => null),
+    ]);
+    if (relRes) {
       this.pendingChanges.set(relRes.pendingChanges ?? 0);
+    }
+    if (relRes && idxRes) {
       const latestRel = (relRes.releases ?? []).find((r) => r.status === 'Published')?.version ?? 0;
       const latestIdx = (idxRes.builds ?? []).find((b) => b.status === 'Published')?.releaseVersion ?? 0;
       this.indexBehind.set(latestRel > 0 && latestIdx < latestRel);
-    } catch {
-      // ignore background sync status failure
     }
   }
 
