@@ -890,14 +890,11 @@ async fn admin_bff_sanitizes_internal_container_urls_and_upstream_errors() {
     );
 
     // 5. Card Referential JSON proxy, multipart upload, & source-art sanitize reqwest::Error
-    let h_cardapi = TestHarness::new(
-        HashMap::from([
-            ("CARDAPI_URL".into(), unreachable_url.clone()),
-            ("CARDAPI_ADMIN_KEY".into(), "cardapi-key".into()),
-        ]),
-        HashMap::new(),
-    )
-    .await;
+    let mut cardapi_env = HashMap::from(common::keycloak_env());
+    cardapi_env.insert("CARDAPI_URL".into(), unreachable_url.clone());
+    let mut h_cardapi = TestHarness::new(cardapi_env, HashMap::new()).await;
+    (h_cardapi.session_cookie, h_cardapi.csrf_token) =
+        common::seed_session(&h_cardapi.state, common::card_admin_session(&["cards-edit"])).await;
 
     let proxy_resp = h_cardapi
         .admin_get("/api/card-referential/cardapi?path=/api/families")

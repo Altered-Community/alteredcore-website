@@ -2,8 +2,7 @@ mod policy;
 mod upstream;
 
 pub use policy::{
-    ActorCapabilities, CardRefRouteRule, evaluate_actor_capabilities, format_capability_headers,
-    match_cardapi_route, payload_requests_publish, payload_touches_public_flag,
+    CardRefRouteRule, match_cardapi_route, payload_requests_publish, payload_touches_public_flag,
 };
 pub use upstream::cr_error_response;
 
@@ -25,7 +24,7 @@ use crate::auth::session::unix_now;
 use crate::state::HostState;
 
 use policy::{
-    HISTORY_READ_SECTIONS, can_edit_any_domain, evaluate_write_perm, is_frontier_activate_path,
+    HISTORY_READ_SECTIONS, can_edit_any_domain, is_frontier_activate_path,
     is_valid_change_id, is_valid_print_ref, is_valid_set_ref, is_valid_uniques_format_id,
     is_valid_uuid, write_denial, write_requires_publish,
 };
@@ -49,7 +48,6 @@ const UPLOAD_IMAGE_FILE_KEYS: &[&str] = &[
 
 fn is_configured(state: &HostState) -> bool {
     !state.config.services.cardapi_url.trim().is_empty()
-        && !state.config.services.cardapi_admin_key.trim().is_empty()
 }
 
 /// Fail-closed allowlist SVG validator delegating directly to `crate::api::admin::validate_svg_upload`
@@ -91,10 +89,9 @@ pub async fn handle_cardapi(
         );
     }
 
-    let is_true_super = ctx.admin.is_super_admin && !ctx.admin.is_previewing;
     let mut reencoded_body: Option<String> = None;
 
-    let extra_headers: Vec<(&'static str, String)> = if rule.write {
+    if rule.write {
         if body.len() > MAX_WRITE_BODY_BYTES {
             return cr_error_response(
                 StatusCode::PAYLOAD_TOO_LARGE,
@@ -123,12 +120,7 @@ pub async fn handle_cardapi(
             let req_pub = payload_requests_publish(&decoded);
             let touches_pub = payload_touches_public_flag(&decoded);
             if write_requires_publish(method, path, req_pub, touches_pub)
-                && !evaluate_write_perm(
-                    ctx.admin.effective_group.as_ref(),
-                    is_true_super,
-                    rule.section,
-                    true,
-                )
+                && !ctx.admin.can_publish(rule.section)
             {
                 let detail = if req_pub {
                     "Publishing (isPublic = true) requires publish permission."
@@ -139,12 +131,7 @@ pub async fn handle_cardapi(
             }
             reencoded_body = serde_json::to_string(&decoded).ok();
         }
-        let caps = evaluate_actor_capabilities(&ctx.admin);
-        format_capability_headers(&caps, true)
-    } else {
-        let caps = evaluate_actor_capabilities(&ctx.admin);
-        format_capability_headers(&caps, false)
-    };
+    }
 
     if !is_configured(state) {
         return cr_error_response(
@@ -168,7 +155,6 @@ pub async fn handle_cardapi(
         path,
         &fwd_query,
         reencoded_body.as_deref(),
-        &extra_headers,
     )
     .await;
 
@@ -200,7 +186,6 @@ pub async fn handle_cardapi(
 
 /// `GET /api/card-referential/context` — exact port of `features/card-referential/api/context.php`.
 pub async fn handle_context(state: &Arc<HostState>, ctx: &SessionContext) -> Response {
-    let is_true_super = ctx.admin.is_super_admin && !ctx.admin.is_previewing;
     let actor_sub = ctx
         .data
         .kc_sub
@@ -231,23 +216,16 @@ pub async fn handle_context(state: &Arc<HostState>, ctx: &SessionContext) -> Res
         ("banlists", "cardref-banlists"),
     ] {
         let access = ctx.admin.has_section(slug);
-        let can_edit = access
-            && evaluate_write_perm(ctx.admin.effective_group.as_ref(), is_true_super, slug, false);
+        let can_edit = ctx.admin.can_edit(slug);
         let mut entry = Map::new();
         entry.insert("access".to_string(), Value::Bool(access));
         entry.insert("canEdit".to_string(), Value::Bool(can_edit));
         if key == "cards" {
-            let can_publish = access
-                && evaluate_write_perm(
-                    ctx.admin.effective_group.as_ref(),
-                    is_true_super,
-                    slug,
-                    true,
-                );
+            let can_publish = ctx.admin.can_publish(slug);
             entry.insert("canPublish".to_string(), Value::Bool(can_publish));
         }
         if matches!(key, "cards" | "catalog") {
-            let can_delete = can_edit && ctx.admin.can_delete(slug);
+            let can_delete = ctx.admin.can_delete(slug);
             entry.insert("canDelete".to_string(), Value::Bool(can_delete));
         }
         sections.insert(key.to_string(), Value::Object(entry));
@@ -403,8 +381,6 @@ pub async fn handle_revert(
         "expectedMode": expected_mode,
     })
     .to_string();
-    let caps = evaluate_actor_capabilities(&ctx.admin);
-    let cap_headers = format_capability_headers(&caps, true);
 
     let res = call_cardapi_json(
         state,
@@ -413,7 +389,6 @@ pub async fn handle_revert(
         &target_path,
         &[],
         Some(&payload),
-        &cap_headers,
     )
     .await;
     relay_cardapi_json(res)
@@ -452,10 +427,8 @@ pub async fn handle_source_art(
     let base = state.config.services.cardapi_url.trim().trim_end_matches('/');
     let enc_ref = raw_url_encode(reference);
     let url = format!("{base}/api/admin/prints/{enc_ref}/source-art");
-    let caps = evaluate_actor_capabilities(&ctx.admin);
-    let cap_headers = format_capability_headers(&caps, false);
 
-    let mut upstream = match build_cardapi_request(state, ctx, Method::GET, &url, &cap_headers)
+    let mut upstream = match build_cardapi_request(state, ctx, Method::GET, &url)
         .send()
         .await
     {
@@ -548,20 +521,8 @@ pub async fn handle_upload_images(
         );
     }
 
-    let is_true_super = ctx.admin.is_super_admin && !ctx.admin.is_previewing;
-    let can_edit_cards = evaluate_write_perm(
-        ctx.admin.effective_group.as_ref(),
-        is_true_super,
-        "cardref-cards",
-        false,
-    );
-    let can_edit_releases = evaluate_write_perm(
-        ctx.admin.effective_group.as_ref(),
-        is_true_super,
-        "cardref-releases",
-        false,
-    );
-    if !can_edit_cards && !can_edit_releases {
+    let can_edit_cards = ctx.admin.can_edit("cardref-cards");
+    if !can_edit_cards && !ctx.admin.can_edit("cardref-releases") {
         return cr_error_response(
             StatusCode::FORBIDDEN,
             "forbidden",
@@ -731,9 +692,7 @@ pub async fn handle_upload_images(
 
     let enc_ref = raw_url_encode(&reference);
     let path = format!("/api/admin/prints/{enc_ref}/images");
-    let caps = evaluate_actor_capabilities(&ctx.admin);
-    let cap_headers = format_capability_headers(&caps, true);
-    let res = send_cardapi_multipart(state, ctx, &path, form, &cap_headers).await;
+    let res = send_cardapi_multipart(state, ctx, &path, form).await;
     relay_cardapi_json(res)
 }
 
@@ -758,13 +717,7 @@ pub async fn handle_upload_logo(
             "Catalog section access required.",
         );
     }
-    let is_true_super = ctx.admin.is_super_admin && !ctx.admin.is_previewing;
-    if !evaluate_write_perm(
-        ctx.admin.effective_group.as_ref(),
-        is_true_super,
-        "cardref-catalog",
-        false,
-    ) {
+    if !ctx.admin.can_edit("cardref-catalog") {
         return cr_error_response(
             StatusCode::FORBIDDEN,
             "forbidden",
@@ -924,9 +877,7 @@ pub async fn handle_upload_logo(
 
     let enc_ref = raw_url_encode(&reference);
     let path = format!("/api/admin/sets/{enc_ref}/logo");
-    let caps = evaluate_actor_capabilities(&ctx.admin);
-    let cap_headers = format_capability_headers(&caps, true);
-    let res = send_cardapi_multipart(state, ctx, &path, form, &cap_headers).await;
+    let res = send_cardapi_multipart(state, ctx, &path, form).await;
     relay_cardapi_json(res)
 }
 
@@ -974,40 +925,22 @@ mod tests {
             assert!(rule.write);
             assert_eq!(rule.needs_delete, needs_delete, "{path}");
         }
-        let admin = |can_edit, can_delete| {
-            let group = crate::auth::rbac::UserGroup {
-                can_access_admin: true,
-                can_edit,
-                can_delete,
-                sections: vec!["cardref-cards".into(), "cardref-lore".into()],
-                ..Default::default()
-            };
-            crate::auth::rbac::AdminAccess::resolve(false, Some(group), None)
+        let admin = |sections: &[&'static str]| {
+            crate::auth::rbac::AdminAccess::default().with_card_sections(sections.to_vec())
         };
         let denied = |path, admin| {
             let rule = match_cardapi_route(&Method::DELETE, path).expect(path);
             write_denial(&rule, &admin).is_some()
         };
         let lore = "/api/admin/lore/01a2a358-958f-7839-8803-cd3a46096de3";
-        assert!(!denied("/api/admin/families/302", admin(true, true)));
-        assert!(denied("/api/admin/families/302", admin(true, false)));
-        assert!(denied("/api/admin/families/302", admin(false, true)));
-        assert!(denied("/api/admin/sets/CORE", admin(true, true)), "section not granted");
-        assert!(!denied(lore, admin(true, false)));
+        assert!(!denied("/api/admin/families/302", admin(&["cardref-cards"])));
+        assert!(denied("/api/admin/sets/CORE", admin(&["cardref-cards"])), "section not granted");
+        assert!(!denied(lore, admin(&["cardref-lore"])));
+        assert!(denied("/api/admin/families/302", admin(&["cardref-lore"])));
+        assert!(denied(lore, admin(&[])));
         assert!(match_cardapi_route(&Method::DELETE, "/api/admin/effect-fragments/1").is_none());
         assert!(match_cardapi_route(&Method::DELETE, "/api/admin/families/302/variants/C").is_none());
         assert!(match_cardapi_route(&Method::GET, "/api/admin/secret").is_none());
-
-        // Capability header formatter must emit 'none' sentinel when empty (never omit/empty string).
-        let empty_caps = ActorCapabilities {
-            readable: Vec::new(),
-            editable: Vec::new(),
-            can_publish_cards: false,
-        };
-        let hdrs = format_capability_headers(&empty_caps, true);
-        assert!(hdrs.contains(&("X-Actor-Readable-Domains", "none".to_string())));
-        assert!(hdrs.contains(&("X-Actor-Editable-Domains", "none".to_string())));
-        assert!(hdrs.contains(&("X-Actor-Can-Publish-Cards", "false".to_string())));
 
         let clean_svg = b"<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 10 10\"><circle cx=\"5\" cy=\"5\" r=\"4\"/></svg>";
         assert!(validate_safe_svg(clean_svg));

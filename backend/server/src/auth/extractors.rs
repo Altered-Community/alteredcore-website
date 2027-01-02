@@ -612,7 +612,16 @@ impl SessionContext {
             (Some(gid), Some(db)) if gid > 0 => rbac::load_group_by_id(db, gid).await,
             _ => None,
         };
-        let admin = AdminAccess::resolve(is_super_admin, real_group, preview_group);
+        // The access token was renewed above if it was about to expire.
+        let card_sections = if resolved_user.is_some() && state.config.keycloak.is_enabled() {
+            data.kc_access_token_plain(&state.cipher)
+                .map(|token| rbac::card_sections_of_token(&token))
+                .unwrap_or_default()
+        } else {
+            Vec::new()
+        };
+        let admin = AdminAccess::resolve(is_super_admin, real_group, preview_group)
+            .with_card_sections(card_sections);
 
         // 4. Resolve language (query ?lang= -> session -> DB lang_pref -> Accept-Language)
         let lang = resolve_request_lang(

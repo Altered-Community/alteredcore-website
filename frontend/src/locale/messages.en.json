@@ -2379,7 +2379,7 @@
     "cardref.rulings.titleField": "Title (rule in play)",
     "cardref.rulings.untitled": "(no question)",
     "cardref.shell.loadErrorTitle": "Loading error",
-    "cardref.shell.notConfiguredText": "CARDAPI_URL and CARDAPI_ADMIN_KEY are not set in the server configuration.",
+    "cardref.shell.notConfiguredText": "CARDAPI_URL is not set in the server configuration.",
     "cardref.shell.notConfiguredTitle": "CardApi is not configured",
     "cardref.stat.forest": "Forest",
     "cardref.stat.mainCost": "Hand cost",

@@ -17,6 +17,11 @@ function authUserKey(user: { id?: number | null; sub?: string | null; username?:
   return `${user.id ?? ''}|${user.sub ?? ''}|${user.username ?? ''}`;
 }
 
+/** The card referential's sections come from Keycloak roles, not from the site's groups nor from being super admin. */
+function isCardSection(section: string): boolean {
+  return section.startsWith('cardref-');
+}
+
 @Service()
 export class AdminSessionService {
   private readonly api = inject(AdminApiService);
@@ -96,6 +101,7 @@ export class AdminSessionService {
   hasSection(section: string): boolean {
     const s = this.state();
     if (!s || !s.effective.canAccessAdmin) return false;
+    if (isCardSection(section)) return s.effective.sections.includes(section);
     if (s.isTrueSuperAdmin) return true;
     if (s.effective.canReadonlyAll) return true;
     return s.effective.sections.includes(section);
@@ -105,7 +111,7 @@ export class AdminSessionService {
   hasExplicitSection(section: string): boolean {
     const s = this.state();
     if (!s || !s.effective.canAccessAdmin) return false;
-    if (s.isTrueSuperAdmin) return true;
+    if (s.isTrueSuperAdmin && !isCardSection(section)) return true;
     return s.effective.sections.includes(section);
   }
 

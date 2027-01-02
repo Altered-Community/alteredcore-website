@@ -164,7 +164,6 @@ pub struct ServiceUrls {
     pub decks_api_maintenance_key: String,
     pub cardapi_url: String,
     pub cardapi_public_url: Option<String>,
-    pub cardapi_admin_key: String,
     pub cardapi_cardsdata_repo_url: String,
     pub cdn_url: String,
     pub cdn_public_url: Option<String>,
@@ -208,7 +207,6 @@ impl fmt::Debug for ServiceUrls {
             .field("decks_api_maintenance_key", &"[REDACTED]")
             .field("cardapi_url", &self.cardapi_url)
             .field("cardapi_public_url", &self.cardapi_public_url)
-            .field("cardapi_admin_key", &"[REDACTED]")
             .field("cardapi_cardsdata_repo_url", &self.cardapi_cardsdata_repo_url)
             .field("cdn_url", &self.cdn_url)
             .field("cdn_public_url", &self.cdn_public_url)
@@ -551,7 +549,6 @@ impl AppConfig {
             ),
             cardapi_url: get_or(&["CARDAPI_URL", "AC_CARDAPI_URL"], ""),
             cardapi_public_url: get(&["CARDAPI_PUBLIC_URL", "AC_CARDAPI_PUBLIC_URL"]),
-            cardapi_admin_key: get_or(&["CARDAPI_ADMIN_KEY", "AC_CARDAPI_ADMIN_KEY"], ""),
             cardapi_cardsdata_repo_url: get_or(
                 &["CARDAPI_CARDSDATA_REPO_URL", "AC_CARDAPI_CARDSDATA_REPO_URL"],
                 "https://github.com/Altered-Re-Union/CardsData",
@@ -850,7 +847,6 @@ mod tests {
             "SECRET_KC_CLIENT",
             "SECRET_ENC_KEY",
             "SECRET_DECKS_MAINT",
-            "SECRET_CARDAPI_KEY",
             "SECRET_TOURN_KEY",
             "SECRET_TRANSLATE_KEY",
             "SECRET_LISTMONK_TOKEN",
@@ -864,7 +860,6 @@ mod tests {
             ("KC_CLIENT_SECRET".into(), "SECRET_KC_CLIENT".into()),
             ("ENCRYPTION_KEY".into(), "SECRET_ENC_KEY".into()),
             ("DECKS_API_MAINTENANCE_KEY".into(), "SECRET_DECKS_MAINT".into()),
-            ("CARDAPI_ADMIN_KEY".into(), "SECRET_CARDAPI_KEY".into()),
             ("TOURNAMENTS_API_KEY".into(), "SECRET_TOURN_KEY".into()),
             ("TRANSLATE_API_KEY".into(), "SECRET_TRANSLATE_KEY".into()),
             ("LISTMONK_API_TOKEN".into(), "SECRET_LISTMONK_TOKEN".into()),
@@ -879,7 +874,7 @@ mod tests {
         }
         assert!(!format!("{:?}", cfg.db).contains("SECRET_DB_PASS"));
         assert!(!format!("{:?}", cfg.keycloak).contains("SECRET_KC_CLIENT"));
-        assert!(!format!("{:?}", cfg.services).contains("SECRET_CARDAPI_KEY"));
+        assert!(!format!("{:?}", cfg.services).contains("SECRET_DECKS_MAINT"));
     }
 
     #[test]

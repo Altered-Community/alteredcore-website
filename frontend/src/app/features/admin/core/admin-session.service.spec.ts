@@ -62,6 +62,47 @@ describe('AdminSessionService', () => {
     http.verify();
   });
 
+  it('opens the card sections only when the server lists them (Keycloak roles)', async () => {
+    const { svc, http } = setup();
+    const sess = (sections: string[], isTrueSuperAdmin: boolean): AdminSession => ({
+      user: { id: 1, username: 'alice', email: null, isSuperAdmin: isTrueSuperAdmin },
+      isTrueSuperAdmin,
+      realGroup: null,
+      effective: {
+        canAccessAdmin: true,
+        canReadonlyAll: true,
+        canCreate: false,
+        canEdit: false,
+        canPublish: false,
+        canDelete: false,
+        canPreview: false,
+        sections,
+      },
+      preview: { enabled: false, activeGroupId: null, activeGroupName: null, groups: [] },
+      activeFeatures: [],
+      featureAdminSections: [],
+      flags: {
+        maintenanceEnabled: false,
+        translateEnabled: false,
+        listmonkEnabled: false,
+        listmonkUrl: '',
+        cardApiDrivesFrontier: false,
+        storeKcUserData: false,
+      },
+    });
+    for (const superAdmin of [false, true]) {
+      svc.reset();
+      const pending = svc.ensureLoaded();
+      http.expectOne('/api/v1/admin/session').flush(sess(['cardref-lore'], superAdmin));
+      await pending;
+      expect(svc.hasSection('cardref-lore')).toBe(true);
+      expect(svc.hasSection('cardref-cards')).toBe(false);
+      expect(svc.hasExplicitSection('cardref-cards')).toBe(false);
+      expect(svc.hasSection('users')).toBe(true);
+    }
+    http.verify();
+  });
+
   it('switches group preview and updates effective permissions', async () => {
     const { svc, http } = setup();
     const p1 = svc.ensureLoaded();

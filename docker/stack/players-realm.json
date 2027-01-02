@@ -19,6 +19,13 @@
       }
     ]
   },
+  "roles": {
+    "realm": [
+      { "name": "cards-edit", "description": "Edit the card referential (cards, effects, sets, lore, rulings) and publish it" },
+      { "name": "cards-lore", "description": "Edit the lore of the cards, and nothing else of them" },
+      { "name": "cards-bans", "description": "Edit the ban lists, the formats and their seasons" }
+    ]
+  },
   "clients": [
     {
       "clientId": "main-site",
@@ -80,6 +87,7 @@
       "email": "alice@example.test",
       "emailVerified": true,
       "enabled": true,
+      "realmRoles": ["default-roles-players", "cards-edit", "cards-bans"],
       "firstName": "Alice",
       "lastName": "Test",
       "attributes": {
