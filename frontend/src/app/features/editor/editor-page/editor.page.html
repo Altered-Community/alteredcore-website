@@ -229,7 +229,9 @@
           } @else {
           <!-- Test hand (with the CDK's drag and drop), odds and calculators: their own chunk, loaded with the view. -->
           @defer (on immediate) {
-            <div class="hand">
+            <!-- Angular inserts the block before it runs its bindings, and the browser may paint in between: hidden until
+                 this one is set, or the stats show under an empty hand, then jump down when the cards come. -->
+            <div class="hand" [class.ready]="true">
               <app-test-hand [lines]="deck.lines()" />
               <app-hand-stats [lines]="deck.lines()" />
               <app-hand-calculators [lines]="deck.lines()" />

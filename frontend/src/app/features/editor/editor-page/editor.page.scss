@@ -245,6 +245,10 @@
   flex-direction: column;
   gap: var(--ac-space-6);
 }
+/* Inserted by @defer, its bindings not run yet (editor.page.html). */
+.hand:not(.ready) {
+  display: none;
+}
 
 /* ---------- App bar of the search and « Aperçu » views (phones) ---------- */
 /* Projected into ac-app-bar: the hero shows its card large (its chip opens « Choisir un héros »), the title « Résumé du deck ». */
