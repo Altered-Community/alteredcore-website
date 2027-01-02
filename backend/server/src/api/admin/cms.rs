@@ -182,12 +182,20 @@ fn is_core_protected_slug(slug: &str) -> bool {
     CORE_PROTECTED_SLUGS.contains(&slug)
 }
 
+const PAGE_SLUG_MAX_CHARS: usize = 100;
+const PAGE_TITLE_MAX_CHARS: usize = 255;
+
 fn validate_page_slug(
     state: &HostState,
     slug: &str,
     existing_id: Option<i64>,
     orig_slug: &str,
 ) -> Option<String> {
+    if slug.chars().count() > PAGE_SLUG_MAX_CHARS {
+        return Some(format!(
+            "Slug must be {PAGE_SLUG_MAX_CHARS} characters at most."
+        ));
+    }
     static SLUG_RE: OnceLock<Regex> = OnceLock::new();
     let re = SLUG_RE.get_or_init(|| Regex::new(r"^[a-z0-9][a-z0-9-]*$").unwrap());
     if !re.is_match(slug) {
@@ -479,6 +487,15 @@ async fn save_page_impl(
     }
     if title_en.is_empty() {
         errors.push("English title is required.".to_string());
+    } else if title_en.chars().count() > PAGE_TITLE_MAX_CHARS {
+        errors.push(format!(
+            "English title: {PAGE_TITLE_MAX_CHARS} characters at most."
+        ));
+    }
+    if title_fr.chars().count() > PAGE_TITLE_MAX_CHARS {
+        errors.push(format!(
+            "French title: {PAGE_TITLE_MAX_CHARS} characters at most."
+        ));
     }
     if !errors.is_empty() {
         return Err(admin_validation_error(errors));
@@ -925,6 +942,12 @@ async fn upload_media_file(
     };
 
     let dest_dir = admin.state.config.uploads_dir.join(&folder);
+    let is_default_folder = DEFAULT_MEDIA_FOLDERS.contains(&folder.as_str());
+    if !is_default_folder && !dest_dir.is_dir() {
+        return Err(AppError::admin_not_found(
+            "Target media folder does not exist. Create it first via POST /api/v1/admin/media/folders.",
+        ));
+    }
     let basename = random_upload_basename();
 
     let is_svg_candidate = file_name.to_ascii_lowercase().ends_with(".svg")
@@ -1091,7 +1114,11 @@ async fn editor_upload(
 
 #[cfg(test)]
 mod tests {
-    use super::detect_stripped_raw_markup;
+    use super::{PAGE_SLUG_MAX_CHARS, detect_stripped_raw_markup, validate_page_slug};
+    use crate::config::AppConfig;
+    use crate::db::settings::SettingsCache;
+    use crate::state::HostState;
+    use std::collections::HashMap;
 
     #[test]
     fn detect_stripped_raw_markup_reports_script_style_and_form() {
@@ -1103,5 +1130,19 @@ mod tests {
             vec!["script", "style", "form"]
         );
         assert!(detect_stripped_raw_markup("<p>Hello <b>world</b></p>", "<p>Hello <b>world</b></p>").is_empty());
+    }
+
+    #[test]
+    fn validate_page_slug_enforces_db_length_limit() {
+        let state = HostState::for_tests(
+            AppConfig::from_map(&HashMap::new()).unwrap(),
+            SettingsCache::from_in_memory(HashMap::new()),
+        );
+        let ok_slug = "a".repeat(PAGE_SLUG_MAX_CHARS);
+        assert!(validate_page_slug(&state, &ok_slug, None, "").is_none());
+
+        let long_slug = "a".repeat(PAGE_SLUG_MAX_CHARS + 1);
+        let err = validate_page_slug(&state, &long_slug, None, "").expect("overlong slug must fail");
+        assert!(err.contains("100"), "unexpected error: {err}");
     }
 }

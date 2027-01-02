@@ -195,15 +195,23 @@ async fn fetch_formats_manifest(state: &HostState) -> Option<Vec<Value>> {
 pub(super) async fn get_uniques_format(
     admin: AdminRead<section::UniquesFormat>,
 ) -> Result<Json<Value>, AppError> {
-    let raw = admin
+    let settings = admin.state.settings.all().await;
+    let resolved = admin
         .state
-        .settings
-        .get("uniques_frontier_format", "frontier")
+        .resolve_uniques_frontier_format(&settings)
         .await;
-    let current = if is_valid_uniques_format_id(raw.trim()) {
-        raw.trim().to_string()
+    let current = if let Some(id) = resolved {
+        id
     } else {
-        "frontier".to_string()
+        let raw = settings
+            .get("uniques_frontier_format")
+            .map(String::as_str)
+            .unwrap_or("frontier");
+        if is_valid_uniques_format_id(raw.trim()) {
+            raw.trim().to_string()
+        } else {
+            "frontier".to_string()
+        }
     };
     let card_api_drives = !admin.state.config.services.cardapi_url.trim().is_empty();
     let deck_api_configured = !admin.state.config.services.decks_api_url.trim().is_empty()
@@ -214,7 +222,7 @@ pub(super) async fn get_uniques_format(
             .decks_api_maintenance_key
             .trim()
             .is_empty();
-    let manifest_url = admin.state.config.services.formats_manifest_url.clone();
+    let manifest_url = admin.state.config.services.public_formats_manifest_url();
     let manifest = fetch_formats_manifest(&admin.state).await;
     let in_manifest = manifest.as_ref().is_some_and(|list| {
         list.iter()
@@ -318,7 +326,12 @@ pub(super) async fn save_uniques_format(
                 }
             }
             Err(err) => {
-                json!({ "ok": false, "season": Value::Null, "error": err.to_string() })
+                tracing::warn!(error = %err, "DeckApi Frontier season sync failed");
+                json!({
+                    "ok": false,
+                    "season": Value::Null,
+                    "error": "Unable to reach DeckApi.",
+                })
             }
         }
     } else {

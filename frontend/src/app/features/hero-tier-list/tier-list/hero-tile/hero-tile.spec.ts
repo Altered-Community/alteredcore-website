@@ -23,7 +23,7 @@ const KOJO: Hero = {
 describe('HeroTile', () => {
   beforeEach(() => {
     setRuntimeConfigForTests({
-      services: { cdn: 'https://cdn.example', cards: 'https://cards.example' },
+      services: { cdn: 'https://cdn.example', cardApi: 'https://cards.example' },
     });
   });
 

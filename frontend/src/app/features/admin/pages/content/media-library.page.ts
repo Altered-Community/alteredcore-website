@@ -224,6 +224,7 @@ export class AdminMediaLibraryPage {
     this.uploadPercent.set(0);
     let uploaded = 0;
     let failed = 0;
+    const failureReasons: string[] = [];
 
     try {
       for (let i = 0; i < files.length; i++) {
@@ -238,20 +239,25 @@ export class AdminMediaLibraryPage {
         try {
           await this.api.uploadMediaFile(folder, file);
           uploaded++;
-        } catch {
+        } catch (err: unknown) {
           failed++;
+          const detail = extractApiError(err, '');
+          if (detail && !failureReasons.includes(detail)) {
+            failureReasons.push(detail);
+          }
         }
       }
       this.uploadPercent.set(100);
 
+      const reasonSuffix = failureReasons.length > 0 ? ` ${failureReasons.join(' — ')}` : '';
       if (failed > 0 && uploaded > 0) {
         this.session.notify(
-          $localize`:@@admin.media.uploadPartial:${uploaded}:ok: fichier(s) téléversé(s), ${failed}:failed: échec(s).`,
+          `${$localize`:@@admin.media.uploadPartial:${uploaded}:ok: fichier(s) téléversé(s), ${failed}:failed: échec(s).`}${reasonSuffix}`,
           'warning',
         );
       } else if (failed > 0) {
         this.session.notify(
-          $localize`:@@admin.media.uploadAllFailed:Échec du téléversement (${failed}:failed: fichier(s)).`,
+          `${$localize`:@@admin.media.uploadAllFailed:Échec du téléversement (${failed}:failed: fichier(s)).`}${reasonSuffix}`,
           'danger',
         );
       } else {

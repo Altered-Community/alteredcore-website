@@ -891,11 +891,80 @@ async fn card_referential_proxy_allowlist_frontier_sync_source_art_and_uploads()
         "invalid_upstream_media_type"
     );
 
-    // 7. upload-images rejects spoofed magic bytes and forwards valid PNG
+    // 7. upload-images enforces X-CSRF-Token BEFORE multipart validation, rejects duplicate/excess
+    //    slots & spoofed magic bytes, and forwards valid PNG
     let bnd = "----acTestBoundary123";
-    let spoofed_mp = build_multipart_body(
+    let spoofed_no_csrf_mp = build_multipart_body(
         bnd,
         &[("csrf_token", &admin_csrf)],
+        &[("sd_en", "bad.png", "image/png", b"<html>not-an-image</html>")],
+    );
+    let up_no_csrf = app
+        .clone()
+        .oneshot(
+            Request::post("/api/card-referential/upload-images?reference=ALT_CORE_B_AX_01_C")
+                .header(header::COOKIE, &admin_cookie)
+                .header(
+                    header::CONTENT_TYPE,
+                    format!("multipart/form-data; boundary={bnd}"),
+                )
+                .body(Body::from(spoofed_no_csrf_mp))
+                .unwrap(),
+        )
+        .await
+        .unwrap();
+    assert_eq!(up_no_csrf.status(), StatusCode::FORBIDDEN);
+    assert_eq!(body_json(up_no_csrf).await["error"], "csrf");
+
+    let dup_slot_mp = build_multipart_body(
+        bnd,
+        &[],
+        &[
+            ("sd_en", "a.png", "image/png", TINY_PNG),
+            ("sd_en", "b.png", "image/png", TINY_PNG),
+        ],
+    );
+    let up_dup = app
+        .clone()
+        .oneshot(
+            Request::post("/api/card-referential/upload-images?reference=ALT_CORE_B_AX_01_C")
+                .header(header::COOKIE, &admin_cookie)
+                .header("x-csrf-token", &admin_csrf)
+                .header(
+                    header::CONTENT_TYPE,
+                    format!("multipart/form-data; boundary={bnd}"),
+                )
+                .body(Body::from(dup_slot_mp))
+                .unwrap(),
+        )
+        .await
+        .unwrap();
+    assert_eq!(up_dup.status(), StatusCode::UNPROCESSABLE_ENTITY);
+    assert_eq!(body_json(up_dup).await["error"], "duplicate_slot");
+
+    let many_fields: Vec<(&str, &str)> = (0..35).map(|_| ("extra", "x")).collect();
+    let too_many_mp = build_multipart_body(bnd, &many_fields, &[]);
+    let up_many = app
+        .clone()
+        .oneshot(
+            Request::post("/api/card-referential/upload-images?reference=ALT_CORE_B_AX_01_C")
+                .header(header::COOKIE, &admin_cookie)
+                .header("x-csrf-token", &admin_csrf)
+                .header(
+                    header::CONTENT_TYPE,
+                    format!("multipart/form-data; boundary={bnd}"),
+                )
+                .body(Body::from(too_many_mp))
+                .unwrap(),
+        )
+        .await
+        .unwrap();
+    assert_eq!(up_many.status(), StatusCode::UNPROCESSABLE_ENTITY);
+    assert_eq!(body_json(up_many).await["error"], "too_many_fields");
+
+    let spoofed_mp = build_multipart_body(
+        bnd,
+        &[],
         &[("hd_en", "fake.png", "image/png", b"NOT_A_PNG_HEADER_AT_ALL")],
     );
     let up_bad = app
@@ -903,6 +972,7 @@ async fn card_referential_proxy_allowlist_frontier_sync_source_art_and_uploads()
         .oneshot(
             Request::post("/api/card-referential/upload-images?reference=ALT_CORE_B_AX_01_C")
                 .header(header::COOKIE, &admin_cookie)
+                .header("x-csrf-token", &admin_csrf)
                 .header(
                     header::CONTENT_TYPE,
                     format!("multipart/form-data; boundary={bnd}"),
@@ -916,7 +986,7 @@ async fn card_referential_proxy_allowlist_frontier_sync_source_art_and_uploads()
 
     let valid_mp = build_multipart_body(
         bnd,
-        &[("csrf_token", &admin_csrf)],
+        &[],
         &[("hd_en", "card.png", "image/png", TINY_PNG)],
     );
     let up_ok = app
@@ -924,6 +994,7 @@ async fn card_referential_proxy_allowlist_frontier_sync_source_art_and_uploads()
         .oneshot(
             Request::post("/api/card-referential/upload-images?reference=ALT_CORE_B_AX_01_C")
                 .header(header::COOKIE, &admin_cookie)
+                .header("x-csrf-token", &admin_csrf)
                 .header(
                     header::CONTENT_TYPE,
                     format!("multipart/form-data; boundary={bnd}"),
@@ -936,10 +1007,31 @@ async fn card_referential_proxy_allowlist_frontier_sync_source_art_and_uploads()
     assert_eq!(up_ok.status(), StatusCode::OK);
     assert_eq!(body_json(up_ok).await["uploaded"], "ALT_CORE_B_AX_01_C");
 
-    // 8. upload-logo rejects XSS SVG (incl. slash-attribute bypass `<svg/onload=...>`) and forwards safe SVG
+    // 8. upload-logo enforces X-CSRF-Token pre-multipart, rejects XSS/CSS-URL SVGs, and forwards safe SVG
+    let logo_no_csrf = app
+        .clone()
+        .oneshot(
+            Request::post("/api/card-referential/upload-logo?reference=CORE")
+                .header(header::COOKIE, &admin_cookie)
+                .header(
+                    header::CONTENT_TYPE,
+                    format!("multipart/form-data; boundary={bnd}"),
+                )
+                .body(Body::from(build_multipart_body(
+                    bnd,
+                    &[],
+                    &[("file", "evil.svg", "image/svg+xml", b"<svg/onload=alert(1)>")],
+                )))
+                .unwrap(),
+        )
+        .await
+        .unwrap();
+    assert_eq!(logo_no_csrf.status(), StatusCode::FORBIDDEN);
+    assert_eq!(body_json(logo_no_csrf).await["error"], "csrf");
+
     let xss_svg_mp = build_multipart_body(
         bnd,
-        &[("csrf_token", &admin_csrf)],
+        &[],
         &[(
             "file",
             "evil.svg",
@@ -952,6 +1044,7 @@ async fn card_referential_proxy_allowlist_frontier_sync_source_art_and_uploads()
         .oneshot(
             Request::post("/api/card-referential/upload-logo?reference=CORE")
                 .header(header::COOKIE, &admin_cookie)
+                .header("x-csrf-token", &admin_csrf)
                 .header(
                     header::CONTENT_TYPE,
                     format!("multipart/form-data; boundary={bnd}"),
@@ -963,9 +1056,37 @@ async fn card_referential_proxy_allowlist_frontier_sync_source_art_and_uploads()
         .unwrap();
     assert_eq!(logo_bad.status(), StatusCode::UNPROCESSABLE_ENTITY);
 
+    let css_image_set_svg_mp = build_multipart_body(
+        bnd,
+        &[],
+        &[(
+            "file",
+            "css-url.svg",
+            "image/svg+xml",
+            br#"<svg xmlns="http://www.w3.org/2000/svg"><rect style="background-image:image-set('https://evil.example/a.png' 1x)" width="10" height="10"/></svg>"#,
+        )],
+    );
+    let logo_css_bad = app
+        .clone()
+        .oneshot(
+            Request::post("/api/card-referential/upload-logo?reference=CORE")
+                .header(header::COOKIE, &admin_cookie)
+                .header("x-csrf-token", &admin_csrf)
+                .header(
+                    header::CONTENT_TYPE,
+                    format!("multipart/form-data; boundary={bnd}"),
+                )
+                .body(Body::from(css_image_set_svg_mp))
+                .unwrap(),
+        )
+        .await
+        .unwrap();
+    assert_eq!(logo_css_bad.status(), StatusCode::UNPROCESSABLE_ENTITY);
+    assert_eq!(body_json(logo_css_bad).await["error"], "unsafe_svg");
+
     let safe_svg_mp = build_multipart_body(
         bnd,
-        &[("csrf_token", &admin_csrf)],
+        &[],
         &[(
             "file",
             "core.svg",
@@ -978,6 +1099,7 @@ async fn card_referential_proxy_allowlist_frontier_sync_source_art_and_uploads()
         .oneshot(
             Request::post("/api/card-referential/upload-logo?reference=CORE")
                 .header(header::COOKIE, &admin_cookie)
+                .header("x-csrf-token", &admin_csrf)
                 .header(
                     header::CONTENT_TYPE,
                     format!("multipart/form-data; boundary={bnd}"),
@@ -1246,4 +1368,348 @@ async fn deck_image_coalesces_search_api_batch_and_sets_no_store_when_incomplete
         Some("private, no-store"),
         "incomplete deck-image render must NEVER be publicly cached"
     );
+}
+
+#[tokio::test]
+async fn frontier_format_resolves_from_cardapi_and_never_emits_bare_frontier() {
+    let cardapi_hits = Arc::new(AtomicUsize::new(0));
+    let hits_clone = Arc::clone(&cardapi_hits);
+    let mock_cardapi = Router::new().route(
+        "/api/formats/frontier/current-season",
+        get(move || {
+            let hits = Arc::clone(&hits_clone);
+            async move {
+                hits.fetch_add(1, Ordering::SeqCst);
+                axum::Json(json!({
+                    "format": "frontier",
+                    "season": "S5",
+                    "label": "Saison 5",
+                    "allowlistId": "frontier_s05"
+                }))
+            }
+        }),
+    );
+    let cardapi_url = spawn_mock_server(mock_cardapi).await;
+
+    // 1. With CARDAPI_URL set and empty settings -> resolves live `frontier_s05` & caches it
+    let state = make_public_state(
+        HashMap::from([("CARDAPI_URL".into(), cardapi_url)]),
+        HashMap::new(),
+    );
+    let app = build_router(Arc::clone(&state));
+
+    let boot = app
+        .clone()
+        .oneshot(
+            Request::get("/api/v1/site/bootstrap")
+                .body(Body::empty())
+                .unwrap(),
+        )
+        .await
+        .unwrap();
+    assert_eq!(boot.status(), StatusCode::OK);
+    assert_eq!(body_json(boot).await["uniquesFrontierFormat"], "frontier_s05");
+
+    let ff = app
+        .clone()
+        .oneshot(
+            Request::get("/api/cards/frontier-format")
+                .body(Body::empty())
+                .unwrap(),
+        )
+        .await
+        .unwrap();
+    assert_eq!(ff.status(), StatusCode::OK);
+    assert_eq!(body_json(ff).await["frontierFormat"], "frontier_s05");
+    assert_eq!(
+        cardapi_hits.load(Ordering::SeqCst),
+        1,
+        "CardApi current-season lookup must be cached across requests"
+    );
+
+    // 2. Without CARDAPI_URL and with bare/empty setting -> never emits invalid bare `"frontier"`
+    let unconfigured = make_public_state(
+        HashMap::new(),
+        HashMap::from([("uniques_frontier_format".into(), "frontier".into())]),
+    );
+    let unconfigured_app = build_router(unconfigured);
+    let boot2 = unconfigured_app
+        .oneshot(
+            Request::get("/api/v1/site/bootstrap")
+                .body(Body::empty())
+                .unwrap(),
+        )
+        .await
+        .unwrap();
+    assert_eq!(boot2.status(), StatusCode::OK);
+    assert_eq!(body_json(boot2).await["uniquesFrontierFormat"], "");
+}
+
+#[tokio::test]
+async fn tournament_detail_rejects_non_numeric_id_and_maps_upstream_400_to_400() {
+    let mock_game = Router::new().route(
+        "/api/tournaments",
+        get(|| async {
+            (
+                StatusCode::BAD_REQUEST,
+                axum::Json(json!({ "error": "Invalid tournamentParentId" })),
+            )
+        }),
+    );
+    let game_url = spawn_mock_server(mock_game).await;
+
+    let state = make_public_state(
+        HashMap::from([
+            ("KC_URL".into(), "https://auth.example.test".into()),
+            ("KC_REALM".into(), "players".into()),
+            ("KC_CLIENT_ID".into(), "main-site".into()),
+            ("TOURNAMENTS_API_URL".into(), game_url),
+        ]),
+        HashMap::new(),
+    );
+    let (cookie, _csrf) = seed_session(&state, kc_user_session(1, "sub-1", "bob@example.test")).await;
+    let app = build_router(state);
+
+    // Non-numeric ID -> 400 Bad Request immediately (never 502)
+    let bad_id = app
+        .clone()
+        .oneshot(
+            Request::get("/api/tournaments/detail?id=notanumber")
+                .header(header::COOKIE, &cookie)
+                .body(Body::empty())
+                .unwrap(),
+        )
+        .await
+        .unwrap();
+    assert_eq!(bad_id.status(), StatusCode::BAD_REQUEST);
+
+    // Numeric ID where upstream GameApi returns 400 -> mapped cleanly to 400 Bad Request (not 502)
+    let upstream_400 = app
+        .oneshot(
+            Request::get("/api/tournaments/detail?id=99999999999999999999")
+                .header(header::COOKIE, &cookie)
+                .body(Body::empty())
+                .unwrap(),
+        )
+        .await
+        .unwrap();
+    assert_eq!(upstream_400.status(), StatusCode::BAD_REQUEST);
+}
+
+#[tokio::test]
+async fn deck_image_and_oembed_succeed_when_deckapi_emits_null_format_and_nullable_card_fields() {
+    let deck_id = "01960000-0000-7000-8000-000000000077";
+    let mock_decks = Router::new().route(
+        "/api/decks/{id}",
+        get(|Path(id): Path<String>| async move {
+            axum::Json(json!({
+                "id": id,
+                "name": "No-Format Deck",
+                "format": null,
+                "isPublic": true,
+                "user": [],
+                "createdAt": "2026-06-01T12:00:00+00:00",
+                "updatedAt": null,
+                "owner": { "pseudo": "Alice" },
+                "stats": {
+                    "totalCards": 3,
+                    "hero": {
+                        "reference": "ALT_CORE_B_AX_01_C",
+                        "name": null
+                    }
+                },
+                "cards": [
+                    {
+                        "cardReference": "ALT_CORE_B_AX_05_C",
+                        "quantity": 3,
+                        "name": null,
+                        "cardTypeReference": null,
+                        "mainCost": null,
+                        "recallCost": null,
+                        "oceanPower": null,
+                        "mountainPower": null,
+                        "forestPower": null
+                    }
+                ]
+            }))
+        }),
+    );
+    let decks_url = spawn_mock_server(mock_decks).await;
+
+    let state = make_public_state(
+        HashMap::from([("DECKS_API_URL".into(), decks_url)]),
+        HashMap::new(),
+    );
+    let app = build_router(state);
+
+    // 1. GET /api/cards/deck-oembed preserves author_name when format is null
+    let oembed_resp = app
+        .clone()
+        .oneshot(
+            Request::get(format!("/api/cards/deck-oembed?id={deck_id}&lang=en"))
+                .body(Body::empty())
+                .unwrap(),
+        )
+        .await
+        .unwrap();
+    assert_eq!(oembed_resp.status(), StatusCode::OK);
+    let oembed = body_json(oembed_resp).await;
+    assert_eq!(oembed["title"], "No-Format Deck");
+    assert_eq!(oembed["author_name"], "by Alice");
+
+    // 2. GET /api/cards/deck-image returns 200 JPEG (never 500)
+    let img_resp = app
+        .oneshot(
+            Request::get(format!("/api/cards/deck-image?id={deck_id}&lang=en"))
+                .body(Body::empty())
+                .unwrap(),
+        )
+        .await
+        .unwrap();
+    assert_eq!(img_resp.status(), StatusCode::OK);
+    assert_eq!(
+        img_resp
+            .headers()
+            .get(header::CONTENT_TYPE)
+            .and_then(|v| v.to_str().ok()),
+        Some("image/jpeg")
+    );
+    let jpeg = body_bytes(img_resp).await;
+    assert!(
+        jpeg.len() > 3 && jpeg[0] == 0xFF && jpeg[1] == 0xD8 && jpeg[2] == 0xFF,
+        "expected valid JPEG bytes, got {} bytes",
+        jpeg.len()
+    );
+}
+
+#[tokio::test]
+async fn ownership_search_ordering_is_deterministic_across_pages_and_empty_past_last_page() {
+    // SearchApi returns requested Uniques in reverse order to verify BFF sorts deterministically.
+    let mock_search = Router::new().route(
+        "/api/v2/search",
+        post(|Form(form): Form<FormPairs>| async move {
+            let mut refs: Vec<String> = form
+                .into_iter()
+                .filter_map(|(k, v)| (k == "ref[]").then_some(v))
+                .collect();
+            refs.reverse();
+            let cards: Vec<Value> = refs
+                .into_iter()
+                .map(|r| {
+                    json!({
+                        "reference": r,
+                        "name": { "en_US": "Owned Unique" },
+                        "faction": { "code": "AX", "name": "Axiom" },
+                        "set": { "reference": "CORE", "name": "Core" },
+                        "cardType": { "reference": "CHARACTER" },
+                        "mainCost": 2,
+                    })
+                })
+                .collect();
+            axum::Json(json!({ "iter": { "total": cards.len() }, "cards": cards }))
+        }),
+    );
+    let search_url = spawn_mock_server(mock_search).await;
+
+    // Ownership API alternates non-unique order between requests to prove BFF stabilizes pagination.
+    let call_num = Arc::new(AtomicUsize::new(0));
+    let cn = Arc::clone(&call_num);
+    let mock_ownership = Router::new().route(
+        "/api/collection",
+        get(move |uri: axum::http::Uri| {
+            let cn = Arc::clone(&cn);
+            async move {
+                let q = uri.query().unwrap_or("");
+                let is_unfiltered = !q.contains("faction") && !q.contains("rarity");
+                if is_unfiltered {
+                    axum::Json(json!([
+                        { "cardReference": "ALT_CORE_B_AX_09_U_30", "quantity": 1, "isUnique": true },
+                        { "cardReference": "ALT_CORE_B_AX_09_U_10", "quantity": 1, "isUnique": true },
+                        { "cardReference": "ALT_CORE_B_AX_09_U_20", "quantity": 1, "isUnique": true }
+                    ]))
+                } else {
+                    let n = cn.fetch_add(1, Ordering::SeqCst);
+                    let mut commons = vec![
+                        json!({ "cardReference": "ALT_CORE_B_AX_02_C", "quantity": 2, "faction": "AX", "rarity": "COMMON" }),
+                        json!({ "cardReference": "ALT_CORE_B_AX_01_C", "quantity": 3, "faction": "AX", "rarity": "COMMON" }),
+                    ];
+                    if n % 2 == 1 {
+                        commons.reverse();
+                    }
+                    axum::Json(Value::Array(commons))
+                }
+            }
+        }),
+    );
+    let ownership_url = spawn_mock_server(mock_ownership).await;
+
+    let state = make_public_state(
+        HashMap::from([
+            ("KC_URL".into(), "https://auth.example.test".into()),
+            ("KC_REALM".into(), "players".into()),
+            ("KC_CLIENT_ID".into(), "main-site".into()),
+            ("OWNERSHIP_API_URL".into(), ownership_url),
+            ("UNIQUES_API_URL".into(), search_url),
+        ]),
+        HashMap::new(),
+    );
+    let (cookie, _) = seed_session(
+        &state,
+        kc_user_session(21, "sub-owner-page", "owner-page@example.com"),
+    )
+    .await;
+    let app = build_router(state);
+
+    let expected_all = vec![
+        "ALT_CORE_B_AX_01_C",
+        "ALT_CORE_B_AX_02_C",
+        "ALT_CORE_B_AX_09_U_10",
+        "ALT_CORE_B_AX_09_U_20",
+        "ALT_CORE_B_AX_09_U_30",
+    ];
+
+    // Paginate through all 3 pages twice and verify identical, duplicate-free, sorted slices.
+    for _ in 0..2 {
+        let mut collected = Vec::new();
+        for page in 1..=3 {
+            let resp = app
+                .clone()
+                .oneshot(
+                    Request::get(format!(
+                        "/api/cards/ownership-search?faction[]=AX&page={page}&itemsPerPage=2&locale=en"
+                    ))
+                    .header(header::COOKIE, &cookie)
+                    .body(Body::empty())
+                    .unwrap(),
+                )
+                .await
+                .unwrap();
+            assert_eq!(resp.status(), StatusCode::OK);
+            let body = body_json(resp).await;
+            assert_eq!(body["totalItems"], 5);
+            assert_eq!(body["lastPage"], 3);
+            for item in body["member"].as_array().unwrap() {
+                collected.push(item["reference"].as_str().unwrap().to_string());
+            }
+        }
+        assert_eq!(collected, expected_all);
+    }
+
+    // Requesting past lastPage returns empty member (never repeats page 3)
+    let past_end = app
+        .oneshot(
+            Request::get(
+                "/api/cards/ownership-search?faction[]=AX&page=4&itemsPerPage=2&locale=en",
+            )
+            .header(header::COOKIE, &cookie)
+            .body(Body::empty())
+            .unwrap(),
+        )
+        .await
+        .unwrap();
+    assert_eq!(past_end.status(), StatusCode::OK);
+    let past_json = body_json(past_end).await;
+    assert_eq!(past_json["totalItems"], 5);
+    assert_eq!(past_json["lastPage"], 3);
+    assert!(past_json["member"].as_array().unwrap().is_empty());
 }

@@ -234,7 +234,7 @@ pub(super) async fn fetch_deck_json(
     };
     let enc_id = raw_url_encode(deck_id);
     let enc_lang = raw_url_encode(lang);
-    let url = format!("{base}/api/decks/{enc_id}?locale={enc_lang}");
+    let url = format!("{base}/api/decks/{enc_id}?locale={enc_lang}&trackView=false");
 
     let res = if use_auth {
         authed_service_request(state, ctx, Method::GET, &url, None, 4).await
@@ -365,8 +365,16 @@ pub async fn handle_deck_image(
         }
     }
 
-    let Ok(deck) = serde_json::from_value::<DeckInput>(deck_json) else {
-        return deck_image_fail(StatusCode::INTERNAL_SERVER_ERROR, "Image unavailable");
+    let deck = match serde_json::from_value::<DeckInput>(deck_json) {
+        Ok(d) => d,
+        Err(err) => {
+            tracing::warn!(
+                error = %err,
+                deck_id = id,
+                "failed to deserialize DeckApi response into DeckInput"
+            );
+            return deck_image_fail(StatusCode::INTERNAL_SERVER_ERROR, "Image unavailable");
+        }
     };
 
     // Expired cache revalidation fast-path

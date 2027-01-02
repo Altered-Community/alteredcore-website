@@ -5,9 +5,11 @@ import { map } from 'rxjs';
 import { AuthSession } from '../../../core/host/auth-session';
 import { scrollerHeight, scrollerTop } from '../../../core/host/scroller';
 import { CommunityBuildersService } from '../../shared/domain/community-builders.service';
+import { filterLegalityForFormat } from '../../shared/domain/deck-legality';
 import { DeckStore } from '../../shared/domain/deck-store';
 import type { DeckListItem } from '../../shared/domain/deck-view';
 import { visibleFormats } from '../../shared/domain/formats';
+import { FormatsService } from '../../shared/domain/formats.service';
 import { GuestDeckService } from '../../shared/domain/guest-deck.service';
 import { uiLocale } from '../../../core/i18n/locale-state';
 import { AcButton, AcIconButton } from '../../../ui/buttons';
@@ -49,6 +51,7 @@ export class DecksPage {
   private readonly overlay = inject(AcOverlayService);
   private readonly guests = inject(GuestDeckService);
   private readonly store = inject(DeckStore);
+  private readonly formatsService = inject(FormatsService);
   private readonly catalog = inject(DecksCatalogStore);
   protected readonly auth = inject(AuthSession);
   protected readonly bp = inject(AcBreakpointService);
@@ -313,7 +316,8 @@ export class DecksPage {
 
   /** « Non légal » on a deck tile: the deck's rules window, as on the site's decks page. */
   protected showLegality(deck: DeckListItem): void {
-    openLegalityDetails(this.overlay, { format: deck.formatLabel, legality: deck.legality });
+    const legality = filterLegalityForFormat(deck.legality, this.formatsService.rulesFor(deck.format));
+    openLegalityDetails(this.overlay, { format: deck.formatLabel, legality });
   }
 
   protected saveLocalDecks(): void {

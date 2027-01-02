@@ -80,7 +80,7 @@ describe('advanced filters (cards API)', () => {
     expect(p.variations).toEqual(['alt-art', 'promo']);
     expect(p.sets).toContain('EOLECB');
     expect(filterChips(f, 'all').find((c) => c.id === 'altArts')?.label).toBe('Alt arts uniquement');
-    expect(removeChip(f, 'altArts')).toMatchObject({ altArts: 'off', promoSets: [] });
+    expect(removeChip(f, 'altArts', 'all')).toMatchObject({ altArts: 'off', promoSets: [] });
   });
 
   it('searches the support effect on « Toutes les cartes », with its own chip, and edits it in place', () => {
@@ -89,7 +89,7 @@ describe('advanced filters (cards API)', () => {
     expect(toSearchParams(f, null, 1, 36).support).toEqual({ triggers: [432], conditions: [], effects: [] });
     expect(filterChips(f, 'all').map((c) => c.id)).toContain('support');
     expect(filterChips(defaultFilters('all'), 'all').map((c) => c.id)).not.toContain('support');
-    expect(removeChip(f, 'support').support).toEqual(emptySupport());
+    expect(removeChip(f, 'support', 'all').support).toEqual(emptySupport());
     expect(effectAt(f, 'support')).toBe(block);
     expect(withEditedEffect(defaultFilters('all'), 'support', block).support).toBe(block);
     // « Annuler » leaves it as it was; a main effect just added and left empty goes.
@@ -103,7 +103,7 @@ describe('advanced filters (cards API)', () => {
     expect(toSearchParams(f, null, 1, 36).effectText).toBe('piochez une carte');
     expect(toSearchParams(defaultFilters('all'), null, 1, 36).effectText).toBeUndefined();
     expect(filterChips(f, 'all').map((c) => c.id)).toContain('text');
-    expect(removeChip(f, 'text').text).toBe('');
+    expect(removeChip(f, 'text', 'all').text).toBe('');
   });
 });
 
@@ -135,7 +135,7 @@ describe('unified search effects & formats (toSearchParams + buildUnifiedSearchP
     expect(hp.has('effectMode')).toBe(false);
   });
 
-  it('maps q, hero faction, sets, costs and Frontier into unified search params', () => {
+  it('maps q, hero faction, sets, costs and omits unconfigured/bare Frontier format', () => {
     const f = { ...defaultFilters('all'), q: ' kelon ', mainCost: '1-2', recallCost: '4', environment: 'frontier' as const };
     const p = toSearchParams(f, 'AX', 1, 36);
     expect(p).toMatchObject({
@@ -143,7 +143,7 @@ describe('unified search effects & formats (toSearchParams + buildUnifiedSearchP
       factions: ['AX'],
       mainCosts: { kind: 'values', values: [1, 2] },
       recallCosts: { kind: 'values', values: [4] },
-      format: 'frontier',
+      format: undefined,
     });
     const hp = buildUnifiedSearchParams(p);
     expect(hp.get('page')).toBe('1');
@@ -151,15 +151,25 @@ describe('unified search effects & formats (toSearchParams + buildUnifiedSearchP
     expect(hp.get('q')).toBe('kelon');
     expect(hp.getAll('faction[]')).toEqual(['AX']);
     expect(hp.getAll('mainCost[]')).toEqual(['1', '2']);
-    expect(hp.get('format')).toBe('frontier');
+    expect(hp.get('format')).toBeNull();
     expect(toSearchParams(defaultFilters('all'), null, 1, 36).format).toBeUndefined();
+
+    // Even if host config carries legacy bare 'frontier', never emit invalid format=frontier to SearchApi
+    setRuntimeConfigForTests({ uniquesFrontierFormat: 'frontier' });
+    try {
+      const bare = toSearchParams(f, 'AX', 1, 36);
+      expect(bare.format).toBeUndefined();
+      expect(buildUnifiedSearchParams(bare).get('format')).toBeNull();
+    } finally {
+      resetRuntimeConfigForTests();
+    }
   });
 
   it('sends the site\'s current Frontier season id (AlteredCore.uniquesFrontierFormat)', () => {
-    setRuntimeConfigForTests({ uniquesFrontierFormat: 'frontier_s04' });
+    setRuntimeConfigForTests({ uniquesFrontierFormat: 'frontier_s05' });
     try {
       const p = toSearchParams({ ...defaultFilters('all'), environment: 'frontier' as const }, null, 1, 36);
-      expect(buildUnifiedSearchParams(p).get('format')).toBe('frontier_s04');
+      expect(buildUnifiedSearchParams(p).get('format')).toBe('frontier_s05');
     } finally {
       resetRuntimeConfigForTests();
     }
@@ -229,9 +239,9 @@ describe('filter chips', () => {
 
   it('removes one criterion per chip', () => {
     const f = { ...defaultFilters('all'), mainCost: '3', noEffect: true };
-    expect(removeChip(f, 'sets').sets).toEqual([]);
-    expect(removeChip(f, 'mainCost').mainCost).toBe('');
-    expect(removeChip(f, 'noEffect').noEffect).toBe(false);
+    expect(removeChip(f, 'sets', 'all').sets).toEqual([]);
+    expect(removeChip(f, 'mainCost', 'all').mainCost).toBe('');
+    expect(removeChip(f, 'noEffect', 'all').noEffect).toBe(false);
     expect(filterChips(f, 'all').some((c) => c.label === 'Coût main : 3')).toBe(true);
   });
 
@@ -269,7 +279,7 @@ describe('faction filter (card browser)', () => {
     const two = { ...defaultFilters('all'), factions: ['MU', 'OR'] };
     expect(filterChips(two, 'all')[0].label).toBe('2 factions');
     expect(activeFilterCount(two, 'all')).toBe(4);
-    expect(removeChip(two, 'factions').factions).toEqual([]);
+    expect(removeChip(two, 'factions', 'all').factions).toEqual([]);
   });
 
   it('starts with no faction selected', () => {
@@ -327,8 +337,24 @@ describe('numeric validation', () => {
 
   it('omits unsupported noEffect, zero power, artists and collection altArts chips on account tabs', () => {
     const base = { ...defaultFilters('owned'), sets: [], rarities: [], types: [], noEffect: true, zeroPower: true, artists: ['Zero Wen'], altArts: 'with' as const };
-    expect(filterChips(base, 'owned').map((c) => c.id)).toEqual(['altArts']);
+    expect(filterChips(base, 'owned').map((c) => c.id)).toEqual([]);
     expect(filterChips({ ...base }, 'collection').map((c) => c.id)).toEqual([]);
+  });
+
+  it('lists every owned card by default in the digital collection, and shows leaving the alt arts out as the restriction', () => {
+    const browse = defaultFilters('owned', null, true);
+    expect(browse).toMatchObject({ sets: [], altArts: 'with', types: [] });
+    expect(filterChips(browse, 'owned').map((c) => c.id)).toEqual(['rarities']);
+
+    const chip = (altArts: 'off' | 'only') => filterChips({ ...browse, altArts }, 'owned').find((c) => c.id === 'altArts')?.label;
+    expect(chip('off')).toBe('Sans alt arts');
+    expect(chip('only')).toBe('Alt arts uniquement');
+    expect(removeChip({ ...browse, altArts: 'off' }, 'altArts', 'owned').altArts).toBe('with');
+    expect(removeChip({ ...browse, altArts: 'only' }, 'altArts', 'owned').altArts).toBe('with');
+
+    // Re:Builder's « Propriété numérique » tab keeps the main sets' standard prints.
+    expect(defaultFilters('owned')).toMatchObject({ altArts: 'off' });
+    expect(defaultFilters('owned').sets).not.toEqual([]);
   });
 });
 
@@ -362,7 +388,7 @@ describe('search feedback (types, promo editions, zero power, artists)', () => {
     expect([sent('all'), sent('yes'), sent('no')]).toEqual([null, 'true', 'false']);
     expect([uniques('all'), uniques('yes'), uniques('no')]).toEqual([null, 'true', 'false']);
     expect(filterChips({ ...f, outOfFaction: 'no' }, 'all').find((c) => c.id === 'outOfFaction')?.label).toBe('Sans out of faction');
-    expect(removeChip({ ...f, outOfFaction: 'no' }, 'outOfFaction').outOfFaction).toBe('all');
+    expect(removeChip({ ...f, outOfFaction: 'no' }, 'outOfFaction', 'all').outOfFaction).toBe('all');
     expect(filterChips({ ...f, outOfFaction: 'yes' }, 'collection').map((c) => c.id)).toContain('outOfFaction');
     expect(filterChips({ ...f, outOfFaction: 'yes' }, 'favorites').map((c) => c.id)).not.toContain('outOfFaction');
   });
@@ -378,8 +404,8 @@ describe('search feedback (types, promo editions, zero power, artists)', () => {
     const chips = filterChips(f, 'all');
     expect(chips.find((c) => c.id === 'zeroPower')?.label).toBe('Au moins un 0');
     expect(chips.find((c) => c.id === 'artists')?.label).toBe('2 artistes');
-    expect(removeChip(f, 'zeroPower').zeroPower).toBe(false);
-    expect(removeChip(f, 'artists').artists).toEqual([]);
+    expect(removeChip(f, 'zeroPower', 'all').zeroPower).toBe(false);
+    expect(removeChip(f, 'artists', 'all').artists).toEqual([]);
     expect(filterChips(f, 'collection').map((c) => c.id)).not.toContain('zeroPower');
   });
 
@@ -402,8 +428,8 @@ describe('search feedback (types, promo editions, zero power, artists)', () => {
 
     const chipIds = filterChips(f, 'all').map((c) => c.id);
     expect(chipIds).toEqual(expect.arrayContaining(['isErrated', 'costRelation']));
-    expect(removeChip(f, 'isErrated').isErrated).toBe(false);
-    expect(removeChip(f, 'costRelation').costRelation).toBe('');
+    expect(removeChip(f, 'isErrated', 'all').isErrated).toBe(false);
+    expect(removeChip(f, 'costRelation', 'all').costRelation).toBe('');
 
     // Decision 3A: isErrated chip is hidden on account tabs while costRelation remains active on collection/owned.
     expect(filterChips(f, 'collection').map((c) => c.id)).not.toContain('isErrated');
@@ -461,8 +487,8 @@ describe('search feedback (types, promo editions, zero power, artists)', () => {
       const chips = filterChips(f, source, 'frontier');
       expect(chips.find((c) => c.id === 'legalOnly')?.label).toBe('Légales en Frontier');
       expect(activeFilterCount(f, source, 'frontier')).toBe(chips.length);
-      expect(removeChip(f, 'legalOnly').legalOnly).toBe(false);
-      expect(filterChips(removeChip(f, 'legalOnly'), source, 'frontier').some((c) => c.id === 'legalOnly')).toBe(false);
+      expect(removeChip(f, 'legalOnly', 'all').legalOnly).toBe(false);
+      expect(filterChips(removeChip(f, 'legalOnly', 'all'), source, 'frontier').some((c) => c.id === 'legalOnly')).toBe(false);
       // Browse mode (format=null): no legalOnly chip.
       expect(filterChips(f, source, null).some((c) => c.id === 'legalOnly')).toBe(false);
     }

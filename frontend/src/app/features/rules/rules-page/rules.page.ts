@@ -142,25 +142,44 @@ export class RulesPage implements OnDestroy {
     if (!IO) return;
 
     const idSet = new Set<string>(RULES_OBSERVED_IDS);
-    const targets = Array.from(root.querySelectorAll<HTMLElement>('section[id], h3[id]')).filter((el) => idSet.has(el.id));
-    if (!targets.length) return;
+    const headings = Array.from(root.querySelectorAll<HTMLElement>('section[id], h3[id]')).filter((el) => idSet.has(el.id));
+    if (!headings.length) return;
 
-    const visible: Record<string, boolean> = {};
+    // Observe each Day phase's enclosing `.rule-block` (falling back to the heading itself) so
+    // the sub-item remains active while scrolling through the entire phase, not just the <h3>.
+    const observed: { id: string; el: HTMLElement }[] = [];
+    const idByElement = new Map<Element, string>();
+    for (const heading of headings) {
+      const target = heading.tagName === 'H3' ? (heading.closest<HTMLElement>('.rule-block') ?? heading) : heading;
+      if (!idByElement.has(target)) {
+        idByElement.set(target, heading.id);
+        observed.push({ id: heading.id, el: target });
+      }
+    }
+
+    const visible = new Set<string>();
     this.observer = new IO(
       (entries) => {
         for (const e of entries) {
-          visible[e.target.id] = e.isIntersecting;
+          const id = idByElement.get(e.target);
+          if (!id) continue;
+          if (e.isIntersecting) visible.add(id);
+          else visible.delete(id);
         }
-        for (const el of targets) {
-          if (visible[el.id]) {
-            this.activeSection.set(el.id);
-            break;
-          }
+        const active = observed.filter((o) => visible.has(o.id));
+        if (!active.length) return;
+        // Prefer the most specific intersecting target so child `#phase-*` blocks take precedence
+        // over their wrapping `<section id="jour">`.
+        const leaf = active.find(
+          (candidate) => !active.some((other) => other !== candidate && candidate.el.contains(other.el)),
+        );
+        if (leaf) {
+          this.activeSection.set(leaf.id);
         }
       },
-      { rootMargin: '-20% 0px -65% 0px' },
+      { rootMargin: '-76px 0px -65% 0px' },
     );
-    for (const el of targets) {
+    for (const { el } of observed) {
       this.observer.observe(el);
     }
   }

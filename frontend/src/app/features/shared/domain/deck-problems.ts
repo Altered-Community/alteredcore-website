@@ -158,26 +158,31 @@ function rarityProblems(cards: readonly HydratedLine[], hero: DeckHero | null, r
   return out;
 }
 
+function uniqueDisplayName(card: Card): string {
+  const name = nameOf(card);
+  return name === card.reference ? name : `${name} (${card.reference})`;
+}
+
 function allowlistProblems(cards: readonly HydratedLine[], rules: FormatRules): DeckProblem[] {
   return cards
     .filter((l) => rarityOf(l.card) === 'UNIQUE' && !uniqueListed(rules, l.card.reference))
     .map((l) => ({
       code: 'card.unique.notInAllowlist',
       rule: 'frontierUniques',
-      message: $localize`:@@core.problem.allowlist:La carte unique « ${nameOf(l.card)}:card: » ne fait pas partie de la liste autorisée du format ${rules.label}:format:.`,
+      message: $localize`:@@core.problem.allowlist:La carte unique « ${uniqueDisplayName(l.card)}:card: » ne fait pas partie de la liste autorisée du format ${rules.label}:format:.`,
       keys: keysOf([l]),
     }));
 }
 
 /** The rules `deckProblems` checks in this format, in the order of the API's `legalityDetail`. */
-function checkedRules({ limits, uniqueLimitsByHero, uniqueAllowlist, maxFactions }: FormatRules): string[] {
+function checkedRules({ limits, uniqueLimitsByHero, uniqueAllowlist, maxFactions, allowBanned, allowSuspended }: FormatRules): string[] {
   const copies = limits.maxCopiesPerName !== null || limits.maxCopiesPerRarity !== null;
   return [
     'hero',
     'deckSize',
     ...((maxFactions ?? null) !== null ? ['faction'] : []),
-    'bannedCards',
-    'suspendedCards',
+    ...(!allowBanned ? ['bannedCards'] : []),
+    ...(!allowSuspended ? ['suspendedCards'] : []),
     ...(copies ? ['copies'] : []),
     ...(limits.unique !== null || uniqueLimitsByHero ? ['uniqueQuantity'] : []),
     ...(limits.rare !== null ? ['rareQuantity'] : []),

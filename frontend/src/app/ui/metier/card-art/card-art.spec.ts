@@ -1,12 +1,13 @@
 import { TestBed } from '@angular/core/testing';
 import { cardBackUrl } from '../card-art-urls';
 import { DEFAULT_HOST_CONFIG, setHostConfig, type LocalArt } from '../../../core/host/host-config';
-import { AcCardArt, AcViewportLoader } from './card-art';
+import { AcCardArt, AcViewportLoader, resetMissingSourcesForTests } from './card-art';
 
 describe('AcCardArt', () => {
   afterEach(() => {
     TestBed.resetTestingModule();
     setHostConfig(DEFAULT_HOST_CONFIG);
+    resetMissingSourcesForTests();
   });
 
   function showWith(localArt: LocalArt) {
@@ -42,6 +43,41 @@ describe('AcCardArt', () => {
     expect(img()?.getAttribute('src')).toBe('https://cdn.example.test/a.webp');
     img()?.dispatchEvent(new Event('load'));
     expect(keep).toHaveBeenCalledExactlyOnceWith('https://cdn.example.test/a.webp');
+  });
+
+  describe('a source the CDN does not have', () => {
+    const SOURCES = ['https://cdn.example.test/frameless.webp', 'https://cdn.example.test/card.webp', cardBackUrl()];
+    function portrait() {
+      const fixture = TestBed.createComponent(AcCardArt);
+      fixture.componentRef.setInput('reference', 'ALT_CORE_P_AX_01_C');
+      fixture.componentRef.setInput('sources', SOURCES);
+      fixture.componentRef.setInput('eager', true);
+      fixture.detectChanges();
+      const img = () => fixture.nativeElement.querySelector('img') as HTMLImageElement;
+      const answer = (type: 'load' | 'error') => {
+        img().dispatchEvent(new Event(type));
+        fixture.detectChanges();
+      };
+      return { src: () => img().getAttribute('src'), answer };
+    }
+
+    it('is not asked for again by the next portrait once the source after it loaded', () => {
+      const first = portrait();
+      expect(first.src()).toBe(SOURCES[0]);
+      first.answer('error');
+      expect(first.src()).toBe(SOURCES[1]);
+      first.answer('load');
+      expect(portrait().src()).toBe(SOURCES[1]);
+    });
+
+    it('is asked for again when nothing loaded but the card back (offline)', () => {
+      const first = portrait();
+      first.answer('error');
+      first.answer('error');
+      expect(first.src()).toBe(cardBackUrl());
+      first.answer('load');
+      expect(portrait().src()).toBe(SOURCES[0]);
+    });
   });
 
   it('emits imageLoaded and sets hasImage() when a real image URL loads', () => {

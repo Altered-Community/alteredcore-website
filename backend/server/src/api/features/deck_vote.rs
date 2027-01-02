@@ -270,8 +270,8 @@ async fn fill_missing_decks(
 
     for d in &missing {
         let enc_uuid = raw_url_encode(&d.deck_uuid);
-        let url_fr = format!("{base}/api/decks/{enc_uuid}?locale=fr");
-        let url_en = format!("{base}/api/decks/{enc_uuid}?locale=en");
+        let url_fr = format!("{base}/api/decks/{enc_uuid}?locale=fr&trackView=false");
+        let url_en = format!("{base}/api/decks/{enc_uuid}?locale=en&trackView=false");
         let (r_fr, r_en) = tokio::join!(
             http.get(&url_fr).header(header::ACCEPT, "application/json").send(),
             http.get(&url_en).header(header::ACCEPT, "application/json").send()

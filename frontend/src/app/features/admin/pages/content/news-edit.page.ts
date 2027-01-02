@@ -1,4 +1,4 @@
-import { Component, DestroyRef, computed, inject, signal } from '@angular/core';
+import { Component, DestroyRef, ElementRef, afterRenderEffect, computed, inject, signal, viewChild } from '@angular/core';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { ActivatedRoute, Router, RouterLink } from '@angular/router';
 import { firstValueFrom } from 'rxjs';
@@ -41,8 +41,10 @@ export class AdminNewsEditPage implements CanComponentDeactivate {
   private readonly router = inject(Router);
   private readonly destroyRef = inject(DestroyRef);
   private readonly unsaved = useUnsavedChangesGuard(() => this.isDirty());
+  private readonly errorBanner = viewChild<ElementRef<HTMLElement>>('errorBanner');
   private loadSeq = 0;
   private readonly initialSnapshot = signal<string | null>(null);
+  private readonly errorScrollTick = signal(0);
 
   protected readonly id = signal<number | null>(null);
   protected readonly isEdit = computed(() => this.id() !== null);
@@ -103,6 +105,15 @@ export class AdminNewsEditPage implements CanComponentDeactivate {
       this.id.set(editId);
       this.resetForm();
       void this.init(editId);
+    });
+
+    afterRenderEffect(() => {
+      const tick = this.errorScrollTick();
+      const banner = this.errorBanner()?.nativeElement;
+      if (tick > 0 && banner && this.errors().length > 0 && typeof banner.scrollIntoView === 'function') {
+        const reduced = !!banner.ownerDocument.defaultView?.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
+        banner.scrollIntoView({ behavior: reduced ? 'auto' : 'smooth', block: 'start' });
+      }
     });
   }
 
@@ -257,20 +268,29 @@ export class AdminNewsEditPage implements CanComponentDeactivate {
     const validationErrors: string[] = [];
     const titleEn = this.titleEn().trim();
     const titleFr = this.titleFr().trim();
+    const excerptEn = this.excerptEn().trim();
+    const excerptFr = this.excerptFr().trim();
     const contentEn = this.contentEn().trim();
     const contentFr = this.contentFr().trim();
     const youtube = this.youtubeUrl().trim();
 
     if (!titleEn) validationErrors.push($localize`:@@admin.news.errTitleEn:Le titre anglais est requis.`);
+    else if (titleEn.length > 255) validationErrors.push($localize`:@@admin.news.errTitleEnMax:Le titre anglais ne peut pas dépasser 255 caractères.`);
     if (!titleFr) validationErrors.push($localize`:@@admin.news.errTitleFr:Le titre français est requis.`);
+    else if (titleFr.length > 255) validationErrors.push($localize`:@@admin.news.errTitleFrMax:Le titre français ne peut pas dépasser 255 caractères.`);
+    if (excerptEn.length > 500) validationErrors.push($localize`:@@admin.news.errExcerptEnMax:L’extrait anglais ne peut pas dépasser 500 caractères.`);
+    if (excerptFr.length > 500) validationErrors.push($localize`:@@admin.news.errExcerptFrMax:L’extrait français ne peut pas dépasser 500 caractères.`);
     if (!contentEn) validationErrors.push($localize`:@@admin.news.errContentEn:Le contenu anglais est requis.`);
     if (!contentFr) validationErrors.push($localize`:@@admin.news.errContentFr:Le contenu français est requis.`);
     if (youtube && !safeHttpUrl(youtube)) {
       validationErrors.push($localize`:@@admin.news.errYoutube:L’URL YouTube doit être une adresse http(s) valide.`);
+    } else if (youtube.length > 500) {
+      validationErrors.push($localize`:@@admin.news.errYoutubeMax:L’URL YouTube ne peut pas dépasser 500 caractères.`);
     }
 
     if (validationErrors.length > 0) {
       this.errors.set(validationErrors);
+      this.errorScrollTick.update((n) => n + 1);
       return;
     }
 
@@ -278,8 +298,8 @@ export class AdminNewsEditPage implements CanComponentDeactivate {
       categoryId: this.categoryId(),
       titleEn,
       titleFr,
-      excerptEn: this.excerptEn().trim() || null,
-      excerptFr: this.excerptFr().trim() || null,
+      excerptEn: excerptEn || null,
+      excerptFr: excerptFr || null,
       contentEn,
       contentFr,
       image: this.image().trim() || null,
@@ -316,6 +336,7 @@ export class AdminNewsEditPage implements CanComponentDeactivate {
       this.errors.set([
         extractApiError(err, $localize`:@@admin.news.saveError:Impossible d’enregistrer l’actualité.`),
       ]);
+      this.errorScrollTick.update((n) => n + 1);
     } finally {
       this.saving.set(false);
     }

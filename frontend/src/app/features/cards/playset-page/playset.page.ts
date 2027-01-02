@@ -6,6 +6,7 @@ import { AuthService } from '../../../core/auth/auth.service';
 import { SiteBootstrapService } from '../../../core/bootstrap/site-bootstrap.service';
 import { FeatureAccess } from '../../../core/features/feature-access.service';
 import { cardLocale } from '../../../core/i18n/locale-state';
+import { parseSearchFilter } from '../../../core/text-search';
 import { AcButton, AcStepper } from '../../../ui/buttons';
 import { AcFeatureLink } from '../../../ui/feature-link/feature-link';
 import { AcTextValue } from '../../../ui/fields';
@@ -192,6 +193,8 @@ export class PlaysetPage {
   private summaryToken = 0;
   private cardsToken = 0;
   private wasReady = false;
+  /** Cached unfiltered playset pool for accent-insensitive client-side name search (scoped to non-name filters + rev). */
+  private playsetPoolCache: { key: string; cards: PlaysetCard[] } | null = null;
 
   /** Reflects optimistic/confirmed stepper changes on the active page without extra HTTP refreshes. */
   protected readonly displayedCardsSummary = computed<PlaysetCardsSummary | null>(() => {
@@ -325,6 +328,7 @@ export class PlaysetPage {
           this.cardsError.set(false);
           this.baselineExtraByRef.set(new Map());
           this.unconfirmedEdits.clear();
+          this.playsetPoolCache = null;
           this.syncedBaselineBatchId = -1;
         }
       });
@@ -410,14 +414,16 @@ export class PlaysetPage {
     this.cardsLoading.set(true);
     this.cardsError.set(false);
     try {
-      const res = await this.coll.getPlaysetCards({
-        page: this.page(),
-        cardSets: this.selectedSets(),
-        factions: this.selectedFactions(),
-        rarities: this.selectedRarities(),
-        copies: this.selectedCopies(),
-        name: this.nameQuery(),
-      });
+      const nameFilter = parseSearchFilter(this.nameQuery());
+      const res = nameFilter.isEmpty
+        ? await this.coll.getPlaysetCards({
+            page: this.page(),
+            cardSets: this.selectedSets(),
+            factions: this.selectedFactions(),
+            rarities: this.selectedRarities(),
+            copies: this.selectedCopies(),
+          })
+        : await this.searchPlaysetCardsAccentInsensitive(nameFilter);
       if (token !== this.cardsToken) return;
       this.baselineBatchId++;
       this.syncedBaselineBatchId = -1;
@@ -434,6 +440,74 @@ export class PlaysetPage {
     } finally {
       if (token === this.cardsToken) this.cardsLoading.set(false);
     }
+  }
+
+  /**
+   * CollectionApi's `name` query uses ASCII-only `stripos` (so `affame` misses `L'Affamé`).
+   * Load the non-name-filtered pool once per filter scope and fold diacritics/ligatures via `parseSearchFilter`.
+   */
+  private async searchPlaysetCardsAccentInsensitive(
+    filter: ReturnType<typeof parseSearchFilter>,
+  ): Promise<{ cards: PlaysetCard[]; totalItems: number; summary: PlaysetCardsSummary }> {
+    const cardSets = this.selectedSets();
+    const factions = this.selectedFactions();
+    const rarities = this.selectedRarities();
+    const copies = this.selectedCopies();
+    const cacheKey = JSON.stringify([cardLocale(), cardSets, factions, rarities, copies, this.coll.confirmedRevision()]);
+
+    let pool: PlaysetCard[];
+    if (this.playsetPoolCache?.key === cacheKey) {
+      pool = this.playsetPoolCache.cards;
+    } else {
+      const batchSize = 100;
+      const first = await this.coll.getPlaysetCards({
+        page: 1,
+        itemsPerPage: batchSize,
+        cardSets,
+        factions,
+        rarities,
+        copies,
+      });
+      const extraPages = Math.ceil(first.totalItems / batchSize);
+      const rest =
+        extraPages > 1
+          ? await Promise.all(
+              Array.from({ length: extraPages - 1 }, (_, i) =>
+                this.coll.getPlaysetCards({
+                  page: i + 2,
+                  itemsPerPage: batchSize,
+                  cardSets,
+                  factions,
+                  rarities,
+                  copies,
+                }),
+              ),
+            )
+          : [];
+      pool = [...first.cards, ...rest.flatMap((r) => r.cards)];
+      this.playsetPoolCache = { key: cacheKey, cards: pool };
+    }
+
+    const matched = pool.filter((c) => filter.matches(this.cardName(c)));
+    const ownedBuckets: Record<PlaysetCopiesBucket, number> = { '0': 0, '1-2': 0, '3': 0, '4plus': 0 };
+    let totalVersions = 0;
+    let totalOwned = 0;
+    for (const c of matched) {
+      for (const v of c.versions) {
+        totalVersions++;
+        totalOwned += v.owned;
+        ownedBuckets[copiesBucketOf(v.owned)]++;
+      }
+    }
+
+    const pageSize = 30;
+    const clampedPage = Math.max(1, Math.min(Math.max(1, Math.ceil(matched.length / pageSize)), this.page()));
+    const start = (clampedPage - 1) * pageSize;
+    return {
+      cards: matched.slice(start, start + pageSize),
+      totalItems: matched.length,
+      summary: { totalVersions, totalOwned, ownedBuckets },
+    };
   }
 
   protected toggleDashboardRarity(code: string): void {

@@ -35,7 +35,7 @@ describe('DeckStore (guest mode)', () => {
 
   beforeEach(() => {
     localStorage.clear();
-    setRuntimeConfigForTests({ services: { decks: '/api/v1/services/decks', cards: '', uniques: '' } });
+    setRuntimeConfigForTests({ services: { decks: '/api/v1/services/decks', cardApi: '', uniques: '' } });
     TestBed.configureTestingModule({ providers: [provideHttpClient(), provideHttpClientTesting()] });
     store = TestBed.inject(DeckStore);
     http = TestBed.inject(HttpTestingController);
@@ -282,12 +282,21 @@ describe('DeckStore (guest mode)', () => {
     expect(store.opening()).toBe(false);
   });
 
-  it('shows a login hint for private decks', async () => {
-    store.load('private-id');
+  it('distinguishes 401 (sign-in required) from 403 (private deck) messages', async () => {
+    store.load('private-guest');
     TestBed.tick();
-    http.expectOne((r) => r.url.endsWith('/api/decks/private-id')).flush({}, { status: 401, statusText: 'Unauthorized' });
+    http.expectOne((r) => r.url.endsWith('/api/decks/private-guest')).flush({}, { status: 401, statusText: 'Unauthorized' });
     await settle();
-    expect(store.error()).toContain('privé');
+    expect(store.loadError()).toBe('private');
+    expect(store.error()).toBe('Ce deck est privé : connexion requise.');
+    expect(store.loading()).toBe(false);
+
+    store.load('private-other');
+    TestBed.tick();
+    http.expectOne((r) => r.url.endsWith('/api/decks/private-other')).flush({}, { status: 403, statusText: 'Forbidden' });
+    await settle();
+    expect(store.loadError()).toBe('private');
+    expect(store.error()).toBe('Ce deck est privé.');
     expect(store.loading()).toBe(false);
   });
 
@@ -381,7 +390,7 @@ describe('DeckStore (signed in)', () => {
 
   beforeEach(async () => {
     localStorage.clear();
-    setRuntimeConfigForTests({ services: { decks: '/api/v1/services/decks', cards: '', uniques: '' } });
+    setRuntimeConfigForTests({ services: { decks: '/api/v1/services/decks', cardApi: '', uniques: '' } });
     session = new SignedIn();
     TestBed.configureTestingModule({ providers: [provideHttpClient(), provideHttpClientTesting(), { provide: AuthSession, useValue: session }] });
     store = TestBed.inject(DeckStore);
@@ -726,7 +735,7 @@ describe('DeckStore.createDeck (signed in)', () => {
 
   beforeEach(() => {
     localStorage.clear();
-    setRuntimeConfigForTests({ services: { decks: '/api/v1/services/decks', cards: '', uniques: '' } });
+    setRuntimeConfigForTests({ services: { decks: '/api/v1/services/decks', cardApi: '', uniques: '' } });
     asked = [];
     choices = [];
     const prompt: DeckCreateFailurePrompt = {
@@ -808,7 +817,7 @@ describe('DeckStore.moveToAccount (signed in)', () => {
 
   beforeEach(() => {
     localStorage.clear();
-    setRuntimeConfigForTests({ services: { decks: '/api/v1/services/decks', cards: '', uniques: '' } });
+    setRuntimeConfigForTests({ services: { decks: '/api/v1/services/decks', cardApi: '', uniques: '' } });
     session = new SignedIn();
     TestBed.configureTestingModule({ providers: [provideHttpClient(), provideHttpClientTesting(), { provide: AuthSession, useValue: session }] });
     store = TestBed.inject(DeckStore);
@@ -975,7 +984,7 @@ describe('DeckStore (signed in, deck prints)', () => {
 
   function setup() {
     localStorage.clear();
-    setRuntimeConfigForTests({ services: { decks: '/api/v1/services/decks', cards: '', uniques: '' } });
+    setRuntimeConfigForTests({ services: { decks: '/api/v1/services/decks', cardApi: '', uniques: '' } });
     TestBed.configureTestingModule({ providers: [provideHttpClient(), provideHttpClientTesting(), { provide: AuthSession, useValue: new SignedIn() }] });
     const store = TestBed.inject(DeckStore);
     const http = TestBed.inject(HttpTestingController);

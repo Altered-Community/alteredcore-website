@@ -2,6 +2,7 @@ pub mod health;
 pub mod pwa;
 pub mod rss;
 pub mod security;
+pub mod seo_files;
 pub mod spa;
 pub mod static_files;
 
@@ -55,6 +56,9 @@ pub fn web_router() -> Router<Arc<HostState>> {
         .route("/manifest.webmanifest", get(pwa::web_manifest))
         .route("/pages/rss", get(rss::rss_feed))
         .route("/pages/rss.php", get(rss::rss_feed))
+        // Crawler directives & sitemap
+        .route("/robots.txt", get(seo_files::robots_txt))
+        .route("/sitemap.xml", get(seo_files::sitemap_xml))
         // Legacy rules plugin asset path redirect (301 to /assets/rules/*)
         .route("/plugins/rules/assets/{*rest}", get(legacy_rules_assets_redirect))
         // Static files

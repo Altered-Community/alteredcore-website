@@ -26,7 +26,7 @@ describe('TierListPage', () => {
     setRuntimeConfigForTests({
       lang: 'fr',
       uiLang: 'fr',
-      services: { cards: 'https://cards.example', cdn: 'https://cdn.example' },
+      services: { cardApi: 'https://cards.example', cdn: 'https://cdn.example' },
     });
   });
 

@@ -8,7 +8,7 @@ describe('HostService', () => {
 
   it('works without a site: the public card services, no account service', () => {
     const host = TestBed.inject(HostService);
-    expect(host.cardsApiUrl()).toBe('https://cards.alteredcore.org');
+    expect(host.cardApiUrl()).toBe('https://cardapi.altered.re');
     expect(host.decksApiUrl()).toBe('');
     expect(host.collectionApiUrl()).toBe('');
     expect(host.siteUrl('api/x')).toBe('/api/x');

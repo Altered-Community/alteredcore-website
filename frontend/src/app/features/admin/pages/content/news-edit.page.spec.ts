@@ -322,4 +322,67 @@ describe('AdminNewsEditPage', () => {
     expect(canLeaveDuringNav).toBe(true);
     expect(overlay.open).toHaveBeenCalledTimes(2);
   });
+
+  it('sets maxlength=255 on titles and scrolls the error alert into view on validation and save failures', async () => {
+    const origScrollIntoView = Element.prototype.scrollIntoView;
+    const scrollIntoViewSpy = vi.fn();
+    Element.prototype.scrollIntoView = scrollIntoViewSpy;
+
+    const api = {
+      listCategories: vi.fn().mockResolvedValue({ items: CATEGORIES }),
+      getNews: vi.fn().mockResolvedValue({ item: NEWS_TEN }),
+      createNews: vi.fn().mockRejectedValue({ error: { error: 'Selected category does not exist.' } }),
+      updateNews: vi.fn(),
+      listShortcodes: vi.fn().mockResolvedValue({ shortcodes: [] }),
+    };
+
+    TestBed.configureTestingModule({
+      imports: [AdminNewsEditPage],
+      providers: [
+        provideRouter([]),
+        { provide: AdminApiService, useValue: api },
+        { provide: AdminSessionService, useValue: createSessionStub() },
+        { provide: AcOverlayService, useValue: { open: vi.fn() } },
+        { provide: SiteBootstrapService, useValue: { siteUrl: (p: string) => p } },
+        { provide: AdminShortcodeRegistry, useValue: { getShortcodes: vi.fn().mockResolvedValue([]) } },
+        { provide: ActivatedRoute, useValue: { paramMap: of(convertToParamMap({})) } },
+      ],
+    });
+
+    const fixture = TestBed.createComponent(AdminNewsEditPage);
+    try {
+      await flush(fixture);
+      const el = fixture.nativeElement as HTMLElement;
+      const titleEn = el.querySelector<HTMLInputElement>('#news-title-en')!;
+      const titleFr = el.querySelector<HTMLInputElement>('#news-title-fr')!;
+      expect(titleEn.getAttribute('maxlength')).toBe('255');
+      expect(titleFr.getAttribute('maxlength')).toBe('255');
+
+      // Overlong title triggers client validation and scrolls error alert into view
+      setField(titleEn, 'A'.repeat(260));
+      setField(titleFr, 'Titre FR');
+      el.querySelector<HTMLFormElement>('form')!.dispatchEvent(new Event('submit'));
+      await flush(fixture);
+
+      expect(api.createNews).not.toHaveBeenCalled();
+      expect(el.querySelector('[role="alert"]')?.textContent).toContain('255');
+      expect(scrollIntoViewSpy).toHaveBeenCalled();
+
+      // Server failure also scrolls error alert into view
+      scrollIntoViewSpy.mockClear();
+      setField(titleEn, 'Valid Title');
+      const cmp = fixture.componentInstance as unknown as { contentEn: { set(v: string): void }; contentFr: { set(v: string): void } };
+      cmp.contentEn.set('<p>Body EN</p>');
+      cmp.contentFr.set('<p>Body FR</p>');
+      el.querySelector<HTMLFormElement>('form')!.dispatchEvent(new Event('submit'));
+      await flush(fixture);
+
+      expect(api.createNews).toHaveBeenCalledTimes(1);
+      expect(el.querySelector('[role="alert"]')?.textContent).toContain('Selected category does not exist.');
+      expect(scrollIntoViewSpy).toHaveBeenCalled();
+    } finally {
+      fixture.destroy();
+      Element.prototype.scrollIntoView = origScrollIntoView;
+    }
+  });
 });

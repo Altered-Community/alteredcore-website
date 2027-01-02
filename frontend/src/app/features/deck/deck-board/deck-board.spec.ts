@@ -32,6 +32,7 @@ interface Harness {
 describe('DeckBoard', () => {
   function setup(opts: { editable: boolean; steppersShown: boolean; lines: HydratedLine[]; warnings?: ReadonlyMap<string, string> }) {
     const lines = signal<HydratedLine[]>(opts.lines);
+    const editable = signal(opts.editable);
     const setQuantity = vi.fn();
     const setFamilyQuantity = vi.fn();
     const overlayOpen = vi.fn();
@@ -47,7 +48,7 @@ describe('DeckBoard', () => {
             opening: signal(false),
             lines,
             steppersShown: signal(opts.steppersShown),
-            editable: signal(opts.editable),
+            editable,
             legality: signal(UNKNOWN_LEGALITY),
             cardIssues: () => new Map(),
             quantities: computed(() => new Map(lines().map((l) => [l.card.reference, l.quantity]))),
@@ -77,6 +78,7 @@ describe('DeckBoard', () => {
     return {
       fixture,
       lines,
+      editable,
       setQuantity,
       setFamilyQuantity,
       overlayOpen,
@@ -117,6 +119,28 @@ describe('DeckBoard', () => {
     expect(overlayOpen).toHaveBeenCalledTimes(1);
     const config = overlayOpen.mock.calls[0][1] as { data: { quantity?: unknown } };
     expect(config.data.quantity).toBeUndefined();
+  });
+
+  it('shows the steppers but refuses their clicks until the owner is known, rather than show a count nobody keeps', () => {
+    const { fixture, editable, setQuantity, setFamilyQuantity } = setup({
+      editable: false,
+      steppersShown: true,
+      lines: [{ card: baseCard, quantity: 2 }],
+    });
+    const el = fixture.nativeElement as HTMLElement;
+    const dec = el.querySelector<HTMLButtonElement>('ac-stepper .dec')!;
+    expect(dec.getAttribute('aria-disabled')).toBe('true');
+    dec.click();
+    fixture.detectChanges();
+    expect(setQuantity).not.toHaveBeenCalled();
+    expect(setFamilyQuantity).not.toHaveBeenCalled();
+    expect(el.querySelector('ac-stepper .value')!.textContent!.trim()).toBe('2');
+
+    editable.set(true);
+    fixture.detectChanges();
+    expect(dec.getAttribute('aria-disabled')).toBe('false');
+    dec.click();
+    expect(setFamilyQuantity).toHaveBeenCalledWith(baseCard, 1);
   });
 
   it('ignores setQuantity when readonly input is true (WND-002)', () => {

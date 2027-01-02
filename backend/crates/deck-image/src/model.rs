@@ -1,5 +1,15 @@
-use serde::{Deserialize, Serialize};
+use serde::{Deserialize, Deserializer, Serialize};
 use std::collections::HashMap;
+
+/// Deserialize an explicit JSON `null` (or missing field when paired with `#[serde(default)]`) as
+/// `T::default()`, matching upstream APIs (e.g. DeckApi) that serialize nullable fields as `null`.
+fn deserialize_null_default<'de, D, T>(deserializer: D) -> Result<T, D::Error>
+where
+    T: Default + Deserialize<'de>,
+    D: Deserializer<'de>,
+{
+    Ok(Option::<T>::deserialize(deserializer)?.unwrap_or_default())
+}
 
 /// A string that may come either as a plain string or a locale map (`{"en": "...", "fr": "..."}`
 /// or `{"en_US": "...", "fr_FR": "..."}`).
@@ -76,9 +86,17 @@ fn full_locale_key(lang: &str) -> &'static str {
 /// Community image metadata tracked per card/hero reference.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub struct CardImageMeta {
-    #[serde(rename = "hasCommunityImages", default)]
+    #[serde(
+        rename = "hasCommunityImages",
+        default,
+        deserialize_with = "deserialize_null_default"
+    )]
     pub has_community_images: bool,
-    #[serde(rename = "imageVersion", default)]
+    #[serde(
+        rename = "imageVersion",
+        default,
+        deserialize_with = "deserialize_null_default"
+    )]
     pub image_version: u32,
 }
 
@@ -88,11 +106,15 @@ pub struct CardImageMeta {
 pub struct DeckInput {
     #[serde(default)]
     pub id: Option<String>,
-    #[serde(default)]
+    #[serde(default, deserialize_with = "deserialize_null_default")]
     pub name: String,
-    #[serde(default)]
+    #[serde(default, deserialize_with = "deserialize_null_default")]
     pub format: String,
-    #[serde(rename = "isPublic", default)]
+    #[serde(
+        rename = "isPublic",
+        default,
+        deserialize_with = "deserialize_null_default"
+    )]
     pub is_public: bool,
     #[serde(rename = "updatedAt", default)]
     pub updated_at: Option<String>,
@@ -104,7 +126,7 @@ pub struct DeckInput {
     pub user: Option<DeckLegacyUser>,
     #[serde(default)]
     pub stats: Option<DeckStatsInput>,
-    #[serde(default)]
+    #[serde(default, deserialize_with = "deserialize_null_default")]
     pub cards: Vec<DeckCardInput>,
 }
 
@@ -128,9 +150,9 @@ pub struct DeckStatsInput {
 
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
 pub struct DeckHeroInput {
-    #[serde(default)]
+    #[serde(default, deserialize_with = "deserialize_null_default")]
     pub reference: String,
-    #[serde(default)]
+    #[serde(default, deserialize_with = "deserialize_null_default")]
     pub name: String,
     #[serde(rename = "hasCommunityImages", default)]
     pub has_community_images: Option<bool>,
@@ -140,13 +162,21 @@ pub struct DeckHeroInput {
 
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
 pub struct DeckCardInput {
-    #[serde(rename = "cardReference", default)]
+    #[serde(
+        rename = "cardReference",
+        default,
+        deserialize_with = "deserialize_null_default"
+    )]
     pub card_reference: String,
-    #[serde(default)]
+    #[serde(default, deserialize_with = "deserialize_null_default")]
     pub quantity: u32,
-    #[serde(default)]
+    #[serde(default, deserialize_with = "deserialize_null_default")]
     pub name: String,
-    #[serde(rename = "cardTypeReference", default)]
+    #[serde(
+        rename = "cardTypeReference",
+        default,
+        deserialize_with = "deserialize_null_default"
+    )]
     pub card_type_reference: String,
     #[serde(rename = "mainCost", default)]
     pub main_cost: Option<i32>,
@@ -197,13 +227,17 @@ impl EchoEffectField {
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
 pub struct UniqueCardData {
     pub reference: String,
-    #[serde(default)]
+    #[serde(default, deserialize_with = "deserialize_null_default")]
     pub name: LocalizedText,
     #[serde(default)]
     pub faction: Option<UniqueFactionInfo>,
     #[serde(rename = "cardType", default)]
     pub card_type: Option<UniqueNamedField>,
-    #[serde(rename = "cardSubTypes", default)]
+    #[serde(
+        rename = "cardSubTypes",
+        default,
+        deserialize_with = "deserialize_null_default"
+    )]
     pub card_sub_types: Vec<UniqueNamedField>,
     #[serde(rename = "mainCost", default)]
     pub main_cost: Option<i32>,
@@ -225,7 +259,7 @@ pub struct UniqueCardData {
     pub collector_number_formatted_id: Option<String>,
     #[serde(default)]
     pub set: Option<UniqueSetInfo>,
-    #[serde(default)]
+    #[serde(default, deserialize_with = "deserialize_null_default")]
     pub artists: Vec<UniqueArtistInfo>,
     #[serde(rename = "hasCommunityImages", default)]
     pub has_community_images: Option<bool>,
@@ -235,13 +269,13 @@ pub struct UniqueCardData {
 
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
 pub struct UniqueFactionInfo {
-    #[serde(default)]
+    #[serde(default, deserialize_with = "deserialize_null_default")]
     pub code: String,
 }
 
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
 pub struct UniqueNamedField {
-    #[serde(default)]
+    #[serde(default, deserialize_with = "deserialize_null_default")]
     pub name: LocalizedText,
 }
 
@@ -257,13 +291,13 @@ pub struct UniqueDisplayPowers {
 
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
 pub struct UniqueSetInfo {
-    #[serde(default)]
+    #[serde(default, deserialize_with = "deserialize_null_default")]
     pub code: String,
 }
 
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
 pub struct UniqueArtistInfo {
-    #[serde(default)]
+    #[serde(default, deserialize_with = "deserialize_null_default")]
     pub name: String,
 }
 

@@ -776,3 +776,189 @@ async fn events_state_resolves_frontier_logo_file_and_brand_filenames() {
         Some("/uploads/p_reunion-events/brands/legacy_frontier.png")
     );
 }
+
+#[tokio::test]
+async fn admin_bff_sanitizes_internal_container_urls_and_upstream_errors() {
+    // Bind and drop an ephemeral loopback port so connections fail immediately with connection refused.
+    let closed_port = {
+        let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+        listener.local_addr().unwrap().port()
+    };
+    let unreachable_url = format!("http://127.0.0.1:{closed_port}");
+
+    // 1. Uniques format redacts internal S3 manifestUrl & sanitizes DeckApi transport errors
+    let h_internal = TestHarness::new(
+        HashMap::from([
+            (
+                "FORMATS_MANIFEST_URL".into(),
+                "http://altered-s3:8333/altered-reunion-formats/manifest.json".into(),
+            ),
+            ("DECKS_API_URL".into(), unreachable_url.clone()),
+            ("DECKS_API_MAINTENANCE_KEY".into(), "maint-secret".into()),
+            ("TOURNAMENTS_API_URL".into(), "http://altered-gameapi:8080".into()),
+            ("TOURNAMENTS_API_KEY".into(), "gameapi-secret".into()),
+            ("TRANSLATE_URL".into(), unreachable_url.clone()),
+        ]),
+        HashMap::new(),
+    )
+    .await;
+
+    let uf_get = read_json(
+        h_internal
+            .admin_get("/api/v1/admin/features/cards/uniques-format")
+            .await,
+    )
+    .await;
+    assert!(
+        uf_get["manifestUrl"].is_null(),
+        "internal S3 manifest URL must not be leaked: {uf_get}"
+    );
+    assert!(
+        !uf_get.to_string().contains("altered-s3"),
+        "response must not mention internal container host: {uf_get}"
+    );
+
+    let uf_save = h_internal
+        .admin_json_req(
+            Method::PUT,
+            "/api/v1/admin/features/cards/uniques-format",
+            json!({ "formatId": "s2026" }),
+        )
+        .await;
+    assert_eq!(uf_save.status(), StatusCode::OK);
+    let uf_save_json = read_json(uf_save).await;
+    assert_eq!(uf_save_json["deckApi"]["ok"], false);
+    assert_eq!(uf_save_json["deckApi"]["error"], "Unable to reach DeckApi.");
+    assert!(
+        !uf_save_json.to_string().contains(&closed_port.to_string()),
+        "deckApi.error must not leak internal host/port: {uf_save_json}"
+    );
+
+    // 2. Tournament settings hides env-managed TOURNAMENTS_API_URL (never leaks altered-gameapi)
+    let tr_settings = read_json(
+        h_internal
+            .admin_get("/api/v1/admin/features/tournaments/settings")
+            .await,
+    )
+    .await;
+    assert_eq!(tr_settings["apiUrl"], "");
+    assert_eq!(tr_settings["apiUrlManagedByConfig"], true);
+    assert!(
+        !tr_settings.to_string().contains("altered-gameapi"),
+        "tournament settings must not leak internal TOURNAMENTS_API_URL: {tr_settings}"
+    );
+
+    // 3. LibreTranslate transport error does not leak internal URL
+    let tr_fail = h_internal
+        .admin_json_req(
+            Method::POST,
+            "/api/v1/admin/translate",
+            json!({ "content": "<p>Hello</p>", "source": "en", "target": "fr" }),
+        )
+        .await;
+    assert_eq!(tr_fail.status(), StatusCode::BAD_GATEWAY);
+    let tr_fail_json = read_json(tr_fail).await;
+    assert!(
+        !tr_fail_json.to_string().contains(&closed_port.to_string()),
+        "translate error must not leak internal URL: {tr_fail_json}"
+    );
+
+    // 4. Explicit FORMATS_MANIFEST_PUBLIC_URL override is returned to the admin UI
+    let h_public = TestHarness::new(
+        HashMap::from([
+            (
+                "FORMATS_MANIFEST_URL".into(),
+                "http://altered-s3:8333/altered-reunion-formats/manifest.json".into(),
+            ),
+            (
+                "FORMATS_MANIFEST_PUBLIC_URL".into(),
+                "https://formats.altered.local.gd/manifest.json".into(),
+            ),
+        ]),
+        HashMap::new(),
+    )
+    .await;
+    let uf_pub = read_json(
+        h_public
+            .admin_get("/api/v1/admin/features/cards/uniques-format")
+            .await,
+    )
+    .await;
+    assert_eq!(
+        uf_pub["manifestUrl"],
+        "https://formats.altered.local.gd/manifest.json"
+    );
+
+    // 5. Card Referential JSON proxy, multipart upload, & source-art sanitize reqwest::Error
+    let h_cardapi = TestHarness::new(
+        HashMap::from([
+            ("CARDAPI_URL".into(), unreachable_url.clone()),
+            ("CARDAPI_ADMIN_KEY".into(), "cardapi-key".into()),
+        ]),
+        HashMap::new(),
+    )
+    .await;
+
+    let proxy_resp = h_cardapi
+        .admin_get("/api/card-referential/cardapi?path=/api/families")
+        .await;
+    assert_eq!(proxy_resp.status(), StatusCode::BAD_GATEWAY);
+    let proxy_json = read_json(proxy_resp).await;
+    assert_eq!(proxy_json["error"], "cardapi_unreachable");
+    assert_eq!(proxy_json["detail"], "Unable to reach CardApi");
+    assert!(
+        !proxy_json.to_string().contains(&closed_port.to_string()),
+        "card-referential proxy must not leak internal URL: {proxy_json}"
+    );
+
+    let source_art_resp = h_cardapi
+        .admin_get("/api/card-referential/source-art?reference=ALT_CORE_B_AX_01_C")
+        .await;
+    assert_eq!(source_art_resp.status(), StatusCode::BAD_GATEWAY);
+    let source_art_json = read_json(source_art_resp).await;
+    assert_eq!(source_art_json["error"], "cardapi_unreachable");
+    assert_eq!(source_art_json["detail"], "Unable to reach CardApi");
+    assert!(
+        !source_art_json.to_string().contains(&closed_port.to_string()),
+        "source-art error must not leak internal URL: {source_art_json}"
+    );
+
+    // Multipart upload path (`send_cardapi_multipart`) also sanitizes reqwest::Error
+    let boundary = "----ACTestBoundary7MA4YWxkTrZu0gW";
+    let svg_body = format!(
+        "--{boundary}\r\n\
+         Content-Disposition: form-data; name=\"reference\"\r\n\r\n\
+         CORE\r\n\
+         --{boundary}\r\n\
+         Content-Disposition: form-data; name=\"file\"; filename=\"logo.svg\"\r\n\
+         Content-Type: image/svg+xml\r\n\r\n\
+         <svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 10 10\"></svg>\r\n\
+         --{boundary}--\r\n"
+    );
+    let upload_resp = h_cardapi
+        .app
+        .clone()
+        .oneshot(
+            Request::builder()
+                .method(Method::POST)
+                .uri("/api/card-referential/upload-logo?reference=CORE")
+                .header(header::COOKIE, &h_cardapi.session_cookie)
+                .header("x-csrf-token", &h_cardapi.csrf_token)
+                .header(
+                    header::CONTENT_TYPE,
+                    format!("multipart/form-data; boundary={boundary}"),
+                )
+                .body(Body::from(svg_body))
+                .unwrap(),
+        )
+        .await
+        .unwrap();
+    assert_eq!(upload_resp.status(), StatusCode::BAD_GATEWAY);
+    let upload_json = read_json(upload_resp).await;
+    assert_eq!(upload_json["error"], "cardapi_unreachable");
+    assert_eq!(upload_json["detail"], "Unable to reach CardApi");
+    assert!(
+        !upload_json.to_string().contains(&closed_port.to_string()),
+        "multipart error must not leak internal URL: {upload_json}"
+    );
+}

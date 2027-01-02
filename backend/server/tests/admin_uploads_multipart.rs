@@ -10,8 +10,8 @@ use tempfile::TempDir;
 use tower::ServiceExt;
 
 use alteredcore_server::api::admin::{
-    ADMIN_UPLOAD_IMAGE_EXTS, group_exceeds_caller, is_safe_http_url, is_safe_url,
-    safe_unlink_upload, slugify, validate_svg_upload, validate_upload_path,
+    ADMIN_UPLOAD_IMAGE_EXTS, escape_like_pattern, group_exceeds_caller, is_safe_http_url,
+    is_safe_url, safe_unlink_upload, slugify, validate_svg_upload, validate_upload_path,
 };
 use alteredcore_server::auth::rbac::UserGroup;
 use common::{MultipartPart, TestHarness, make_test_png, read_json};
@@ -46,8 +46,39 @@ async fn admin_media_library_uploads_svg_security_and_editor_upload() {
         );
     }
 
-    // Upload valid PNG -> converted to .webp on disk
     let png = make_test_png(32, 24);
+
+    // Upload to a nonexistent custom folder -> rejected 404 without creating the folder on disk
+    let missing_folder_png = h
+        .admin_multipart(
+            Method::POST,
+            "/api/v1/admin/media/files",
+            vec![
+                MultipartPart::text("folder", "nonexistent-custom"),
+                MultipartPart::file("file", "hero.png", "image/png", png.clone()),
+            ],
+        )
+        .await;
+    assert_eq!(missing_folder_png.status(), StatusCode::NOT_FOUND);
+    assert!(
+        !h.state.config.uploads_dir.join("nonexistent-custom").exists(),
+        "must not auto-create nonexistent custom media folder"
+    );
+
+    // Upload to default built-in `general` folder succeeds even before directory exists on disk
+    let general_png = h
+        .admin_multipart(
+            Method::POST,
+            "/api/v1/admin/media/files",
+            vec![
+                MultipartPart::text("folder", "general"),
+                MultipartPart::file("file", "default.png", "image/png", png.clone()),
+            ],
+        )
+        .await;
+    assert_eq!(general_png.status(), StatusCode::CREATED);
+
+    // Upload valid PNG -> converted to .webp on disk
     let up_png = h
         .admin_multipart(
             Method::POST,
@@ -187,6 +218,10 @@ fn admin_security_helpers_parity() {
     // Slugify
     assert_eq!(slugify("Hello, World! 2026"), "hello-world-2026");
     assert_eq!(slugify("  ---A__B---  "), "a-b");
+
+    // SQL LIKE wildcard escaping
+    assert_eq!(escape_like_pattern("100%_test\\path"), r"100\%\_test\\path");
+    assert_eq!(escape_like_pattern("plain-query"), "plain-query");
 
     // URL safety
     assert!(is_safe_http_url("https://altered.gg/decks"));

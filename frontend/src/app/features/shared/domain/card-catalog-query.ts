@@ -3,7 +3,7 @@ import type { SiteLang } from '../../../core/i18n/locale-state';
 import { siteLocale } from '../../../core/i18n/locale-state';
 import { looksLikeCollectorNumber } from './card-suggestions';
 import type { Card, CardOrder, CardSearchParams, EffectFilterBlock } from './models';
-import { encodeLegacyStat, encodeUnifiedStat } from './numeric-filter';
+import { encodeUnifiedStat } from './numeric-filter';
 
 export type AbilityKind = 'triggers' | 'conditions' | 'effects';
 
@@ -193,64 +193,4 @@ function covers(a: EffectFilterBlock, b: EffectFilterBlock): boolean {
 /** `matchCount` of each effect block when nested/identical blocks require distinct matching abilities. */
 export function effectMatchCounts(effects: readonly EffectFilterBlock[]): number[] {
   return effects.map((e, i) => Math.min(MAX_MATCH_COUNT, 1 + effects.filter((o, j) => j !== i && covers(e, o)).length));
-}
-
-// ── Legacy `/api/cards` fallback query builder ───────────────────────────────
-
-const LEGACY_TIE_BREAK: [string, string][] = [['order[setDate]', 'desc'], ['order[collectorNumberFormatedId]', 'asc']];
-
-const LEGACY_ORDER_PARAM: Record<string, [string, string][]> = {
-  'setDate-desc': [['order[setDate]', 'desc'], ['order[cardNumber]', 'asc'], ['order[collectorNumberFormatedId]', 'asc']],
-  'setDate-asc': [['order[setDate]', 'asc'], ['order[cardNumber]', 'asc'], ['order[collectorNumberFormatedId]', 'asc']],
-  'name-asc': [['order[name]', 'asc'], ...LEGACY_TIE_BREAK],
-  'name-desc': [['order[name]', 'desc'], ...LEGACY_TIE_BREAK],
-  'number-asc': [['order[cardNumber]', 'asc'], ['order[collectorNumberFormatedId]', 'asc']],
-  'number-desc': [['order[cardNumber]', 'desc'], ['order[collectorNumberFormatedId]', 'asc']],
-  'collector-asc': [['order[collectorNumberFormatedId]', 'asc']],
-  'collector-desc': [['order[collectorNumberFormatedId]', 'desc']],
-  ...Object.fromEntries(
-    ['mainCost', 'recallCost', 'forestPower', 'mountainPower', 'oceanPower'].flatMap((field) =>
-      (['asc', 'desc'] as const).map((dir) => [`${field}-${dir}`, [[`order[${field}]`, dir], ...LEGACY_TIE_BREAK]]),
-    ),
-  ),
-};
-
-export function buildLegacyCardsSearchParams(params: CardSearchParams): HttpParams {
-  let hp = new HttpParams()
-    .set('page', String(params.page ?? 1))
-    .set('itemsPerPage', String(params.itemsPerPage ?? 24));
-
-  if (params.locale) hp = hp.set('locale', params.locale);
-
-  const q = params.q?.trim();
-  if (q) {
-    hp = /^(?:ALT|FAN)_[A-Z0-9_]+$/i.test(q) ? hp.set('reference', q.toUpperCase()) : hp.set('name', q);
-  }
-
-  const factions = params.factions ?? [];
-  if (factions.length === 1) hp = hp.set('faction.code', factions[0]);
-  else for (const code of factions) hp = hp.append('faction.code[]', code);
-
-  for (const t of params.types ?? []) hp = hp.append('cardType[]', t);
-  for (const r of params.rarities ?? []) hp = hp.append('rarity[]', r);
-  for (const s of params.sets ?? []) hp = hp.append('set.reference[]', s);
-  for (const v of params.variations ?? ['standard']) hp = hp.append('variation[]', v);
-  hp = encodeLegacyStat(hp, 'mainCost', params.mainCosts);
-  hp = encodeLegacyStat(hp, 'recallCost', params.recallCosts);
-  hp = encodeLegacyStat(hp, 'forestPower', params.forestPowers);
-  hp = encodeLegacyStat(hp, 'mountainPower', params.mountainPowers);
-  hp = encodeLegacyStat(hp, 'oceanPower', params.oceanPowers);
-  for (const t of params.subtypes ?? []) hp = hp.append('subTypes[]', t);
-  const costRel = normalizeCostRelationParam(params.costRelation);
-  if (costRel) hp = hp.set('costRelation', costRel);
-  if (params.hasNoEffect) hp = hp.set('hasNoEffect', 'true');
-  if (params.isErrated !== undefined) hp = hp.set('isErrated', String(params.isErrated));
-
-  const order = params.order;
-  if (order === 'random') {
-    hp = hp.set('random', 'true');
-  } else if (order) {
-    for (const [key, dir] of LEGACY_ORDER_PARAM[order] ?? []) hp = hp.set(key, dir);
-  }
-  return hp;
 }

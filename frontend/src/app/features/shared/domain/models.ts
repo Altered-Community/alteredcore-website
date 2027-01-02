@@ -237,6 +237,11 @@ export interface HydratedLine {
 
 export const MAX_DECK_NAME_LENGTH = 150;
 
+/** A deck name cut to `max`, without ever keeping half an emoji: the decks API refuses such a text. */
+export function clampDeckName(name: string, max = MAX_DECK_NAME_LENGTH): string {
+  return name.slice(0, Math.max(0, max)).replace(/[\uD800-\uDBFF]$/, '');
+}
+
 export const TOKEN_CARD_TYPES = ['TOKEN', 'TOKEN_LANDMARK_PERMANENT', 'TOKEN_MANA'] as const;
 
 export const NON_DECKABLE_TYPES: ReadonlySet<string> = new Set([

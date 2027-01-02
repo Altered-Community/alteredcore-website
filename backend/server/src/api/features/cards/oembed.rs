@@ -59,11 +59,21 @@ pub async fn handle_deck_oembed(
         "provider_name": site_name,
         "provider_url": format!("{site_url}{}/", state.config.base_url),
     });
-    if let Ok(deck_input) = serde_json::from_value::<DeckInput>(deck_json)
-        && let Some(by_line) = deck_preview_by_line(&deck_input, lang)
-        && let Some(obj) = out.as_object_mut()
-    {
-        obj.insert("author_name".to_string(), Value::String(by_line));
+    match serde_json::from_value::<DeckInput>(deck_json) {
+        Ok(deck_input) => {
+            if let Some(by_line) = deck_preview_by_line(&deck_input, lang)
+                && let Some(obj) = out.as_object_mut()
+            {
+                obj.insert("author_name".to_string(), Value::String(by_line));
+            }
+        }
+        Err(err) => {
+            tracing::warn!(
+                error = %err,
+                deck_id = id,
+                "failed to deserialize DeckApi response for deck-oembed"
+            );
+        }
     }
 
     let mut resp = (StatusCode::OK, axum::Json(out)).into_response();

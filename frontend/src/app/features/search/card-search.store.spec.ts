@@ -1,3 +1,5 @@
+import { hostConfig, setHostConfig } from '../../core/host/host-config';
+import { resetRuntimeConfigForTests, setRuntimeConfigForTests } from '../../core/bootstrap/site-bootstrap.service';
 import { defaultFilters } from '../shared/domain/card-filters';
 import { flushFormats } from '../shared/domain/formats.testing';
 import { provideHttpClient } from '@angular/common/http';
@@ -107,25 +109,52 @@ describe('CardSearchStore (infinite scroll)', () => {
   });
 
   it('defaults to Frontier environment for Frontier decks, syncs on format switch, and forwards effects/format', async () => {
-    store.configure('all', 'AX', 'frontier');
-    expect(store.filters().environment).toBe('frontier');
-    const firstReq = pending()[0];
-    expect(firstReq.request.params.get('format')).toBe('frontier');
-    await answer(firstReq, 1, 1);
+    setRuntimeConfigForTests({ uniquesFrontierFormat: 'frontier_s05' });
+    try {
+      store.configure('all', 'AX', 'frontier');
+      expect(store.filters().environment).toBe('frontier');
+      const firstReq = pending()[0];
+      expect(firstReq.request.params.get('format')).toBe('frontier_s05');
+      await answer(firstReq, 1, 1);
 
-    // Switching the deck to Standard drops Frontier while keeping other filters
-    store.patch({ q: 'kelon', rarities: ['COMMON', 'UNIQUE'] });
-    const patchedReq = pending().at(-1)!;
-    expect(patchedReq.request.params.get('format')).toBe('frontier');
-    expect(patchedReq.request.params.getAll('rarity[]')).toEqual(['COMMON', 'UNIQUE']);
-    await answer(patchedReq, 1, 1);
+      // Switching the deck to Standard drops Frontier while keeping other filters
+      store.patch({ q: 'kelon', rarities: ['COMMON', 'UNIQUE'] });
+      const patchedReq = pending().at(-1)!;
+      expect(patchedReq.request.params.get('format')).toBe('frontier_s05');
+      expect(patchedReq.request.params.getAll('rarity[]')).toEqual(['COMMON', 'UNIQUE']);
+      await answer(patchedReq, 1, 1);
 
-    store.configure('all', 'AX', 'standard');
-    expect(store.filters()).toMatchObject({ environment: 'all', q: 'kelon' });
-    const stdReq = pending().at(-1)!;
-    expect(stdReq.request.params.has('format')).toBe(false);
-    await answer(stdReq, 1, 1);
-    expect(store.total()).toBe(PAGE_SIZE.all);
+      store.configure('all', 'AX', 'standard');
+      expect(store.filters()).toMatchObject({ environment: 'all', q: 'kelon' });
+      const stdReq = pending().at(-1)!;
+      expect(stdReq.request.params.has('format')).toBe(false);
+      await answer(stdReq, 1, 1);
+      expect(store.total()).toBe(PAGE_SIZE.all);
+    } finally {
+      resetRuntimeConfigForTests();
+    }
+  });
+
+  it('restarts from page 1 with the active Frontier season once hostConfig.uniquesFrontierFormat resolves asynchronously', async () => {
+    setRuntimeConfigForTests({ uniquesFrontierFormat: '' });
+    try {
+      store.configure('all', 'AX', 'frontier');
+      expect(store.filters().environment).toBe('frontier');
+      const initialReq = pending()[0];
+      expect(initialReq.request.params.has('format')).toBe(false);
+      await answer(initialReq, 1, 2);
+      expect(store.page()).toBe(1);
+
+      // FormatsService or host.update() resolves the active Frontier season asynchronously.
+      setHostConfig({ ...hostConfig(), uniquesFrontierFormat: 'frontier_s05' });
+      const refreshedReq = pending()[0];
+      expect(refreshedReq.request.params.get('format')).toBe('frontier_s05');
+      expect(refreshedReq.request.params.get('page')).toBe('1');
+      await answer(refreshedReq, 1, 1);
+      expect(store.page()).toBe(1);
+    } finally {
+      resetRuntimeConfigForTests();
+    }
   });
 
   it('flags a page that is still loading after SLOW_MS, and clears it on response', async () => {
@@ -150,10 +179,6 @@ describe('CardSearchStore (infinite scroll)', () => {
     store.configure('all', 'AX');
     const [req] = pending();
     req.flush('error code: 504', { status: 504, statusText: 'Gateway Timeout' });
-    // SearchApi 5xx triggers fallback to legacy /api/cards; when both time out, expose retryable error.
-    http
-      .expectOne((r) => r.url.endsWith('/api/cards'))
-      .flush('error code: 504', { status: 504, statusText: 'Gateway Timeout' });
     await settle();
     expect(store.error()).toContain('trop de temps');
     store.retry();

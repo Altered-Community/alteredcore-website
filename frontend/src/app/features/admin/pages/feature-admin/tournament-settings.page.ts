@@ -79,7 +79,11 @@ export class AdminTournamentSettingsPage implements CanComponentDeactivate {
 
   protected readonly pageTitle = $localize`:@@admin.tournamentSettings.title:Paramètres des tournois`;
   protected readonly featureName = $localize`:@@admin.tournamentSettings.featureName:Tournois`;
-  protected readonly apiUrlPlaceholder = $localize`:@@admin.tournamentSettings.apiUrlPlaceholder:https://gameapi.example.com`;
+  protected readonly apiUrlPlaceholder = computed(() =>
+    this.apiUrlManagedByConfig()
+      ? $localize`:@@admin.tournamentSettings.apiUrlManagedPlaceholder:Géré par la configuration serveur (TOURNAMENTS_API_URL)`
+      : $localize`:@@admin.tournamentSettings.apiUrlPlaceholder:https://gameapi.example.com`,
+  );
 
   constructor() {
     void this.load();

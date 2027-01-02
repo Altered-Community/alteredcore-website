@@ -4,7 +4,7 @@ import { lastValueFrom } from 'rxjs';
 import { AuthSession } from '../../../core/host/auth-session';
 import { DecksApiService } from '../../shared/domain/decks-api.service';
 import { DECK_FORMATS } from '../../shared/domain/formats';
-import { MAX_DECK_NAME_LENGTH, deckLines, type Deck, type DeckFormat } from '../../shared/domain/models';
+import { clampDeckName, deckLines, type Deck, type DeckFormat } from '../../shared/domain/models';
 import { ZipError, readZipText } from '../../../core/zip';
 import { AcButton } from '../../../ui/buttons';
 import { AcBadge } from '../../../ui/chips';
@@ -61,7 +61,7 @@ const DECKS_CSV_ZIP_PATH = 'clear/decks.csv';
 const MAX_EQUINOX_DECKS = 2000;
 
 function normalizeDeckName(raw: string): string {
-  return raw.replace(/\s*\r?\n\s*/g, ' ').trim().slice(0, MAX_DECK_NAME_LENGTH);
+  return clampDeckName(raw.replace(/\s*\r?\n\s*/g, ' ').trim());
 }
 
 function normalizeEquinoxFormat(raw: string): DeckFormat {

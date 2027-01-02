@@ -2,8 +2,7 @@ import { signal } from '@angular/core';
 
 /** Services called by the deck builder and the cards; no trailing slash, `''` for one the page does not offer. */
 export interface HostServices {
-  cards: string;
-  /** One card in full; `cards` unless the page has another address for it. */
+  /** CardApi: a card in full, its group, its rulings and lore. */
   cardApi: string;
   cdn: string;
   communityCdn: string;
@@ -56,7 +55,7 @@ export interface HostConfig {
   iconsUrl: string;
   /** Files the live cards are drawn with (`assets/card-renderer`): frames, fonts, logos. */
   cardAssetsUrl: string;
-  /** Format id of the current Frontier season on the Uniques search. */
+  /** Format id of the current Frontier season on the Uniques search (empty when unconfigured). */
   uniquesFrontierFormat: string;
   services: HostServices;
   features: HostFeatures;
@@ -75,10 +74,9 @@ export const DEFAULT_HOST_CONFIG: Readonly<HostConfig> = {
   csrf: '',
   iconsUrl: '/design-system/icons/sprite.svg',
   cardAssetsUrl: '/assets/card-renderer',
-  uniquesFrontierFormat: 'frontier',
+  uniquesFrontierFormat: '',
   services: {
-    cards: 'https://cards.alteredcore.org',
-    cardApi: 'https://cards.alteredcore.org',
+    cardApi: 'https://cardapi.altered.re',
     cdn: 'https://cdn.alteredcore.org',
     communityCdn: 'https://cdn.alteredcore.org',
     uniques: 'https://search.altered.re',
@@ -101,4 +99,14 @@ export const hostConfig = current.asReadonly();
 /** Given before the application starts, then at each change (sign-in, new Frontier season). */
 export function setHostConfig(config: Readonly<HostConfig>): void {
   current.set(config);
+}
+
+/**
+ * Returns a SearchApi-compatible season-scoped Frontier format id (e.g. `frontier_s05`),
+ * or `undefined` when unconfigured or set to bare `'frontier'` (which SearchApi rejects with HTTP 400).
+ */
+export function resolvedUniquesFrontierFormat(raw: string | null | undefined): string | undefined {
+  const id = raw?.trim() ?? '';
+  if (!id || id.toLowerCase() === 'frontier') return undefined;
+  return id;
 }

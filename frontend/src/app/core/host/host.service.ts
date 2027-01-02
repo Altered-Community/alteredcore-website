@@ -9,7 +9,6 @@ export class HostService {
   readonly iconsUrl = computed(() => hostConfig().iconsUrl);
   readonly cardAssetsUrl = computed(() => hostConfig().cardAssetsUrl);
 
-  readonly cardsApiUrl = computed(() => hostConfig().services.cards);
   readonly cardApiUrl = computed(() => hostConfig().services.cardApi);
   readonly cdnUrl = computed(() => hostConfig().services.cdn);
   readonly communityCdnUrl = computed(() => hostConfig().services.communityCdn);

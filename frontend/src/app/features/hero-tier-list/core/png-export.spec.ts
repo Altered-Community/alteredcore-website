@@ -42,7 +42,7 @@ describe('png-export', () => {
   beforeEach(() => {
     originalImage = window.Image;
     setRuntimeConfigForTests({
-      services: { cdn: 'https://cdn.example', cards: 'https://cards.example' },
+      services: { cdn: 'https://cdn.example', cardApi: 'https://cards.example' },
     });
   });
 

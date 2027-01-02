@@ -20,7 +20,7 @@ describe('BoostersPage', () => {
       services: {
         ownership: '/api/v1/services/ownership',
         cdn: 'https://cdn.alteredcore.org',
-        cards: 'https://cards.alteredcore.org',
+        cardApi: 'https://cardapi.altered.re',
         uniques: 'https://search.altered.re',
       },
       flags: { ownershipActive: true, disabledFeatures: [] },
@@ -51,7 +51,7 @@ describe('BoostersPage', () => {
     const fixture = TestBed.createComponent(BoostersPage);
     fixture.detectChanges();
 
-    http.expectOne('/api/v1/services/ownership/api/boosters').flush([
+    http.expectOne('/api/v1/services/ownership/api/boosters?locale=fr').flush([
       { boosterTypeKey: 'unique-random-axiom', name: 'Axiom Unique', quantity: 2, imagePath: '/img/boosters/unique-random-axiom.webp' },
       { boosterTypeKey: 'alt-art-random-eolecb', name: 'Alt Art', quantity: 1, imagePath: '/img/boosters/alt-art-random-eolecb.webp' },
     ]);
@@ -125,7 +125,7 @@ describe('BoostersPage', () => {
     const fixture = TestBed.createComponent(BoostersPage);
     fixture.detectChanges();
 
-    http.expectOne('/api/v1/services/ownership/api/boosters').flush([
+    http.expectOne('/api/v1/services/ownership/api/boosters?locale=fr').flush([
       { boosterTypeKey: 'unique-random-core', name: 'Core Unique', quantity: 1, imagePath: null },
     ]);
     await fixture.whenStable();
@@ -145,7 +145,7 @@ describe('BoostersPage', () => {
     fixture.detectChanges();
 
     // Inventory refresh is triggered on 409
-    const refreshReq = http.expectOne('/api/v1/services/ownership/api/boosters');
+    const refreshReq = http.expectOne('/api/v1/services/ownership/api/boosters?locale=fr');
     refreshReq.flush([]);
     await fixture.whenStable();
     fixture.detectChanges();
@@ -159,7 +159,7 @@ describe('BoostersPage', () => {
     fixture.detectChanges();
 
     http
-      .expectOne('/api/v1/services/ownership/api/boosters')
+      .expectOne('/api/v1/services/ownership/api/boosters?locale=fr')
       .flush({ error: 'Unauthorized' }, { status: 401, statusText: 'Unauthorized' });
     await fixture.whenStable();
     fixture.detectChanges();
@@ -174,7 +174,7 @@ describe('BoostersPage', () => {
     const fixture = TestBed.createComponent(BoostersPage);
     fixture.detectChanges();
 
-    http.expectOne('/api/v1/services/ownership/api/boosters').flush([
+    http.expectOne('/api/v1/services/ownership/api/boosters?locale=fr').flush([
       { boosterTypeKey: 'unknown-booster', name: 'Unknown', quantity: 1, imagePath: null },
     ]);
     await fixture.whenStable();
@@ -218,7 +218,7 @@ describe('BoostersPage', () => {
     const fixture = TestBed.createComponent(BoostersPage);
     fixture.detectChanges();
 
-    http.expectOne('/api/v1/services/ownership/api/boosters').flush([
+    http.expectOne('/api/v1/services/ownership/api/boosters?locale=fr').flush([
       { boosterTypeKey: 'unique-random-core', name: 'Core Unique', quantity: 2, imagePath: null },
     ]);
     await fixture.whenStable();
@@ -241,7 +241,7 @@ describe('BoostersPage', () => {
   it('does not issue an orphan GET /api/boosters when destroyed during a 409 POST /open (NPF-013)', async () => {
     const fixture = TestBed.createComponent(BoostersPage);
     fixture.detectChanges();
-    http.expectOne('/api/v1/services/ownership/api/boosters').flush([
+    http.expectOne('/api/v1/services/ownership/api/boosters?locale=fr').flush([
       { boosterTypeKey: 'core', name: 'Core', quantity: 1, imagePath: null },
     ]);
     await fixture.whenStable();
@@ -260,6 +260,6 @@ describe('BoostersPage', () => {
     openReq.flush('conflict', { status: 409, statusText: 'Conflict' });
     await Promise.resolve();
     await Promise.resolve();
-    http.expectNone('/api/v1/services/ownership/api/boosters');
+    http.expectNone('/api/v1/services/ownership/api/boosters?locale=fr');
   });
 });

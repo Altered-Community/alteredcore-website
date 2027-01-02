@@ -155,10 +155,10 @@ button.visual:focus-visible {
   background: var(--ac-color-danger);
   color: var(--ac-color-on-danger);
 }
-/* Brush: top left, always shown (the card has several illustrations). */
+/* Brush: bottom left, clear of top-left mana costs, card title, faction flag, and right-side stepper/qty. */
 .illustrate {
   position: absolute;
-  top: var(--ac-space-1-5);
+  bottom: var(--ac-space-1-5);
   left: var(--ac-space-1-5);
   z-index: 2;
   width: var(--ac-control-sm);
@@ -173,6 +173,12 @@ button.visual:focus-visible {
   color: var(--ac-color-primary);
   box-shadow: var(--ac-shadow-fab);
   cursor: pointer;
+}
+@container (max-width: 180px) {
+  .illustrate {
+    width: 28px;
+    height: 28px;
+  }
 }
 .illustrate.warn {
   background: var(--ac-color-warning-soft);

@@ -52,13 +52,13 @@ function defaultBootstrapPayload(): SiteBootstrapPayload {
       allowRegister: false,
     },
     services: {
-      cards: 'https://cards.alteredcore.org',
+      cardApi: 'https://cardapi.altered.re',
       cdn: 'https://cdn.alteredcore.org',
       uniques: 'https://search.altered.re',
       decks: '',
       ownership: '',
     },
-    uniquesFrontierFormat: 'frontier',
+    uniquesFrontierFormat: '',
     flags: {
       isAdmin: false,
       collectionMode: false,
@@ -118,8 +118,7 @@ export function hostConfigOf(payload: SiteBootstrapPayload): HostConfig {
     cardAssetsUrl: `${url(payload.baseUrl)}/assets/card-renderer`,
     uniquesFrontierFormat: payload.uniquesFrontierFormat,
     services: {
-      cards: url(services.cards),
-      cardApi: url(services.cardApi || services.cards),
+      cardApi: url(services.cardApi),
       cdn: url(services.cdn),
       communityCdn: url(services.communityCdn || services.cdn),
       uniques: url(services.uniques),

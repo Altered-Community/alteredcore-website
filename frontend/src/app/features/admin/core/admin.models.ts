@@ -771,7 +771,7 @@ export interface AdminUniquesFormatResponse {
   isDefault: boolean;
   cardApiDrives: boolean;
   deckApiMaintenanceConfigured: boolean;
-  manifestUrl: string;
+  manifestUrl: string | null;
   manifest: { id: string; name: string; version: number | null }[] | null;
   inManifest: boolean;
   featureActive: boolean;

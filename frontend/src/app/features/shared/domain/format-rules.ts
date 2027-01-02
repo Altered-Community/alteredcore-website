@@ -38,6 +38,21 @@ export interface FormatRules {
   suspendedCards?: string[] | null;
   /** Frontier: the only Uniques allowed (references); `null` = any. */
   uniqueAllowlist?: string[] | null;
+  /** Active season code on seasonal formats (e.g. `"S5"` for Frontier). */
+  season?: string | null;
+}
+
+/**
+ * Derives the SearchApi season-scoped Frontier format id (e.g. `"S5"` → `"frontier_s05"`)
+ * from a DeckApi format season code. Returns `undefined` when absent or unrecognized.
+ */
+export function frontierFormatFromSeason(season: string | null | undefined): string | undefined {
+  const raw = season?.trim() ?? '';
+  if (!raw) return undefined;
+  if (/^frontier_[a-z0-9._-]+$/i.test(raw)) return raw.toLowerCase();
+  const match = /^s(\d+)$/i.exec(raw);
+  if (!match) return undefined;
+  return `frontier_s${match[1].padStart(2, '0')}`;
 }
 
 /** Copies of one card when the format sets no limit (or its rules are not known yet). */

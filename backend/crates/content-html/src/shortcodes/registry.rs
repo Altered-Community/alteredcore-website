@@ -10,9 +10,10 @@ use serde::{Deserialize, Serialize};
 use serde_json::Value;
 
 use crate::error::ContentHtmlError;
-use crate::html_util::{decode_html_entities, escape_html};
+use crate::html_util::{decode_html_entities, escape_shortcode_html};
 use crate::shortcodes::{
-    ShortcodeContext, is_safe_shortcode_url, parse_shortcode_attrs, render_builtin_shortcodes,
+    ShortcodeContext, ShortcodeMatch, expand_builtin_tag, is_safe_shortcode_url,
+    parse_shortcode_attrs, scan_shortcodes,
 };
 
 static TAG_NAME_RE: LazyLock<Regex> =
@@ -257,16 +258,28 @@ impl ShortcodeRegistry {
         Ok(serde_json::to_string_pretty(&catalog)?)
     }
 
-    /// Expand all built-in shortcodes, then all registered custom shortcodes, and finally apply
-    /// [`FeatureLinkPolicy`](crate::shortcodes::FeatureLinkPolicy) HTML link stripping.
+    /// Expand all built-in and registered custom shortcodes in a single HTML-aware pass, then
+    /// apply [`FeatureLinkPolicy`](crate::shortcodes::FeatureLinkPolicy) HTML link stripping.
     pub fn render(&self, html: &str, ctx: &ShortcodeContext<'_>) -> String {
-        let mut out = render_builtin_shortcodes(html, ctx);
-
-        for tag in &self.custom_order {
-            if let Some(handler) = self.custom_handlers.get(tag) {
-                out = expand_custom_tag(&out, tag, handler.as_ref(), ctx);
+        let mut out = scan_shortcodes(html, |tag_lower, raw, has_space, attr_str| {
+            let builtin = expand_builtin_tag(tag_lower, has_space, attr_str, ctx);
+            if !matches!(builtin, ShortcodeMatch::NotMatched) {
+                return builtin;
             }
-        }
+            if let Some(handler) = self.custom_handlers.get(tag_lower) {
+                let attrs = parse_shortcode_attrs(attr_str.trim_start());
+                let inv = ShortcodeInvocation {
+                    tag: tag_lower,
+                    raw,
+                    attrs,
+                };
+                return match handler(&inv, ctx) {
+                    Some(rendered) => ShortcodeMatch::Replaced(rendered),
+                    None => ShortcodeMatch::KeepRaw,
+                };
+            }
+            ShortcodeMatch::NotMatched
+        });
 
         if let Some(policy) = ctx.policy {
             out = crate::shortcodes::policy::sanitize_html_links(&out, policy);
@@ -274,32 +287,6 @@ impl ShortcodeRegistry {
 
         out
     }
-}
-
-fn expand_custom_tag(
-    html: &str,
-    tag: &str,
-    handler: &(dyn Fn(&ShortcodeInvocation<'_>, &ShortcodeContext<'_>) -> Option<String> + Send + Sync),
-    ctx: &ShortcodeContext<'_>,
-) -> String {
-    let escaped = regex::escape(tag);
-    // Match `[tag]` or `[tag attr="val" ...]` case-insensitively.
-    let pattern = format!(r"(?i)\[{escaped}(?:\s+([^\]]*))?\]");
-    let Ok(re) = Regex::new(&pattern) else {
-        return html.to_string();
-    };
-    re.replace_all(html, |caps: &regex::Captures<'_>| {
-        let raw = &caps[0];
-        let attr_str = caps.get(1).map(|m| m.as_str()).unwrap_or("");
-        let attrs = parse_shortcode_attrs(attr_str);
-        let inv = ShortcodeInvocation {
-            tag,
-            raw,
-            attrs,
-        };
-        handler(&inv, ctx).unwrap_or_else(|| raw.to_string())
-    })
-    .into_owned()
 }
 
 fn make_template_handler(def: ShortcodeDefinition) -> ShortcodeHandler {
@@ -362,7 +349,7 @@ fn make_template_handler(def: ShortcodeDefinition) -> ShortcodeHandler {
                 let key = &caps[1];
                 values
                     .get(key)
-                    .map(|v| escape_html(v))
+                    .map(|v| escape_shortcode_html(v))
                     .unwrap_or_default()
             })
             .into_owned();

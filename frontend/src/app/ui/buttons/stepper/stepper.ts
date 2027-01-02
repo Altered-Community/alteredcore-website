@@ -18,6 +18,8 @@ export class AcStepper {
    * `--ac-hit-min`; on the edge of a card tile on phones, clear of the card's text.
    */
   readonly orientation = input<'horizontal' | 'vertical'>('horizontal');
+  /** The change cannot be taken yet: the buttons keep their place and refuse, rather than show a count nobody keeps. */
+  readonly disabled = input(false);
   readonly label = input('');
   readonly itemName = input('');
   /** Why the count is a problem (too many copies): the count turns red, the text is its tooltip and is read out. */
@@ -35,6 +37,7 @@ export class AcStepper {
   protected readonly iconSize = computed(() => (this.appearance() === 'overlay' && this.orientation() === 'horizontal' ? 16 : 14));
 
   step(delta: number): void {
+    if (this.disabled()) return;
     const next = Math.max(this.min(), Math.min(this.max(), this.value() + delta));
     if (next !== this.value()) this.value.set(next);
   }

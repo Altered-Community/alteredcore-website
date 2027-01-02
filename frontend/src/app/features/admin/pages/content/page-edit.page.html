@@ -37,7 +37,7 @@
     }
 
     @if (errors().length > 0) {
-      <div class="ac-notice ac-notice--danger" role="alert">
+      <div #errorBanner class="ac-notice ac-notice--danger" role="alert">
         <ac-icon name="circle-alert" [size]="18" />
         <ul class="page-edit-errors">
           @for (err of errors(); track err) {
@@ -63,6 +63,7 @@
                 id="page-slug"
                 type="text"
                 class="ac-input admin-mono page-edit-slug-input"
+                maxlength="100"
                 required
                 pattern="[a-z0-9][a-z0-9\-]*"
                 [attr.placeholder]="slugPlaceholder"
@@ -88,6 +89,7 @@
               id="page-title-en"
               type="text"
               class="ac-input"
+              maxlength="255"
               required
               [disabled]="!canSave()"
               [acTextValue]="titleEn()"
@@ -101,6 +103,7 @@
               id="page-title-fr"
               type="text"
               class="ac-input"
+              maxlength="255"
               [disabled]="!canSave()"
               [acTextValue]="titleFr()"
               (input)="onTextInput(titleFr, $event)"

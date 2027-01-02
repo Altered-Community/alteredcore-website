@@ -195,10 +195,10 @@ pub async fn call_cardapi_json(
             .body(body.to_string());
     }
 
-    let resp = req
-        .send()
-        .await
-        .map_err(|e| format!("Unable to reach CardApi: {e}"))?;
+    let resp = req.send().await.map_err(|e| {
+        tracing::warn!(error = %e, path, "CardApi JSON request failed");
+        "Unable to reach CardApi".to_string()
+    })?;
     let status = resp.status().as_u16();
     let ct = content_type_header(&resp);
     let body = resp.text().await.unwrap_or_default();
@@ -224,7 +224,10 @@ pub async fn send_cardapi_multipart(
         .multipart(form)
         .send()
         .await
-        .map_err(|e| format!("Unable to reach CardApi: {e}"))?;
+        .map_err(|e| {
+            tracing::warn!(error = %e, path, "CardApi multipart request failed");
+            "Unable to reach CardApi".to_string()
+        })?;
     let status = resp.status().as_u16();
     let ct = content_type_header(&resp);
     let body = resp.text().await.unwrap_or_default();

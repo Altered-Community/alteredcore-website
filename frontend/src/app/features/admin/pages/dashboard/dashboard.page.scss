@@ -19,7 +19,7 @@
 
 .dashboard-pending-grid {
   display: grid;
-  grid-template-columns: 1fr;
+  grid-template-columns: minmax(0, 1fr);
   gap: var(--ac-space-4);
 }
 
@@ -87,7 +87,7 @@
 
 .dashboard-analytics-grid {
   display: grid;
-  grid-template-columns: 1fr;
+  grid-template-columns: minmax(0, 1fr);
   gap: var(--ac-space-4);
 }
 

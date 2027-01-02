@@ -39,8 +39,20 @@ pub fn router() -> Router<Arc<HostState>> {
 /// `GET /api/v1/site/bootstrap` — exact parity with `api/v1/site/bootstrap.php`.
 async fn handle_bootstrap(
     State(state): State<Arc<HostState>>,
-    mut ctx: ManagedSession,
+    OriginalUri(uri): OriginalUri,
+    headers: HeaderMap,
+    connect_info: OptionalConnectInfo,
+    slot: OptionalSessionSlot,
 ) -> Response {
+    let query = parse_query_map(uri.query());
+    let mut ctx = ManagedSession::load(
+        &state,
+        &headers,
+        connect_info,
+        query.get("lang").map(String::as_str),
+        slot.0,
+    )
+    .await;
     let payload = build_site_bootstrap_payload(&state, &mut ctx, false, false).await;
     json_private(StatusCode::OK, payload)
 }

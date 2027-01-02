@@ -1,4 +1,5 @@
 import type { DeckLegality } from '../../../ui/metier/card-models';
+import type { FormatRules } from './format-rules';
 import type { Deck } from './models';
 
 export type { DeckLegality };
@@ -61,18 +62,66 @@ export function legalityCheckLabel(rule: string): string {
   return Object.hasOwn(CHECK_LABELS, rule) ? CHECK_LABELS[rule] : rule;
 }
 
+function isUnconstrainedRule(rule: string, rules: FormatRules): boolean {
+  switch (rule) {
+    case 'faction':
+      return (rules.maxFactions ?? null) === null;
+    case 'bannedCards':
+      return rules.allowBanned === true;
+    case 'suspendedCards':
+      return rules.allowSuspended === true;
+    case 'sets':
+      return !!rules.sets && rules.sets.allowed.length === 0 && rules.sets.forbidden.length === 0;
+    default:
+      return false;
+  }
+}
+
+/**
+ * Omits passed checklist rows for rules the format does not constrain (e.g. `faction`, `bannedCards`,
+ * `suspendedCards` in Sandbox/Test), while always preserving any failing check.
+ */
+export function filterLegalityForFormat(
+  legality: DeckLegality,
+  rules: FormatRules | null | undefined,
+): DeckLegality {
+  if (!rules || !legality.checks.length) return legality;
+  const checks = legality.checks.filter((c) => !c.ok || !isUnconstrainedRule(c.rule, rules));
+  return checks.length === legality.checks.length ? legality : { ...legality, checks };
+}
+
+function formatIssueMessage(issue: { code: string; reference?: string | null; message: string }): string {
+  const ref = issue.reference?.trim();
+  if (issue.code === 'card.unique.notInAllowlist' && ref && !issue.message.includes(ref)) {
+    return `${issue.message} (${ref})`;
+  }
+  return issue.message;
+}
+
 /**
  * `legal`, `errors` (else `formatErrors`) and `legalityDetail` of a decks API deck; `null` when it has no `legal`.
  * `unknown`: `legal: false` without any problem (a draft, or a deck the API has not validated).
  */
-export function legalityFromApi(deck: Pick<Deck, 'legal' | 'formatErrors' | 'legalityDetail' | 'errors'>): DeckLegality | null {
+export function legalityFromApi(
+  deck: Pick<Deck, 'legal' | 'formatErrors' | 'legalityDetail' | 'errors'>,
+  formatRules?: FormatRules | null,
+): DeckLegality | null {
   if (typeof deck.legal !== 'boolean') return null;
   const detail = deck.legalityDetail;
   const checks = detail && !Array.isArray(detail) ? Object.entries(detail).filter(([k]) => k !== 'global').map(([rule, ok]) => ({ rule, ok: ok !== false })) : [];
-  if (deck.legal) return { state: 'legal', rules: [], errors: [], issues: [], checks };
-  const issues = Array.isArray(deck.errors) ? deck.errors.filter((e) => !!e && typeof e.message === 'string') : [];
+  if (deck.legal) {
+    return filterLegalityForFormat({ state: 'legal', rules: [], errors: [], issues: [], checks }, formatRules);
+  }
+  const issues = Array.isArray(deck.errors)
+    ? deck.errors
+        .filter((e) => !!e && typeof e.message === 'string')
+        .map((e) => ({ ...e, message: formatIssueMessage(e) }))
+    : [];
   const errors = issues.length ? issues.map((e) => e.message) : Array.isArray(deck.formatErrors) ? deck.formatErrors.map(String) : [];
   const rules = checks.filter((c) => !c.ok).map((c) => c.rule);
-  return { state: rules.length || errors.length ? 'illegal' : 'unknown', rules, errors, issues, checks };
+  return filterLegalityForFormat(
+    { state: rules.length || errors.length ? 'illegal' : 'unknown', rules, errors, issues, checks },
+    formatRules,
+  );
 }
 

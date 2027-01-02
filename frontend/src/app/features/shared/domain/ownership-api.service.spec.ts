@@ -3,6 +3,7 @@ import { HttpTestingController, provideHttpClientTesting } from '@angular/common
 import { TestBed } from '@angular/core/testing';
 import { lastValueFrom } from 'rxjs';
 import { resetRuntimeConfigForTests, setRuntimeConfigForTests } from '../../../core/bootstrap/site-bootstrap.service';
+import { setCurrentUiLocale, uiLocale } from '../../../core/i18n/locale-state';
 import { OwnershipApiService } from './ownership-api.service';
 
 describe('OwnershipApiService', () => {
@@ -130,7 +131,7 @@ describe('OwnershipApiService', () => {
 
   it('lists and opens boosters and fetches ownership history via the ownership relay', async () => {
     const listP = lastValueFrom(api.listBoosters());
-    http.expectOne('/api/v1/services/ownership/api/boosters').flush([
+    http.expectOne('/api/v1/services/ownership/api/boosters?locale=fr').flush([
       { boosterTypeKey: 'core', quantity: 2, imagePath: '/img/boosters/core.webp' },
       { boosterTypeKey: 'bad', quantity: 1, imagePath: '../evil.png' },
       { boosterTypeKey: 'dot', quantity: 1, imagePath: 'foo/..' },
@@ -179,6 +180,24 @@ describe('OwnershipApiService', () => {
     const detP = lastValueFrom(api.historyDetail<{ id: number; name: string }>(7));
     http.expectOne((r) => r.url === '/api/v1/services/ownership/api/history/7').flush({ id: 7, name: 'Opening' });
     expect(await detP).toEqual({ id: 7, name: 'Opening' });
+  });
+
+  it('asks for the booster names and the history in the language of the interface', async () => {
+    const initialLocale = uiLocale();
+    setCurrentUiLocale('en');
+    try {
+      const boosters = lastValueFrom(api.listBoosters());
+      http.expectOne('/api/v1/services/ownership/api/boosters?locale=en').flush([]);
+      await boosters;
+      const history = lastValueFrom(api.listHistory());
+      http.expectOne('/api/v1/services/ownership/api/history?locale=en').flush([]);
+      await history;
+      const detail = lastValueFrom(api.historyDetail<{ id: number }>(7));
+      http.expectOne('/api/v1/services/ownership/api/history/7?locale=en').flush({ id: 7 });
+      await detail;
+    } finally {
+      setCurrentUiLocale(initialLocale);
+    }
   });
 
   it('paginates tokenAltArts() while hasMore is true and normalizes localized names with en fallback', async () => {

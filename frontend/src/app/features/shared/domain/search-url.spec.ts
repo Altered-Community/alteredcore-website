@@ -156,6 +156,14 @@ describe('card browser URL', () => {
     expect(ownedParams['tab']).toBeNull();
     expect(ownedParams['source']).toBe('owned');
 
+    // The digital collection shows alt arts by default: leaving them out is what the URL has to remember.
+    const browse = defaultFilters('owned', null, true);
+    expect(filtersToParams(browse, browse, 'owned')['prints']).toBeNull();
+    expect(filtersToParams({ ...browse, altArts: 'off' }, browse, 'owned')['prints']).toBe('off');
+    const reloaded = filtersFromParams(browse, () => [], (k) => (k === 'prints' ? 'off' : k === 'source' ? 'owned' : null));
+    expect(reloaded.altArts).toBe('off');
+    expect(filtersFromParams(browse, () => [], (k) => (k === 'source' ? 'owned' : null))).toMatchObject({ altArts: 'with', sets: [] });
+
     const collectionParams = filtersToParams(defaultFilters('collection'), defaultFilters('collection'), 'collection');
     expect(collectionParams['tab']).toBeNull();
     expect(collectionParams['source']).toBe('collection');

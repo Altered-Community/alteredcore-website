@@ -277,4 +277,69 @@ describe('CreateFamily', () => {
     await comp.onCancel();
     expect(cancelSpy).toHaveBeenCalledTimes(1);
   });
+
+  it('does not default to an Official ALT_ set when 0 FanContent sets exist, avoids B — B product labels, and summarizes >6 used numbers', async () => {
+    const store = TestBed.inject(ReferentialStore);
+    store.referentials.set({
+      factions: [{ reference: 'AX', name: { en_US: 'Axiom' } }],
+      cardTypes: [{ reference: 'CHARACTER', name: { en_US: 'Character' } }],
+      cardSubTypes: [],
+      rarities: [{ reference: 'C', name: { en_US: 'Common' } }],
+      products: [
+        { reference: 'B', name: { en_US: 'B' } },
+        { reference: 'A', name: { en_US: 'Alt-Art' } },
+      ],
+      sets: [
+        {
+          reference: 'ALIZE',
+          name: { en_US: 'Trial by Frost' },
+          isBaseSet: true,
+          origin: 'Official',
+          organizationReference: 'EQ',
+        },
+      ],
+      organizations: [],
+      keywords: [],
+    });
+    getNextNumber.mockResolvedValueOnce({
+      setReference: 'ALIZE',
+      factionReference: 'AX',
+      formatted: '02',
+      nextNumber: 2,
+      usedNumbers: ['01', '03', '31', '32', '41', '42', '43', '44', '45', '46'],
+    });
+
+    const fixture = TestBed.createComponent(CreateFamily);
+    fixture.detectChanges();
+    await new Promise((r) => setTimeout(r, 0));
+    fixture.detectChanges();
+
+    const root = fixture.nativeElement as HTMLElement;
+    const comp = fixture.componentInstance as unknown as {
+      setReference: () => string;
+      onSetOrFactionChange: (s?: string, f?: string) => Promise<void>;
+    };
+
+    // Must NOT silently default to Official ALIZE set when 0 FanContent sets exist
+    expect(comp.setReference()).toBe('');
+    expect(getNextNumber).not.toHaveBeenCalled();
+    expect(root.textContent).toContain('Aucune extension FanContent (FAN_)');
+    expect(root.querySelector('a.cr-inline-link')?.getAttribute('href')).toContain('/admin/cardref/catalog');
+
+    // Product option avoids duplicate "B — B" while keeping "A — Alt-Art"
+    const productOptions = Array.from(root.querySelectorAll<HTMLOptionElement>('#cr-new-product option')).map((o) =>
+      o.textContent?.trim(),
+    );
+    expect(productOptions).toEqual(['B', 'A — Alt-Art']);
+
+    // Explicitly selecting Official ALIZE triggers refreshNextNumber, shows ALT_ hint, and summarizes >6 used numbers
+    await comp.onSetOrFactionChange('ALIZE', undefined);
+    fixture.detectChanges();
+    expect(root.textContent).toContain('préfixe ALT_');
+    const usedHint = root.querySelector<HTMLElement>('#cr-new-number + .ac-field__hint');
+    expect(usedHint?.textContent).toContain('(10)');
+    expect(usedHint?.textContent).toContain('…');
+    expect(usedHint?.textContent).toContain('41, 42, 43, 44, 45, 46');
+    expect(usedHint?.getAttribute('title')).toBe('01, 03, 31, 32, 41, 42, 43, 44, 45, 46');
+  });
 });

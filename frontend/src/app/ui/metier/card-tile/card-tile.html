@@ -45,7 +45,7 @@
   @if (!plain() && !readonly() && !(quantity() === 0 && max() === 0 && blockedReason())) {
     <div class="copies">
       @if (quantity() === 0) {
-        <ac-card-add class="action" size="sm" [label]="addLabel()" [disabled]="max() === 0" (add)="changeQuantity(1)" />
+        <ac-card-add class="action" size="sm" [label]="addLabel()" [disabled]="stepperDisabled() || max() === 0" (add)="changeQuantity(1)" />
       } @else {
         <!-- Pointer screens, out of hover: the copies alone, at the top of the stepper's place. -->
         <span class="qty idle" [class.over]="issues().length > 0" aria-hidden="true">×{{ quantity() }}</span>
@@ -57,6 +57,7 @@
           [itemName]="name()"
           [value]="quantity()"
           [max]="max()"
+          [disabled]="stepperDisabled()"
           [issue]="issueLabel()"
           (valueChange)="changeQuantity($event)"
         />

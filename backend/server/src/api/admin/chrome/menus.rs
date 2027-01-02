@@ -23,6 +23,130 @@ use super::super::{
     row_opt_i64, section, swap_sort_order,
 };
 
+const MENU_LABEL_MAX_CHARS: usize = 100;
+const MENU_URL_MAX_CHARS: usize = 500;
+const MENU_ICON_MAX_CHARS: usize = 100;
+
+struct NavValidationInput<'a> {
+    label_en: &'a str,
+    label_fr: &'a str,
+    url: &'a str,
+    icon: &'a str,
+    is_sep: bool,
+    is_hdr: bool,
+    is_sidebar_toggle: bool,
+    is_iframe: bool,
+}
+
+fn validate_nav_fields(input: &NavValidationInput<'_>, errors: &mut Vec<String>) {
+    if !input.is_sep && input.label_en.is_empty() {
+        errors.push("English label is required.".to_string());
+    } else if input.label_en.chars().count() > MENU_LABEL_MAX_CHARS {
+        errors.push(format!(
+            "English label: {MENU_LABEL_MAX_CHARS} characters at most."
+        ));
+    }
+    if !input.is_sep && input.label_fr.is_empty() {
+        errors.push("French label is required.".to_string());
+    } else if input.label_fr.chars().count() > MENU_LABEL_MAX_CHARS {
+        errors.push(format!(
+            "French label: {MENU_LABEL_MAX_CHARS} characters at most."
+        ));
+    }
+    if !input.is_sep && !input.is_hdr && !input.is_sidebar_toggle && !input.url.is_empty() {
+        if input.is_iframe {
+            if !is_safe_http_url(input.url) {
+                errors.push("Iframe URL must be a valid http(s) URL.".to_string());
+            } else if input.url.chars().count() > MENU_URL_MAX_CHARS {
+                errors.push(format!("URL: {MENU_URL_MAX_CHARS} characters at most."));
+            }
+        } else if !is_safe_url(input.url, true, true, false) {
+            errors.push(
+                "URL must be an http(s) URL, a safe relative path starting with \"/\", or \"#\"."
+                    .to_string(),
+            );
+        } else if input.url.chars().count() > MENU_URL_MAX_CHARS {
+            errors.push(format!("URL: {MENU_URL_MAX_CHARS} characters at most."));
+        }
+    }
+    if input.icon.chars().count() > MENU_ICON_MAX_CHARS {
+        errors.push(format!("Icon: {MENU_ICON_MAX_CHARS} characters at most."));
+    }
+}
+
+struct SidebarValidationInput<'a> {
+    label_en: &'a str,
+    label_fr: &'a str,
+    url: &'a str,
+    icon: &'a str,
+    is_sep: bool,
+    is_hdr: bool,
+}
+
+fn validate_sidebar_fields(input: &SidebarValidationInput<'_>, errors: &mut Vec<String>) {
+    if !input.is_sep && input.label_en.is_empty() {
+        errors.push("English label is required.".to_string());
+    } else if input.label_en.chars().count() > MENU_LABEL_MAX_CHARS {
+        errors.push(format!(
+            "English label: {MENU_LABEL_MAX_CHARS} characters at most."
+        ));
+    }
+    if !input.is_sep && input.label_fr.is_empty() {
+        errors.push("French label is required.".to_string());
+    } else if input.label_fr.chars().count() > MENU_LABEL_MAX_CHARS {
+        errors.push(format!(
+            "French label: {MENU_LABEL_MAX_CHARS} characters at most."
+        ));
+    }
+    if !input.is_sep && !input.is_hdr {
+        if !is_safe_url(input.url, true, true, false) {
+            errors.push(
+                "URL must be an http(s) URL, a safe relative path starting with \"/\", or \"#\"."
+                    .to_string(),
+            );
+        } else if input.url.chars().count() > MENU_URL_MAX_CHARS {
+            errors.push(format!("URL: {MENU_URL_MAX_CHARS} characters at most."));
+        }
+    }
+    if input.icon.chars().count() > MENU_ICON_MAX_CHARS {
+        errors.push(format!("Icon: {MENU_ICON_MAX_CHARS} characters at most."));
+    }
+}
+
+fn validate_user_menu_fields(
+    label_en: &str,
+    label_fr: &str,
+    url: &str,
+    icon: &str,
+    errors: &mut Vec<String>,
+) {
+    if label_en.is_empty() {
+        errors.push("English label is required.".to_string());
+    } else if label_en.chars().count() > MENU_LABEL_MAX_CHARS {
+        errors.push(format!(
+            "English label: {MENU_LABEL_MAX_CHARS} characters at most."
+        ));
+    }
+    if label_fr.chars().count() > MENU_LABEL_MAX_CHARS {
+        errors.push(format!(
+            "French label: {MENU_LABEL_MAX_CHARS} characters at most."
+        ));
+    }
+    if !url.is_empty() {
+        if !is_safe_url(url, true, true, false) {
+            errors.push(
+                "URL must be an http(s) URL, a safe relative path starting with \"/\", or \"#\"."
+                    .to_string(),
+            );
+        } else if url.chars().count() > MENU_URL_MAX_CHARS {
+            errors.push(format!("URL: {MENU_URL_MAX_CHARS} characters at most."));
+        }
+    }
+    if icon.chars().count() > MENU_ICON_MAX_CHARS {
+        errors.push(format!("Icon: {MENU_ICON_MAX_CHARS} characters at most."));
+    }
+}
+
 // ---------------------------------------------------------------------------
 // Navigation
 // ---------------------------------------------------------------------------
@@ -176,24 +300,19 @@ async fn save_nav_impl(
         .filter(|pid| Some(*pid) != id && top_ids.contains(pid));
 
     let mut errors = Vec::new();
-    if !is_sep && label_en.is_empty() {
-        errors.push("English label is required.".to_string());
-    }
-    if !is_sep && label_fr.is_empty() {
-        errors.push("French label is required.".to_string());
-    }
-    if !is_sep && !is_hdr && !is_sidebar_toggle && !url.is_empty() {
-        if is_iframe {
-            if !is_safe_http_url(&url) {
-                errors.push("Iframe URL must be a valid http(s) URL.".to_string());
-            }
-        } else if !is_safe_url(&url, true, true, false) {
-            errors.push(
-                "URL must be an http(s) URL, a safe relative path starting with \"/\", or \"#\"."
-                    .to_string(),
-            );
-        }
-    }
+    validate_nav_fields(
+        &NavValidationInput {
+            label_en: &label_en,
+            label_fr: &label_fr,
+            url: &url,
+            icon: &icon,
+            is_sep,
+            is_hdr,
+            is_sidebar_toggle,
+            is_iframe,
+        },
+        &mut errors,
+    );
     if !errors.is_empty() {
         return Err(admin_validation_error(errors));
     }
@@ -450,18 +569,17 @@ async fn save_sidebar_impl(
     let is_visible = ctx.admin.can_publish("sidebar") && payload.is_visible;
 
     let mut errors = Vec::new();
-    if !is_sep && label_en.is_empty() {
-        errors.push("English label is required.".to_string());
-    }
-    if !is_sep && label_fr.is_empty() {
-        errors.push("French label is required.".to_string());
-    }
-    if !is_sep && !is_hdr && !is_safe_url(&url, true, true, false) {
-        errors.push(
-            "URL must be an http(s) URL, a safe relative path starting with \"/\", or \"#\"."
-                .to_string(),
-        );
-    }
+    validate_sidebar_fields(
+        &SidebarValidationInput {
+            label_en: &label_en,
+            label_fr: &label_fr,
+            url: &url,
+            icon: &icon,
+            is_sep,
+            is_hdr,
+        },
+        &mut errors,
+    );
     if !errors.is_empty() {
         return Err(admin_validation_error(errors));
     }
@@ -667,15 +785,7 @@ pub(super) async fn create_user_menu(
         let sort_order = clamp_sort_order(payload.sort_order.unwrap_or(next_order));
 
         let mut errors = Vec::new();
-        if label_en.is_empty() {
-            errors.push("English label is required.".to_string());
-        }
-        if !url.is_empty() && !is_safe_url(&url, true, true, false) {
-            errors.push(
-                "URL must be an http(s) URL, a safe relative path starting with \"/\", or \"#\"."
-                    .to_string(),
-            );
-        }
+        validate_user_menu_fields(&label_en, &label_fr, &url, &icon, &mut errors);
         if !errors.is_empty() {
             return Err(admin_validation_error(errors));
         }
@@ -737,15 +847,7 @@ pub(super) async fn update_user_menu(
     let sort_order = clamp_sort_order(payload.sort_order.unwrap_or(0));
 
     let mut errors = Vec::new();
-    if label_en.is_empty() {
-        errors.push("English label is required.".to_string());
-    }
-    if !url.is_empty() && !is_safe_url(&url, true, true, false) {
-        errors.push(
-            "URL must be an http(s) URL, a safe relative path starting with \"/\", or \"#\"."
-                .to_string(),
-        );
-    }
+    validate_user_menu_fields(&label_en, &label_fr, &url, &icon, &mut errors);
     if !errors.is_empty() {
         return Err(admin_validation_error(errors));
     }
@@ -840,4 +942,76 @@ pub(super) async fn delete_user_menu(
     let del = db.q(sql!("DELETE FROM {user_menu_items} WHERE id = ? AND type != 'system'"));
     sqlx::query(&del).bind(id).execute(db.pool()).await?;
     Ok(Json(json!({ "ok": true })))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{
+        MENU_ICON_MAX_CHARS, MENU_LABEL_MAX_CHARS, MENU_URL_MAX_CHARS, NavValidationInput,
+        SidebarValidationInput, validate_nav_fields, validate_sidebar_fields,
+        validate_user_menu_fields,
+    };
+
+    #[test]
+    fn validate_nav_sidebar_and_user_menu_enforce_column_limits() {
+        let ok_label = "L".repeat(MENU_LABEL_MAX_CHARS);
+        let ok_url = format!("/{}", "a".repeat(MENU_URL_MAX_CHARS - 1));
+        let ok_icon = "i".repeat(MENU_ICON_MAX_CHARS);
+        let long_label = "L".repeat(MENU_LABEL_MAX_CHARS + 1);
+        let long_url = format!("/{}", "a".repeat(MENU_URL_MAX_CHARS));
+        let long_icon = "i".repeat(MENU_ICON_MAX_CHARS + 1);
+
+        let mut errs = Vec::new();
+        validate_nav_fields(
+            &NavValidationInput {
+                label_en: &ok_label,
+                label_fr: &ok_label,
+                url: &ok_url,
+                icon: &ok_icon,
+                is_sep: false,
+                is_hdr: false,
+                is_sidebar_toggle: false,
+                is_iframe: false,
+            },
+            &mut errs,
+        );
+        assert!(errs.is_empty(), "nav ok failed: {errs:?}");
+
+        validate_nav_fields(
+            &NavValidationInput {
+                label_en: &long_label,
+                label_fr: &long_label,
+                url: &long_url,
+                icon: &long_icon,
+                is_sep: false,
+                is_hdr: false,
+                is_sidebar_toggle: false,
+                is_iframe: false,
+            },
+            &mut errs,
+        );
+        assert_eq!(errs.len(), 4, "nav overlong: {errs:?}");
+
+        let mut sb_errs = Vec::new();
+        validate_sidebar_fields(
+            &SidebarValidationInput {
+                label_en: &long_label,
+                label_fr: &long_label,
+                url: &long_url,
+                icon: &long_icon,
+                is_sep: false,
+                is_hdr: false,
+            },
+            &mut sb_errs,
+        );
+        assert_eq!(sb_errs.len(), 4, "sidebar overlong: {sb_errs:?}");
+
+        let mut um_ok = Vec::new();
+        validate_user_menu_fields(&ok_label, &ok_label, &ok_url, &ok_icon, &mut um_ok);
+        assert!(um_ok.is_empty(), "user menu ok failed: {um_ok:?}");
+
+        let mut um_errs = Vec::new();
+        validate_user_menu_fields(&long_label, &long_label, &long_url, &long_icon, &mut um_errs);
+        assert_eq!(um_errs.len(), 4, "user menu overlong: {um_errs:?}");
+    }
 }

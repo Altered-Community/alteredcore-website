@@ -94,4 +94,41 @@ describe('DesignSystemPage', () => {
     expect(chipImgs).toEqual(['assets/faction/64/AX.webp', 'assets/faction/64/BR.webp']);
     fixture.destroy();
   });
+
+  it('renders responsive drawer demo boxes and toggles both start and end drawers cleanly', () => {
+    TestBed.configureTestingModule({
+      imports: [DesignSystemPage],
+    });
+
+    const fixture = TestBed.createComponent(DesignSystemPage);
+    fixture.detectChanges();
+    const el = fixture.nativeElement as HTMLElement;
+
+    const drawerRow = el.querySelector<HTMLElement>('.ds-drawer-row');
+    expect(drawerRow).toBeTruthy();
+    const startBox = el.querySelector<HTMLElement>('#ds-drawer-live');
+    const endBox = el.querySelector<HTMLElement>('#ds-drawer-live-end');
+    expect(startBox?.classList.contains('ds-drawer-box')).toBe(true);
+    expect(endBox?.classList.contains('ds-drawer-box')).toBe(true);
+    expect(endBox?.classList.contains('ds-drawer-box--end')).toBe(true);
+    expect(el.querySelector('.ds-note')).toBeTruthy();
+
+    // Collapse both drawers to tabs and re-open them
+    startBox!.querySelector<HTMLButtonElement>('.ac-drawer-handle')!.click();
+    endBox!.querySelector<HTMLButtonElement>('.ac-drawer-handle')!.click();
+    fixture.detectChanges();
+    expect(el.querySelector('#ds-drawer-live')).toBeNull();
+    expect(el.querySelector('#ds-drawer-live-end')).toBeNull();
+    const startTab = el.querySelector<HTMLButtonElement>('.ac-drawer-tab--start');
+    const endTab = el.querySelector<HTMLButtonElement>('.ac-drawer-tab--end');
+    expect(startTab).toBeTruthy();
+    expect(endTab).toBeTruthy();
+
+    startTab!.click();
+    endTab!.click();
+    fixture.detectChanges();
+    expect(el.querySelector('#ds-drawer-live')).toBeTruthy();
+    expect(el.querySelector('#ds-drawer-live-end')).toBeTruthy();
+    fixture.destroy();
+  });
 });

@@ -19,6 +19,16 @@ use super::super::{
 const DEFAULT_META_DESC_EN: &str = "Unofficial community website";
 const DEFAULT_META_DESC_FR: &str = "Site communautaire non officiel";
 
+const SITE_SETTING_TEXT_MAX_BYTES: usize = 65_535;
+const SITE_NAME_MAX_CHARS: usize = 255;
+const OG_IMAGE_MAX_CHARS: usize = 500;
+const TWITTER_HANDLE_MAX_CHARS: usize = 100;
+
+const BANNER_TITLE_MAX_CHARS: usize = 255;
+const BANNER_SUBTITLE_MAX_CHARS: usize = 500;
+const BANNER_BTN_LABEL_MAX_CHARS: usize = 100;
+const BANNER_URL_MAX_CHARS: usize = 500;
+
 // ---------------------------------------------------------------------------
 // Site Settings
 // ---------------------------------------------------------------------------
@@ -70,24 +80,71 @@ struct SiteSettingsWritePayload {
     twitter_handle: String,
 }
 
+fn validate_site_settings(payload: &SiteSettingsWritePayload, errors: &mut Vec<String>) {
+    let site_name = payload.site_name.trim();
+    if site_name.chars().count() > SITE_NAME_MAX_CHARS {
+        errors.push(format!(
+            "Site name: {SITE_NAME_MAX_CHARS} characters at most."
+        ));
+    }
+    if payload.cookie_consent_en.trim().len() > SITE_SETTING_TEXT_MAX_BYTES {
+        errors.push(format!(
+            "English cookie consent exceeds the maximum size ({SITE_SETTING_TEXT_MAX_BYTES} bytes)."
+        ));
+    }
+    if payload.cookie_consent_fr.trim().len() > SITE_SETTING_TEXT_MAX_BYTES {
+        errors.push(format!(
+            "French cookie consent exceeds the maximum size ({SITE_SETTING_TEXT_MAX_BYTES} bytes)."
+        ));
+    }
+    if payload.meta_description_en.trim().len() > SITE_SETTING_TEXT_MAX_BYTES {
+        errors.push(format!(
+            "English meta description exceeds the maximum size ({SITE_SETTING_TEXT_MAX_BYTES} bytes)."
+        ));
+    }
+    if payload.meta_description_fr.trim().len() > SITE_SETTING_TEXT_MAX_BYTES {
+        errors.push(format!(
+            "French meta description exceeds the maximum size ({SITE_SETTING_TEXT_MAX_BYTES} bytes)."
+        ));
+    }
+    let og_image = payload.og_image.trim();
+    if !og_image.is_empty() {
+        if og_image.starts_with("//")
+            || og_image.contains("..")
+            || og_image
+                .bytes()
+                .any(|b| b <= 0x1f || b == 0x7f || b == b'\\')
+            || (og_image.contains(':') && !is_safe_http_url(og_image))
+        {
+            errors.push(
+                "Default OG image must be a relative asset path or a valid http(s) URL."
+                    .to_string(),
+            );
+        } else if og_image.chars().count() > OG_IMAGE_MAX_CHARS {
+            errors.push(format!(
+                "Default OG image: {OG_IMAGE_MAX_CHARS} characters at most."
+            ));
+        }
+    }
+    if payload.twitter_handle.trim().chars().count() > TWITTER_HANDLE_MAX_CHARS {
+        errors.push(format!(
+            "Twitter handle: {TWITTER_HANDLE_MAX_CHARS} characters at most."
+        ));
+    }
+}
+
 pub(super) async fn save_settings(
     admin: AdminWrite<section::Settings, cap::Edit>,
     body: Bytes,
 ) -> Result<Json<Value>, AppError> {
     let payload: SiteSettingsWritePayload = parse_admin_json(&body)?;
 
-    let og_image = payload.og_image.trim();
-    if !og_image.is_empty()
-        && (og_image.contains("..")
-            || og_image
-                .bytes()
-                .any(|b| b <= 0x1f || b == 0x7f || b == b'\\')
-            || (og_image.contains(':') && !is_safe_http_url(og_image)))
-    {
-        return Err(admin_validation_error(vec![
-            "Default OG image must be a relative asset path or a valid http(s) URL.".to_string(),
-        ]));
+    let mut errors = Vec::new();
+    validate_site_settings(&payload, &mut errors);
+    if !errors.is_empty() {
+        return Err(admin_validation_error(errors));
     }
+    let og_image = payload.og_image.trim();
 
     let pairs: &[(&str, Option<&str>)] = &[
         (
@@ -191,6 +248,70 @@ struct BannerWritePayload {
     bg_image: Option<String>,
 }
 
+struct BannerValidationInput<'a> {
+    title_en: &'a str,
+    title_fr: &'a str,
+    subtitle_en: &'a str,
+    subtitle_fr: &'a str,
+    btn_label_en: &'a str,
+    btn_label_fr: &'a str,
+    btn_url: &'a str,
+    bg_image: Option<&'a str>,
+}
+
+fn validate_banner_fields(input: &BannerValidationInput<'_>, errors: &mut Vec<String>) {
+    if input.title_en.chars().count() > BANNER_TITLE_MAX_CHARS {
+        errors.push(format!(
+            "English title: {BANNER_TITLE_MAX_CHARS} characters at most."
+        ));
+    }
+    if input.title_fr.chars().count() > BANNER_TITLE_MAX_CHARS {
+        errors.push(format!(
+            "French title: {BANNER_TITLE_MAX_CHARS} characters at most."
+        ));
+    }
+    if input.subtitle_en.chars().count() > BANNER_SUBTITLE_MAX_CHARS {
+        errors.push(format!(
+            "English subtitle: {BANNER_SUBTITLE_MAX_CHARS} characters at most."
+        ));
+    }
+    if input.subtitle_fr.chars().count() > BANNER_SUBTITLE_MAX_CHARS {
+        errors.push(format!(
+            "French subtitle: {BANNER_SUBTITLE_MAX_CHARS} characters at most."
+        ));
+    }
+    if input.btn_label_en.chars().count() > BANNER_BTN_LABEL_MAX_CHARS {
+        errors.push(format!(
+            "English button label: {BANNER_BTN_LABEL_MAX_CHARS} characters at most."
+        ));
+    }
+    if input.btn_label_fr.chars().count() > BANNER_BTN_LABEL_MAX_CHARS {
+        errors.push(format!(
+            "French button label: {BANNER_BTN_LABEL_MAX_CHARS} characters at most."
+        ));
+    }
+    if !input.btn_url.is_empty() {
+        if !is_safe_url(input.btn_url, true, true, false) {
+            errors.push(
+                "Button URL must be an http(s) URL or a safe relative path starting with \"/\"."
+                    .to_string(),
+            );
+        } else if input.btn_url.chars().count() > BANNER_URL_MAX_CHARS {
+            errors.push(format!(
+                "Button URL: {BANNER_URL_MAX_CHARS} characters at most."
+            ));
+        }
+    }
+    if input
+        .bg_image
+        .is_some_and(|bg| bg.chars().count() > BANNER_URL_MAX_CHARS)
+    {
+        errors.push(format!(
+            "Background image path: {BANNER_URL_MAX_CHARS} characters at most."
+        ));
+    }
+}
+
 pub(super) async fn save_banner(
     admin: AdminWriteDb<section::Banner, cap::Edit>,
     body: Bytes,
@@ -229,26 +350,33 @@ pub(super) async fn save_banner(
         None
     };
 
-    let btn_url = payload.btn_url.trim().to_string();
-    if !btn_url.is_empty() && !is_safe_url(&btn_url, true, true, false) {
-        errors.push(
-            "Button URL must be an http(s) URL or a safe relative path starting with \"/\"."
-                .to_string(),
-        );
-    }
-    if !errors.is_empty() {
-        return Err(admin_validation_error(errors));
-    }
-
-    let ensure = db.q(sql!("INSERT IGNORE INTO {banner} (id) VALUES (1)"));
-    sqlx::query(&ensure).execute(db.pool()).await?;
-
     let title_en = payload.title_en.trim().to_string();
     let title_fr = payload.title_fr.trim().to_string();
     let subtitle_en = payload.subtitle_en.trim().to_string();
     let subtitle_fr = payload.subtitle_fr.trim().to_string();
     let btn_label_en = payload.btn_label_en.trim().to_string();
     let btn_label_fr = payload.btn_label_fr.trim().to_string();
+    let btn_url = payload.btn_url.trim().to_string();
+
+    validate_banner_fields(
+        &BannerValidationInput {
+            title_en: &title_en,
+            title_fr: &title_fr,
+            subtitle_en: &subtitle_en,
+            subtitle_fr: &subtitle_fr,
+            btn_label_en: &btn_label_en,
+            btn_label_fr: &btn_label_fr,
+            btn_url: &btn_url,
+            bg_image: bg_image.as_deref(),
+        },
+        &mut errors,
+    );
+    if !errors.is_empty() {
+        return Err(admin_validation_error(errors));
+    }
+
+    let ensure = db.q(sql!("INSERT IGNORE INTO {banner} (id) VALUES (1)"));
+    sqlx::query(&ensure).execute(db.pool()).await?;
 
     let upd = db.q(sql!(
         "UPDATE {banner} SET title_en = ?, title_fr = ?, subtitle_en = ?, subtitle_fr = ?, \
@@ -390,6 +518,20 @@ pub(super) async fn save_privacy(
 
     let safe_en = sanitize_html_content(payload.content_en.trim());
     let safe_fr = sanitize_html_content(payload.content_fr.trim());
+    let mut errors = Vec::new();
+    if safe_en.len() > SITE_SETTING_TEXT_MAX_BYTES {
+        errors.push(format!(
+            "English privacy policy exceeds the maximum size ({SITE_SETTING_TEXT_MAX_BYTES} bytes)."
+        ));
+    }
+    if safe_fr.len() > SITE_SETTING_TEXT_MAX_BYTES {
+        errors.push(format!(
+            "French privacy policy exceeds the maximum size ({SITE_SETTING_TEXT_MAX_BYTES} bytes)."
+        ));
+    }
+    if !errors.is_empty() {
+        return Err(admin_validation_error(errors));
+    }
     if let Err(err) = admin
         .state
         .settings
@@ -452,6 +594,23 @@ pub(super) async fn save_maintenance(
 ) -> Result<Json<Value>, AppError> {
     let payload: MaintenanceWritePayload = parse_admin_json(&body)?;
 
+    let mut errors = Vec::new();
+    for (label, val) in [
+        ("English title", payload.title_en.trim()),
+        ("French title", payload.title_fr.trim()),
+        ("English text", payload.text_en.trim()),
+        ("French text", payload.text_fr.trim()),
+    ] {
+        if val.len() > SITE_SETTING_TEXT_MAX_BYTES {
+            errors.push(format!(
+                "{label} exceeds the maximum size ({SITE_SETTING_TEXT_MAX_BYTES} bytes)."
+            ));
+        }
+    }
+    if !errors.is_empty() {
+        return Err(admin_validation_error(errors));
+    }
+
     let enabled_str = if payload.enabled { "1" } else { "0" };
     let _ = admin
         .state
@@ -481,4 +640,112 @@ pub(super) async fn save_maintenance(
 
     let out = maintenance_payload(&admin.state).await;
     Ok(Json(out))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{
+        BANNER_BTN_LABEL_MAX_CHARS, BANNER_SUBTITLE_MAX_CHARS, BANNER_TITLE_MAX_CHARS,
+        BANNER_URL_MAX_CHARS, BannerValidationInput, OG_IMAGE_MAX_CHARS, SITE_NAME_MAX_CHARS,
+        SITE_SETTING_TEXT_MAX_BYTES, SiteSettingsWritePayload, TWITTER_HANDLE_MAX_CHARS,
+        validate_banner_fields, validate_site_settings,
+    };
+
+    fn empty_settings() -> SiteSettingsWritePayload {
+        SiteSettingsWritePayload {
+            site_name: String::new(),
+            cookie_consent_en: String::new(),
+            cookie_consent_fr: String::new(),
+            meta_description_en: String::new(),
+            meta_description_fr: String::new(),
+            og_image: String::new(),
+            twitter_handle: String::new(),
+        }
+    }
+
+    #[test]
+    fn validate_site_settings_rejects_protocol_relative_og_image_and_overlong_fields() {
+        for bad_og in [
+            "//evil.com/x.png",
+            "///evil.com/x.png",
+            "javascript:alert(1)",
+            "../etc/passwd",
+        ] {
+            let mut p = empty_settings();
+            p.og_image = bad_og.to_string();
+            let mut errs = Vec::new();
+            validate_site_settings(&p, &mut errs);
+            assert_eq!(errs.len(), 1, "expected 1 error for {bad_og:?}, got {errs:?}");
+        }
+
+        for ok_og in [
+            "",
+            "uploads/logo/site.png",
+            "/assets/og.png",
+            "https://cdn.altered.re/og.png",
+        ] {
+            let mut p = empty_settings();
+            p.og_image = ok_og.to_string();
+            let mut errs = Vec::new();
+            validate_site_settings(&p, &mut errs);
+            assert!(errs.is_empty(), "expected no errors for {ok_og:?}, got {errs:?}");
+        }
+
+        let overlong = SiteSettingsWritePayload {
+            site_name: "S".repeat(SITE_NAME_MAX_CHARS + 1),
+            cookie_consent_en: "x".repeat(SITE_SETTING_TEXT_MAX_BYTES + 1),
+            cookie_consent_fr: "x".repeat(SITE_SETTING_TEXT_MAX_BYTES + 1),
+            meta_description_en: "x".repeat(SITE_SETTING_TEXT_MAX_BYTES + 1),
+            meta_description_fr: "x".repeat(SITE_SETTING_TEXT_MAX_BYTES + 1),
+            og_image: format!("uploads/{}", "a".repeat(OG_IMAGE_MAX_CHARS)),
+            twitter_handle: "@".repeat(TWITTER_HANDLE_MAX_CHARS + 1),
+        };
+        let mut errs = Vec::new();
+        validate_site_settings(&overlong, &mut errs);
+        assert_eq!(errs.len(), 7, "expected 7 length errors, got {errs:?}");
+    }
+
+    #[test]
+    fn validate_banner_fields_enforces_column_limits() {
+        let ok_title = "T".repeat(BANNER_TITLE_MAX_CHARS);
+        let ok_sub = "S".repeat(BANNER_SUBTITLE_MAX_CHARS);
+        let ok_btn = "B".repeat(BANNER_BTN_LABEL_MAX_CHARS);
+        let ok_url = format!("https://altered.re/{}", "a".repeat(BANNER_URL_MAX_CHARS - 19));
+        let mut ok_errors = Vec::new();
+        validate_banner_fields(
+            &BannerValidationInput {
+                title_en: &ok_title,
+                title_fr: &ok_title,
+                subtitle_en: &ok_sub,
+                subtitle_fr: &ok_sub,
+                btn_label_en: &ok_btn,
+                btn_label_fr: &ok_btn,
+                btn_url: &ok_url,
+                bg_image: Some("uploads/banner/bg.webp"),
+            },
+            &mut ok_errors,
+        );
+        assert!(ok_errors.is_empty(), "expected no errors, got {ok_errors:?}");
+
+        let long_title = "T".repeat(BANNER_TITLE_MAX_CHARS + 1);
+        let long_sub = "S".repeat(BANNER_SUBTITLE_MAX_CHARS + 1);
+        let long_btn = "B".repeat(BANNER_BTN_LABEL_MAX_CHARS + 1);
+        let long_url = format!("https://altered.re/{}", "a".repeat(BANNER_URL_MAX_CHARS));
+        let long_bg = format!("uploads/banner/{}", "b".repeat(BANNER_URL_MAX_CHARS));
+        let mut errors = Vec::new();
+        validate_banner_fields(
+            &BannerValidationInput {
+                title_en: &long_title,
+                title_fr: &long_title,
+                subtitle_en: &long_sub,
+                subtitle_fr: &long_sub,
+                btn_label_en: &long_btn,
+                btn_label_fr: &long_btn,
+                btn_url: &long_url,
+                bg_image: Some(&long_bg),
+            },
+            &mut errors,
+        );
+        assert_eq!(errors.len(), 8, "expected 8 length errors, got {errors:?}");
+    }
 }

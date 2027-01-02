@@ -1,7 +1,7 @@
 import { FACTION_OPTIONS, type AbilityRef, type EffectBlock, type SetInfo } from '../../../ui/metier/card-models';
 import { TOKEN_CARD_TYPES, type CardOrder, type CardSearchParams, type DeckFormat } from './models';
 import type { EffectSlot } from './card-catalog.service';
-import { hostConfig } from '../../../core/host/host-config';
+import { hostConfig, resolvedUniquesFrontierFormat } from '../../../core/host/host-config';
 import { assetUrl } from '../../../core/asset-url';
 import { siteLocale } from '../../../core/i18n/locale-state';
 import { parseCostExpression, parseNumericFilter } from './numeric-filter';
@@ -247,12 +247,14 @@ export function sourceOfDefaultFilters(base: SearchFilters): CardSource | undefi
 }
 
 export function defaultFilters(source: CardSource, format: DeckFormat | null = null, browse = false): SearchFilters {
+  // « Collection numérique » lists what the player owns: alt arts, promos and Uniques of any set. Nothing left out.
+  const everyOwnedCard = source === 'owned' && browse;
   const filters: SearchFilters = {
     q: '',
     text: '',
     mainCost: '',
     recallCost: '',
-    sets: source === 'favorites' ? [] : defaultSetsFor(source).map((s) => s.reference),
+    sets: source === 'favorites' || everyOwnedCard ? [] : defaultSetsFor(source).map((s) => s.reference),
     // « Toutes les cartes » starts with C · R · E active (U is unchecked by default); account tabs start with all 4.
     rarities: source === 'all' ? [...NON_UNIQUE_RARITIES] : RARITY_OPTIONS_WITH_UNIQUE.map((r) => r.value),
     // Card browser defaults to all types (incl. Heroes & Tokens); editor defaults to deckable types.
@@ -271,7 +273,7 @@ export function defaultFilters(source: CardSource, format: DeckFormat | null = n
     subtypes: [],
     zeroPower: false,
     artists: [],
-    altArts: 'off',
+    altArts: everyOwnedCard ? 'with' : 'off',
     promoSets: [],
     outOfFaction: 'all',
     otherFactions: [],
@@ -425,7 +427,7 @@ export function toSearchParams(
     isErrated: filters.isErrated || undefined,
     artists: filters.artists,
     outOfFaction: outOfFactionParam(filters),
-    format: filters.environment === 'frontier' ? hostConfig().uniquesFrontierFormat : undefined,
+    format: filters.environment === 'frontier' ? resolvedUniquesFrontierFormat(hostConfig().uniquesFrontierFormat) : undefined,
     effects: filters.effects.map(effectIds),
     support: effectIds(filters.support),
   };
@@ -489,11 +491,13 @@ export function filterChips(filters: SearchFilters, source: CardSource, format: 
       label: filters.otherFactions.map((c) => FACTION_OPTIONS.find((f) => f.code === c)?.name ?? c).join(' · '),
     });
   }
-  if ((source === 'all' || source === 'owned') && filters.altArts !== 'off') {
-    chips.push({
-      id: 'altArts',
-      label: filters.altArts === 'only' ? $localize`:@@search.filters.chip.altArtsOnly:Alt arts uniquement` : $localize`:@@search.filters.chip.altArts:Alt arts`,
-    });
+  if ((source === 'all' || source === 'owned') && filters.altArts === 'only') {
+    chips.push({ id: 'altArts', label: $localize`:@@search.filters.chip.altArtsOnly:Alt arts uniquement` });
+  } else if (source === 'all' && filters.altArts === 'with') {
+    chips.push({ id: 'altArts', label: $localize`:@@search.filters.chip.altArts:Alt arts` });
+  } else if (source === 'owned' && filters.altArts === 'off') {
+    // The player's own cards: leaving the alt arts and promos out is the restriction, so it is the one shown.
+    chips.push({ id: 'altArts', label: $localize`:@@search.filters.chip.altArtsNone:Sans alt arts` });
   }
   if (supportsOutOfFaction(source) && outOfFactionParam(filters) !== undefined) {
     chips.push({
@@ -516,7 +520,7 @@ export function filterChips(filters: SearchFilters, source: CardSource, format: 
   return source === 'favorites' ? chips.filter((c) => FAVORITES_FILTERS.has(c.id)) : chips;
 }
 
-export function removeChip(filters: SearchFilters, id: string): SearchFilters {
+export function removeChip(filters: SearchFilters, id: string, source: CardSource): SearchFilters {
   switch (id) {
     case 'q':
       return { ...filters, q: '' };
@@ -559,7 +563,7 @@ export function removeChip(filters: SearchFilters, id: string): SearchFilters {
     case 'artists':
       return { ...filters, artists: [] };
     case 'altArts':
-      return { ...filters, altArts: 'off', promoSets: [] };
+      return { ...filters, altArts: source === 'owned' ? 'with' : 'off', promoSets: [] };
     case 'outOfFaction':
       return { ...filters, outOfFaction: 'all' };
     case 'otherFactions':

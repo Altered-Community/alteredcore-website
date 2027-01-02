@@ -18,6 +18,49 @@ use super::super::{
     cap, clamp_sort_order, is_safe_url, parse_admin_json, row_i64, section, swap_sort_order,
 };
 
+const FOOTER_SETTING_MAX_BYTES: usize = 65_535;
+const FOOTER_LINK_LABEL_MAX_CHARS: usize = 100;
+const FOOTER_LINK_URL_MAX_CHARS: usize = 500;
+const FOOTER_LINK_ICON_MAX_CHARS: usize = 100;
+
+fn validate_footer_link_fields(
+    label_en: &str,
+    label_fr: &str,
+    url: &str,
+    icon: Option<&str>,
+    errors: &mut Vec<String>,
+) {
+    if label_en.is_empty() {
+        errors.push("English label is required.".to_string());
+    } else if label_en.chars().count() > FOOTER_LINK_LABEL_MAX_CHARS {
+        errors.push(format!(
+            "English label: {FOOTER_LINK_LABEL_MAX_CHARS} characters at most."
+        ));
+    }
+    if label_fr.is_empty() {
+        errors.push("French label is required.".to_string());
+    } else if label_fr.chars().count() > FOOTER_LINK_LABEL_MAX_CHARS {
+        errors.push(format!(
+            "French label: {FOOTER_LINK_LABEL_MAX_CHARS} characters at most."
+        ));
+    }
+    if url.is_empty() || !is_safe_url(url, true, true, true) {
+        errors.push(
+            "URL must be an http(s) URL, a mailto: link, a relative path starting with \"/\", or \"#\"."
+                .to_string(),
+        );
+    } else if url.chars().count() > FOOTER_LINK_URL_MAX_CHARS {
+        errors.push(format!(
+            "URL: {FOOTER_LINK_URL_MAX_CHARS} characters at most."
+        ));
+    }
+    if icon.is_some_and(|i| i.chars().count() > FOOTER_LINK_ICON_MAX_CHARS) {
+        errors.push(format!(
+            "Icon: {FOOTER_LINK_ICON_MAX_CHARS} characters at most."
+        ));
+    }
+}
+
 pub(super) async fn get_footer(
     admin: AdminRead<section::Footer>,
 ) -> Result<Json<Value>, AppError> {
@@ -86,6 +129,20 @@ pub(super) async fn save_footer_tagline(
     body: Bytes,
 ) -> Result<Json<Value>, AppError> {
     let payload: FooterTaglinePayload = parse_admin_json(&body)?;
+    let mut errors = Vec::new();
+    if payload.en.trim().len() > FOOTER_SETTING_MAX_BYTES {
+        errors.push(format!(
+            "English tagline exceeds the maximum size ({FOOTER_SETTING_MAX_BYTES} bytes)."
+        ));
+    }
+    if payload.fr.trim().len() > FOOTER_SETTING_MAX_BYTES {
+        errors.push(format!(
+            "French tagline exceeds the maximum size ({FOOTER_SETTING_MAX_BYTES} bytes)."
+        ));
+    }
+    if !errors.is_empty() {
+        return Err(admin_validation_error(errors));
+    }
     let _ = admin
         .state
         .settings
@@ -129,6 +186,17 @@ pub(super) async fn save_footer_legal(
         ("footer_unofficial_en", Some(payload.unofficial_en.trim())),
         ("footer_unofficial_fr", Some(payload.unofficial_fr.trim())),
     ];
+    let mut errors = Vec::new();
+    for (k, v) in pairs {
+        if v.is_some_and(|s| s.len() > FOOTER_SETTING_MAX_BYTES) {
+            errors.push(format!(
+                "{k} exceeds the maximum size ({FOOTER_SETTING_MAX_BYTES} bytes)."
+            ));
+        }
+    }
+    if !errors.is_empty() {
+        return Err(admin_validation_error(errors));
+    }
     if let Err(err) = admin.state.settings.set_many(pairs).await {
         tracing::warn!(error = %err, "save footer legal settings failed");
         return Err(admin_error(
@@ -161,6 +229,27 @@ pub(super) async fn save_footer_column_titles(
     body: Bytes,
 ) -> Result<Json<Value>, AppError> {
     let payload: FooterColumnTitlesPayload = parse_admin_json(&body)?;
+    let mut errors = Vec::new();
+    for col in &payload.columns {
+        if !(1..=4).contains(&col.num) {
+            continue;
+        }
+        if col.title_en.trim().len() > FOOTER_SETTING_MAX_BYTES {
+            errors.push(format!(
+                "Column {} English title exceeds the maximum size ({FOOTER_SETTING_MAX_BYTES} bytes).",
+                col.num
+            ));
+        }
+        if col.title_fr.trim().len() > FOOTER_SETTING_MAX_BYTES {
+            errors.push(format!(
+                "Column {} French title exceeds the maximum size ({FOOTER_SETTING_MAX_BYTES} bytes).",
+                col.num
+            ));
+        }
+    }
+    if !errors.is_empty() {
+        return Err(admin_validation_error(errors));
+    }
     for col in payload.columns {
         if !(1..=4).contains(&col.num) {
             continue;
@@ -206,21 +295,41 @@ pub(super) async fn save_footer_column_content(
     body: Bytes,
 ) -> Result<Json<Value>, AppError> {
     let payload: FooterColumnContentPayload = parse_admin_json(&body)?;
+    let mut sanitized = Vec::new();
+    let mut errors = Vec::new();
     for col in payload.columns {
         if !(1..=4).contains(&col.num) {
             continue;
         }
         let safe_en = sanitize_html_content(&col.content_en);
         let safe_fr = sanitize_html_content(&col.content_fr);
+        if safe_en.len() > FOOTER_SETTING_MAX_BYTES {
+            errors.push(format!(
+                "Column {} English content exceeds the maximum size ({FOOTER_SETTING_MAX_BYTES} bytes).",
+                col.num
+            ));
+        }
+        if safe_fr.len() > FOOTER_SETTING_MAX_BYTES {
+            errors.push(format!(
+                "Column {} French content exceeds the maximum size ({FOOTER_SETTING_MAX_BYTES} bytes).",
+                col.num
+            ));
+        }
+        sanitized.push((col.num, safe_en, safe_fr));
+    }
+    if !errors.is_empty() {
+        return Err(admin_validation_error(errors));
+    }
+    for (num, safe_en, safe_fr) in sanitized {
         let _ = admin
             .state
             .settings
-            .set(&format!("footer_col{}_content_en", col.num), Some(&safe_en))
+            .set(&format!("footer_col{num}_content_en"), Some(&safe_en))
             .await;
         let _ = admin
             .state
             .settings
-            .set(&format!("footer_col{}_content_fr", col.num), Some(&safe_fr))
+            .set(&format!("footer_col{num}_content_fr"), Some(&safe_fr))
             .await;
     }
     Ok(Json(json!({ "ok": true })))
@@ -267,18 +376,7 @@ async fn save_footer_link_impl(
     let sort_order = clamp_sort_order(payload.sort_order);
 
     let mut errors = Vec::new();
-    if label_en.is_empty() {
-        errors.push("English label is required.".to_string());
-    }
-    if label_fr.is_empty() {
-        errors.push("French label is required.".to_string());
-    }
-    if url.is_empty() || !is_safe_url(&url, true, true, true) {
-        errors.push(
-            "URL must be an http(s) URL, a mailto: link, a relative path starting with \"/\", or \"#\"."
-                .to_string(),
-        );
-    }
+    validate_footer_link_fields(&label_en, &label_fr, &url, icon.as_deref(), &mut errors);
     if !errors.is_empty() {
         return Err(admin_validation_error(errors));
     }
@@ -403,5 +501,36 @@ pub(super) async fn delete_footer_link(
             "Footer link not found.",
             "not_found",
         ))
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{
+        FOOTER_LINK_ICON_MAX_CHARS, FOOTER_LINK_LABEL_MAX_CHARS, FOOTER_LINK_URL_MAX_CHARS,
+        validate_footer_link_fields,
+    };
+
+    #[test]
+    fn validate_footer_link_fields_enforces_column_limits() {
+        let ok_label = "L".repeat(FOOTER_LINK_LABEL_MAX_CHARS);
+        let ok_url = format!("https://altered.re/{}", "a".repeat(FOOTER_LINK_URL_MAX_CHARS - 19));
+        let ok_icon = "i".repeat(FOOTER_LINK_ICON_MAX_CHARS);
+        let mut ok_errs = Vec::new();
+        validate_footer_link_fields(&ok_label, &ok_label, &ok_url, Some(&ok_icon), &mut ok_errs);
+        assert!(ok_errs.is_empty(), "expected no errors, got {ok_errs:?}");
+
+        let long_label = "L".repeat(FOOTER_LINK_LABEL_MAX_CHARS + 1);
+        let long_url = format!("https://altered.re/{}", "a".repeat(FOOTER_LINK_URL_MAX_CHARS));
+        let long_icon = "i".repeat(FOOTER_LINK_ICON_MAX_CHARS + 1);
+        let mut errs = Vec::new();
+        validate_footer_link_fields(
+            &long_label,
+            &long_label,
+            &long_url,
+            Some(&long_icon),
+            &mut errs,
+        );
+        assert_eq!(errs.len(), 4, "expected 4 length errors, got {errs:?}");
     }
 }

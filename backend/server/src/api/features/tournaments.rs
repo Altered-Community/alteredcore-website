@@ -16,6 +16,10 @@ use crate::state::HostState;
 
 const PAGE_SIZE: i64 = 20;
 
+pub(crate) fn is_valid_tournament_id(id: &str) -> bool {
+    !id.is_empty() && id.len() <= 20 && id.bytes().all(|b| b.is_ascii_digit())
+}
+
 pub(crate) fn is_valid_path_id(id: &str) -> bool {
     !id.is_empty()
         && id.len() <= 64
@@ -368,7 +372,7 @@ pub async fn handle_detail(
     if tid.is_empty() {
         return ApiError::bad_request("Missing tournament id").into_response();
     }
-    if !is_valid_path_id(tid) {
+    if !is_valid_tournament_id(tid) {
         return ApiError::bad_request("Invalid tournament id").into_response();
     }
 
@@ -612,6 +616,7 @@ fn detail_error_response(err: DetailError<'_>) -> Response {
         };
     }
     let http_status = match status_code {
+        400 => StatusCode::BAD_REQUEST,
         404 => StatusCode::NOT_FOUND,
         503 => StatusCode::SERVICE_UNAVAILABLE,
         _ => StatusCode::BAD_GATEWAY,

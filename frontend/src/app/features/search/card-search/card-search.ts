@@ -589,7 +589,7 @@ export class CardSearch {
   protected removeChip(id: string): void {
     this.clearApplyTimer();
     this.replaceNextBrowseUrl = false;
-    this.search.apply(removeFilterChip(this.draftBaseForAction(), id));
+    this.search.apply(removeFilterChip(this.draftBaseForAction(), id, this.search.source()));
     this.draft.set(this.search.filters());
     this.scrollToResultsTop();
   }

@@ -31,6 +31,8 @@ export class AcCardPile {
   readonly prints = input<readonly string[] | null>(null);
   readonly max = input(3);
   readonly readonly = input(true);
+  /** The deck's owner is not known yet: the stepper is there, its buttons wait (see `DeckStore.steppersShown`). */
+  readonly stepperDisabled = input(false);
   /** Why the line is not legal (the deck panel's tooltips). */
   readonly issues = input<readonly string[]>([]);
   /** Non-blocking ownership warning (an alt art used more times than owned): highlights the brush button. */

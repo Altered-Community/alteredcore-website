@@ -44,6 +44,10 @@ describe('deck problems', () => {
     const byHero = rules({ uniqueLimitsByHero: { '3': ['teija'], '5': ['afanas'] } }, { unique: null, maxCopiesPerRarity: 1 });
     expect(marked(uniques, byHero)).toEqual({});
     expect(Object.keys(marked(uniques, byHero, { ...hero, name: 'Teija & Nauraa' }))).toEqual(['deck.uniques.heroLimit']);
+    // Singleton without a hero falls back to the baseline min hero limit (3), matching DeckApi DeckValidator.
+    expect(marked(uniques.slice(0, 1), byHero, null)).toEqual({ 'deck.hero.count': [] });
+    expect(guestLegality(deckProblems(uniques.slice(0, 1), null, byHero), byHero).checks.find((c) => c.rule === 'uniqueQuantity')?.ok).toBe(true);
+    expect(Object.keys(marked(uniques, byHero, null))).toEqual(['deck.hero.count', 'deck.uniques.tooMany']);
     expect(marked(uniques.slice(0, 1), rules({}, { unique: 0 }))).toEqual({ 'deck.uniques.notAllowed': [uniques[0].card.reference] });
     expect(marked([line('ALT_CORE_B_YZ_11_U_1', 2)], rules())).toEqual({ 'card.unique.copies': ['ALT_CORE_B_YZ_11_U_1'] });
   });
@@ -91,5 +95,25 @@ describe('deck problems', () => {
     // Rules not loaded: the API's are all there is.
     expect([...cardIssues([], legality, false).values()]).toEqual([['API: copies', 'API: suspended', 'API: set']]);
     expect(cardIssues([], UNKNOWN_LEGALITY, true).size).toBe(0);
+  });
+
+  it('distinguishes multiple same-name Uniques failing Frontier allowlist by reference and omits unconstrained Sandbox checks', () => {
+    const dupUniques: HydratedLine[] = [
+      { card: { reference: 'ALT_COREKS_B_AX_04_U_1', name: 'Élémentaire de Kélon', cardType: { reference: 'CHARACTER' }, faction: { code: 'AX', name: 'Axiom' } }, quantity: 1 },
+      { card: { reference: 'ALT_COREKS_B_AX_04_U_2', name: 'Élémentaire de Kélon', cardType: { reference: 'CHARACTER' }, faction: { code: 'AX', name: 'Axiom' } }, quantity: 1 },
+    ];
+    const frontier = rules({ code: 'frontier', label: 'Frontier', uniqueAllowlist: ['ALT_CORE_B_AX_99_U_1'] });
+    const allowlistErrs = deckProblems(dupUniques, hero, frontier).filter((p) => p.code === 'card.unique.notInAllowlist');
+    expect(allowlistErrs).toHaveLength(2);
+    expect(allowlistErrs[0].message).toContain('ALT_COREKS_B_AX_04_U_1');
+    expect(allowlistErrs[1].message).toContain('ALT_COREKS_B_AX_04_U_2');
+    expect(allowlistErrs[0].message).not.toBe(allowlistErrs[1].message);
+
+    const sandbox = rules(
+      { code: 'sandbox', label: 'Sandbox', maxFactions: null, allowBanned: true, allowSuspended: true },
+      { unique: null, rare: null, exalted: null, maxCopiesPerName: null, maxCopiesPerRarity: null },
+    );
+    const sandboxLegality = guestLegality([], sandbox);
+    expect(sandboxLegality.checks.map((c) => c.rule)).toEqual(['hero', 'deckSize']);
   });
 });

@@ -12,7 +12,7 @@ use crate::state::HostState;
 use super::analytics::extract_tracked_page_slug;
 use super::manifest::{
     AppManifest, PreloadLink, build_spa_shell_document_stylesheets, ds_density_script, ds_url,
-    file_mtime_secs, is_uniques_format_id, read_local_logo_dimensions,
+    file_mtime_secs, read_local_logo_dimensions,
 };
 use super::seo::{RouteMeta, resolve_nav_url, resolve_url_lang};
 use super::{SPA_APP_CONTRACT_VERSION, html_escape, safe_json_for_script};
@@ -119,7 +119,6 @@ pub async fn build_site_bootstrap_payload(
         .evaluate(&settings, is_admin, base, &ctx.meta.host);
 
     let mut services_map = Map::new();
-    services_map.insert("cards".into(), Value::String(state.config.services.public_cards()));
     services_map.insert("cardApi".into(), Value::String(state.config.services.public_card_api()));
     services_map.insert("cdn".into(), Value::String(state.config.services.public_cdn()));
     services_map.insert(
@@ -186,6 +185,11 @@ pub async fn build_site_bootstrap_payload(
     let consent_msg = settings
         .get(&format!("cookie_consent_{lang}"))
         .filter(|s| !s.is_empty())
+        .or_else(|| {
+            settings
+                .get(&format!("cookie_consent_{ui_lang}"))
+                .filter(|s| !s.is_empty())
+        })
         .map(String::as_str)
         .unwrap_or(consent_default);
 
@@ -273,15 +277,11 @@ pub async fn build_site_bootstrap_payload(
 
     if let Some(obj) = payload.as_object_mut() {
         if cards_active {
-            let frontier = settings
-                .get("uniques_frontier_format")
-                .map(|s| s.trim())
-                .filter(|s| is_uniques_format_id(s))
-                .unwrap_or("frontier");
-            obj.insert(
-                "uniquesFrontierFormat".into(),
-                Value::String(frontier.to_string()),
-            );
+            let frontier = state
+                .resolve_uniques_frontier_format(&settings)
+                .await
+                .unwrap_or_default();
+            obj.insert("uniquesFrontierFormat".into(), Value::String(frontier));
         }
         if policy.is_feature_active("ownership") {
             let ow = state.config.services.ownership_web_url.trim().trim_end_matches('/');
@@ -349,6 +349,11 @@ pub(super) fn render_spa_html(state: &HostState, params: SpaRenderParams<'_>) ->
         settings
             .get(&format!("meta_description_{lang}"))
             .filter(|s| !s.is_empty())
+            .or_else(|| {
+                settings
+                    .get(&format!("meta_description_{ui_lang}"))
+                    .filter(|s| !s.is_empty())
+            })
             .cloned()
             .unwrap_or_else(|| default_desc.to_string())
     };

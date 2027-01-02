@@ -37,7 +37,7 @@
           id="tr-settings-api-url"
           type="url"
           class="ac-input"
-          [attr.placeholder]="apiUrlPlaceholder"
+          [attr.placeholder]="apiUrlPlaceholder()"
           [disabled]="apiUrlManagedByConfig() || !canEdit() || saving()"
           [acTextValue]="apiUrl()"
           (input)="onApiUrlInput($event)"

@@ -67,7 +67,7 @@ pub fn render_rss_xml(
     build_outbound_rss_xml(&channel, &mapped)
 }
 
-fn parse_rss_datetime(raw: &str) -> Option<DateTime<Utc>> {
+pub(crate) fn parse_rss_datetime(raw: &str) -> Option<DateTime<Utc>> {
     let s = raw.trim();
     if s.is_empty() {
         return None;
@@ -139,7 +139,7 @@ pub async fn rss_feed(
     resp
 }
 
-async fn load_rss_articles(db: Option<&crate::db::Database>, lang: &str) -> Vec<RssArticle> {
+pub(crate) async fn load_rss_articles(db: Option<&crate::db::Database>, lang: &str) -> Vec<RssArticle> {
     let Some(db) = db else {
         return Vec::new();
     };

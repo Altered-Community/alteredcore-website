@@ -1,6 +1,12 @@
-import { APP_BASE_HREF } from '@angular/common';
+import { APP_BASE_HREF, DOCUMENT, ViewportScroller } from '@angular/common';
 import { provideHttpClient, withFetch, withInterceptors } from '@angular/common/http';
-import { ApplicationConfig, Injector, inject, provideBrowserGlobalErrorListeners } from '@angular/core';
+import {
+  ApplicationConfig,
+  Injector,
+  inject,
+  provideAppInitializer,
+  provideBrowserGlobalErrorListeners,
+} from '@angular/core';
 import {
   RouteReuseStrategy,
   TitleStrategy,
@@ -35,6 +41,17 @@ export const appConfig: ApplicationConfig = {
       withInMemoryScrolling({ anchorScrolling: 'enabled' }),
       withNavigationErrorHandler(handleStaleChunkNavigationError),
     ),
+    provideAppInitializer(() => {
+      const scroller = inject(ViewportScroller);
+      const doc = inject(DOCUMENT);
+      scroller.setOffset(() => {
+        const header = doc.querySelector<HTMLElement>('ac-site-header, .ac-header');
+        const h = header ? Math.ceil(header.getBoundingClientRect().height) : 0;
+        // Reserve the sticky site header height (default 61px) plus 16px breathing room,
+        // matching `scroll-margin-top: calc(var(--ac-sticky-top) + var(--ac-space-4))`.
+        return [0, (h > 0 ? h : 61) + 16];
+      });
+    }),
     { provide: APP_BASE_HREF, useFactory: () => inject(SiteBootstrapService).baseUrl() || '/' },
     { provide: UrlSerializer, useValue: new SiteUrlSerializer() },
     { provide: RouteReuseStrategy, useClass: DecksListReuseStrategy },

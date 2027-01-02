@@ -158,8 +158,6 @@ impl KeycloakConfig {
 
 #[derive(Clone)]
 pub struct ServiceUrls {
-    pub cards_api_url: String,
-    pub cards_api_public_url: Option<String>,
     pub uniques_api_url: String,
     pub uniques_api_public_url: Option<String>,
     pub decks_api_url: String,
@@ -178,6 +176,7 @@ pub struct ServiceUrls {
     pub tournaments_api_url: String,
     pub tournaments_api_key: String,
     pub formats_manifest_url: String,
+    pub formats_manifest_public_url: Option<String>,
     pub translate_url: String,
     pub translate_api_key: String,
     pub listmonk_url: String,
@@ -203,8 +202,6 @@ pub struct ServiceUrls {
 impl fmt::Debug for ServiceUrls {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         f.debug_struct("ServiceUrls")
-            .field("cards_api_url", &self.cards_api_url)
-            .field("cards_api_public_url", &self.cards_api_public_url)
             .field("uniques_api_url", &self.uniques_api_url)
             .field("uniques_api_public_url", &self.uniques_api_public_url)
             .field("decks_api_url", &self.decks_api_url)
@@ -223,6 +220,7 @@ impl fmt::Debug for ServiceUrls {
             .field("tournaments_api_url", &self.tournaments_api_url)
             .field("tournaments_api_key", &"[REDACTED]")
             .field("formats_manifest_url", &self.formats_manifest_url)
+            .field("formats_manifest_public_url", &self.formats_manifest_public_url)
             .field("translate_url", &self.translate_url)
             .field("translate_api_key", &"[REDACTED]")
             .field("listmonk_url", &self.listmonk_url)
@@ -247,18 +245,22 @@ impl fmt::Debug for ServiceUrls {
     }
 }
 
+/// Where the cards are read when `CARDAPI_URL` is not set.
+const PUBLIC_CARD_API: &str = "https://cardapi.altered.re";
+
 impl ServiceUrls {
-    pub fn public_cards(&self) -> String {
-        pick_public(&self.cards_api_public_url, &self.cards_api_url)
+    /// CardApi as the server reads it: `CARDAPI_URL`, else the public one (its read routes need no key).
+    pub fn card_api(&self) -> &str {
+        match self.cardapi_url.trim().trim_end_matches('/') {
+            "" => PUBLIC_CARD_API,
+            url => url,
+        }
     }
 
+    /// CardApi as the browser reads it.
     pub fn public_card_api(&self) -> String {
         let picked = pick_public(&self.cardapi_public_url, &self.cardapi_url);
-        if picked.is_empty() {
-            "https://cardapi.altered.re".to_string()
-        } else {
-            picked
-        }
+        if picked.is_empty() { PUBLIC_CARD_API.to_string() } else { picked }
     }
 
     pub fn public_cdn(&self) -> String {
@@ -276,6 +278,26 @@ impl ServiceUrls {
 
     pub fn public_uniques(&self) -> String {
         pick_public(&self.uniques_api_public_url, &self.uniques_api_url)
+    }
+
+    /// Publicly safe URL for the formats manifest shown in the admin UI.
+    ///
+    /// Prefers an explicit `FORMATS_MANIFEST_PUBLIC_URL` override; otherwise returns
+    /// `FORMATS_MANIFEST_URL` only when it targets a public host/port (never exposing raw
+    /// internal Docker/private container addresses such as `http://altered-s3:8333/...`).
+    pub fn public_formats_manifest_url(&self) -> Option<String> {
+        if let Some(ref public_url) = self.formats_manifest_public_url {
+            let trimmed = public_url.trim();
+            if !trimmed.is_empty() {
+                return Some(trimmed.to_string());
+            }
+        }
+        let raw = self.formats_manifest_url.trim();
+        if !raw.is_empty() && is_public_display_url(raw) {
+            Some(raw.to_string())
+        } else {
+            None
+        }
     }
 
     /// Proxied upstream services (`/api/v1/services/{service}/*`).
@@ -305,6 +327,10 @@ impl ServiceUrls {
         let trimmed = raw.trim().trim_end_matches('/');
         (!trimmed.is_empty()).then(|| trimmed.to_string())
     }
+}
+
+fn is_public_display_url(raw: &str) -> bool {
+    safe_http::validate_url_syntax(raw, &safe_http::SafeHttpPolicy::strict()).is_ok()
 }
 
 fn pick_public(public_url: &Option<String>, internal_url: &str) -> String {
@@ -512,8 +538,6 @@ impl AppConfig {
         .map_err(|msg| anyhow::anyhow!("{msg}"))?;
 
         let services = ServiceUrls {
-            cards_api_url: get_or(&["CARDS_API_URL", "AC_CARDS_API_URL"], "https://cards.alteredcore.org"),
-            cards_api_public_url: get(&["CARDS_API_PUBLIC_URL", "AC_CARDS_API_PUBLIC_URL"]),
             uniques_api_url,
             uniques_api_public_url: get(&[
                 "UNIQUES_API_PUBLIC_URL",
@@ -548,6 +572,10 @@ impl AppConfig {
                 &["FORMATS_MANIFEST_URL", "AC_FORMATS_MANIFEST_URL"],
                 "https://altered-reunion-formats-prod.s3.fr-par.scw.cloud/manifest.json",
             ),
+            formats_manifest_public_url: get(&[
+                "FORMATS_MANIFEST_PUBLIC_URL",
+                "AC_FORMATS_MANIFEST_PUBLIC_URL",
+            ]),
             translate_url: get_or(&["TRANSLATE_URL", "AC_TRANSLATE_URL"], ""),
             translate_api_key: get_or(&["TRANSLATE_API_KEY", "AC_TRANSLATE_API_KEY"], ""),
             listmonk_url: get_or(&["LISTMONK_URL", "AC_LISTMONK_URL"], ""),
@@ -774,6 +802,43 @@ mod tests {
             "https://cardapi.altered.re"
         );
         assert_eq!(empty_cfg.services.public_uniques(), "https://search.altered.re");
+        assert_eq!(
+            empty_cfg.services.public_formats_manifest_url().as_deref(),
+            Some("https://altered-reunion-formats-prod.s3.fr-par.scw.cloud/manifest.json")
+        );
+
+        let internal_manifest = AppConfig::from_map(&HashMap::from([(
+            "FORMATS_MANIFEST_URL".into(),
+            "http://altered-s3:8333/altered-reunion-formats/manifest.json".into(),
+        )]))
+        .unwrap();
+        assert_eq!(internal_manifest.services.public_formats_manifest_url(), None);
+
+        let loopback_manifest = AppConfig::from_map(&HashMap::from([(
+            "FORMATS_MANIFEST_URL".into(),
+            "http://127.0.0.1:8333/manifest.json".into(),
+        )]))
+        .unwrap();
+        assert_eq!(loopback_manifest.services.public_formats_manifest_url(), None);
+
+        let overridden_manifest = AppConfig::from_map(&HashMap::from([
+            (
+                "FORMATS_MANIFEST_URL".into(),
+                "http://altered-s3:8333/altered-reunion-formats/manifest.json".into(),
+            ),
+            (
+                "FORMATS_MANIFEST_PUBLIC_URL".into(),
+                "https://formats.altered.local.gd/manifest.json".into(),
+            ),
+        ]))
+        .unwrap();
+        assert_eq!(
+            overridden_manifest
+                .services
+                .public_formats_manifest_url()
+                .as_deref(),
+            Some("https://formats.altered.local.gd/manifest.json")
+        );
     }
 
     #[test]

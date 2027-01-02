@@ -66,6 +66,11 @@ type WindowWithTinyMce = Window & { tinymce?: TinyMceGlobal };
 
 let tinyMceLoadPromise: Promise<TinyMceGlobal | null> | null = null;
 
+/** Forgets a load started by another spec: spec files share this module inside a test worker. */
+export function resetTinyMceLoaderForTests(): void {
+  tinyMceLoadPromise = null;
+}
+
 function loadSelfHostedTinyMce(doc: Document, scriptUrl: string): Promise<TinyMceGlobal | null> {
   const win = doc.defaultView as WindowWithTinyMce | null;
   if (!win) return Promise.resolve(null);
@@ -218,6 +223,7 @@ export class AdminTinymceEditor {
       const editors = await tinymce.init({
         target: el,
         license_key: 'gpl',
+        promotion: false,
         base_url: baseUrl,
         suffix: '.min',
         height: this.height(),

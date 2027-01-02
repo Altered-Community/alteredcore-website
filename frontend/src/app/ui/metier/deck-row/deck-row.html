@@ -63,6 +63,7 @@
         [itemName]="name()"
         [value]="quantity()"
         [max]="max()"
+        [disabled]="stepperDisabled()"
         (valueChange)="quantityChange.emit($event)"
       />
     }

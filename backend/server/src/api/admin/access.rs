@@ -28,9 +28,9 @@ use crate::state::HostState;
 
 use super::{
     AdminPanel, AdminRead, AdminReadDb, AdminWrite, AdminWriteDb, admin_error,
-    admin_validation_error, cap, group_exceeds_caller, is_true_super_admin, parse_admin_json,
-    require_admin_csrf, require_db, require_true_super_admin, row_datetime_opt, row_i64,
-    row_opt_i64, section, slugify,
+    admin_validation_error, cap, escape_like_pattern, group_exceeds_caller, is_true_super_admin,
+    parse_admin_json, require_admin_csrf, require_db, require_true_super_admin, row_datetime_opt,
+    row_i64, row_opt_i64, section, slugify,
 };
 
 pub fn router() -> Router<Arc<HostState>> {
@@ -122,7 +122,11 @@ async fn list_users(
     let search = query.q.as_deref().unwrap_or("").trim().to_string();
     let group_filter = query.group.as_deref().unwrap_or("").trim().to_string();
 
-    let str_binds = if search.is_empty() { Vec::new() } else { vec![format!("%{search}%"); 3] };
+    let str_binds = if search.is_empty() {
+        Vec::new()
+    } else {
+        vec![format!("%{}%", escape_like_pattern(&search)); 3]
+    };
     let gid_bind = group_filter.parse::<i64>().ok();
 
     macro_rules! filtered {
@@ -304,6 +308,42 @@ async fn get_user(
     })))
 }
 
+const USER_USERNAME_MAX_CHARS: usize = 100;
+const USER_EMAIL_MAX_CHARS: usize = 255;
+const USER_ADMIN_LOGIN_MAX_CHARS: usize = 50;
+const GROUP_NAME_MAX_CHARS: usize = 100;
+const GROUP_ICON_MAX_CHARS: usize = 100;
+const GROUP_SLUG_BASE_MAX_CHARS: usize = 85;
+
+fn validate_group_fields(name: &str, icon: &str, errors: &mut Vec<String>) {
+    if name.is_empty() {
+        errors.push("Group name is required.".to_string());
+    } else if name.chars().count() > GROUP_NAME_MAX_CHARS {
+        errors.push(format!(
+            "Group name: {GROUP_NAME_MAX_CHARS} characters at most."
+        ));
+    }
+    if icon.chars().count() > GROUP_ICON_MAX_CHARS {
+        errors.push(format!("Icon: {GROUP_ICON_MAX_CHARS} characters at most."));
+    }
+}
+
+fn bounded_group_slug_base(name: &str) -> String {
+    let raw = slugify(name);
+    if raw.is_empty() {
+        return "group".to_string();
+    }
+    if raw.len() <= GROUP_SLUG_BASE_MAX_CHARS {
+        return raw;
+    }
+    let truncated = raw[..GROUP_SLUG_BASE_MAX_CHARS].trim_end_matches('-');
+    if truncated.is_empty() {
+        "group".to_string()
+    } else {
+        truncated.to_string()
+    }
+}
+
 #[derive(Debug, Deserialize)]
 #[serde(rename_all = "camelCase")]
 struct UserWritePayload {
@@ -357,13 +397,21 @@ async fn create_user(
     let mut errors = Vec::new();
     if username.is_empty() {
         errors.push("Username is required.".to_string());
+    } else if username.chars().count() > USER_USERNAME_MAX_CHARS {
+        errors.push(format!(
+            "Username: {USER_USERNAME_MAX_CHARS} characters at most."
+        ));
     }
     if email.is_empty() || !is_valid_email(&email) {
         errors.push("Please enter a valid email address.".to_string());
+    } else if email.chars().count() > USER_EMAIL_MAX_CHARS {
+        errors.push(format!(
+            "Email: {USER_EMAIL_MAX_CHARS} characters at most."
+        ));
     }
     if admin_username.is_empty() {
         errors.push("Admin login is required for new accounts.".to_string());
-    } else if !(3..=50).contains(&admin_username.len()) {
+    } else if !(3..=USER_ADMIN_LOGIN_MAX_CHARS).contains(&admin_username.chars().count()) {
         errors.push("Admin login must be between 3 and 50 characters.".to_string());
     }
     if let Err(msg) = validate_admin_password(password) {
@@ -547,17 +595,26 @@ async fn update_user(
 
     let mut errors = Vec::new();
     if !kc_data_locked {
-        if username.as_deref().unwrap_or("").is_empty() {
+        let uname = username.as_deref().unwrap_or("");
+        if uname.is_empty() {
             errors.push("Username is required.".to_string());
+        } else if uname.chars().count() > USER_USERNAME_MAX_CHARS {
+            errors.push(format!(
+                "Username: {USER_USERNAME_MAX_CHARS} characters at most."
+            ));
         }
         let em = email.as_deref().unwrap_or("");
         if em.is_empty() || !is_valid_email(em) {
             errors.push("Please enter a valid email address.".to_string());
+        } else if em.chars().count() > USER_EMAIL_MAX_CHARS {
+            errors.push(format!(
+                "Email: {USER_EMAIL_MAX_CHARS} characters at most."
+            ));
         }
     }
     if true_sa
         && let Some(ref au) = admin_username
-        && !(3..=50).contains(&au.len())
+        && !(3..=USER_ADMIN_LOGIN_MAX_CHARS).contains(&au.chars().count())
     {
         errors.push("Admin login must be between 3 and 50 characters.".to_string());
     }
@@ -995,10 +1052,11 @@ async fn save_group_impl(
     let payload: GroupWritePayload = parse_admin_json(&body)?;
 
     let name = payload.name.trim().to_string();
-    if name.is_empty() {
-        return Err(admin_validation_error(vec![
-            "Group name is required.".to_string(),
-        ]));
+    let icon = payload.icon.trim().to_string();
+    let mut errors = Vec::new();
+    validate_group_fields(&name, &icon, &mut errors);
+    if !errors.is_empty() {
+        return Err(admin_validation_error(errors));
     }
 
     static HEX_RE: OnceLock<Regex> = OnceLock::new();
@@ -1008,7 +1066,6 @@ async fn save_group_impl(
     } else {
         "#6b7280".to_string()
     };
-    let icon = payload.icon.trim().to_string();
 
     // Known section allowlist (core + manifest feature admin sections)
     let mut valid_sections: HashSet<String> = CORE_ADMIN_SECTIONS
@@ -1082,12 +1139,8 @@ async fn save_group_impl(
         }
     }
 
-    // Generate unique slug
-    let base_slug = if candidate.slug.is_empty() {
-        "group".to_string()
-    } else {
-        candidate.slug.clone()
-    };
+    // Generate unique slug (bounded to leave room for numeric suffixes inside VARCHAR(100))
+    let base_slug = bounded_group_slug_base(&name);
     let mut slug = base_slug.clone();
     let mut suffix = 2u32;
     let dup_sql = db.q(sql!("SELECT 1 AS found FROM {user_groups} WHERE slug = ? AND id != ? LIMIT 1"));
@@ -1279,7 +1332,7 @@ fn feature_service_statuses(
     // Operational status hooks matching `features/*/spa-hooks.php`
     match feature_id {
         "cards" => {
-            let has_legacy = !state.config.services.cards_api_url.trim().is_empty();
+            let has_card_api = !state.config.services.cardapi_url.trim().is_empty();
             out.push(json!({
                 "id": "search",
                 "label": "Search API",
@@ -1289,7 +1342,7 @@ fn feature_service_statuses(
             out.push(json!({
                 "id": "cards",
                 "label": "Cards API",
-                "ok": has_legacy,
+                "ok": has_card_api,
                 "optional": true,
             }));
         }
@@ -1478,4 +1531,43 @@ pub(super) async fn set_feature_active_by_id(
     }
 
     Ok(Json(json!({ "id": feature_id, "active": payload.active })))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{
+        GROUP_ICON_MAX_CHARS, GROUP_NAME_MAX_CHARS, GROUP_SLUG_BASE_MAX_CHARS,
+        bounded_group_slug_base, validate_group_fields,
+    };
+
+    #[test]
+    fn validate_group_fields_enforces_column_limits() {
+        let ok_name = "G".repeat(GROUP_NAME_MAX_CHARS);
+        let ok_icon = "i".repeat(GROUP_ICON_MAX_CHARS);
+        let mut ok_errors = Vec::new();
+        validate_group_fields(&ok_name, &ok_icon, &mut ok_errors);
+        assert!(ok_errors.is_empty(), "expected no errors, got {ok_errors:?}");
+
+        let long_name = "G".repeat(GROUP_NAME_MAX_CHARS + 1);
+        let long_icon = "i".repeat(GROUP_ICON_MAX_CHARS + 1);
+        let mut errors = Vec::new();
+        validate_group_fields(&long_name, &long_icon, &mut errors);
+        assert_eq!(errors.len(), 2, "expected 2 errors, got {errors:?}");
+        assert!(errors[0].contains("100"));
+        assert!(errors[1].contains("100"));
+
+        let mut empty_errors = Vec::new();
+        validate_group_fields("", "", &mut empty_errors);
+        assert_eq!(empty_errors.len(), 1);
+    }
+
+    #[test]
+    fn bounded_group_slug_base_leaves_room_for_numeric_suffix() {
+        let name = "team ".repeat(20);
+        let slug = bounded_group_slug_base(&name);
+        assert!(slug.len() <= GROUP_SLUG_BASE_MAX_CHARS);
+        assert!(!slug.ends_with('-'));
+        assert!(!slug.is_empty());
+        assert_eq!(bounded_group_slug_base("!!!"), "group");
+    }
 }

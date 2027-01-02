@@ -28,7 +28,7 @@
     }
 
     @if (errors().length > 0) {
-      <div class="ac-notice ac-notice--danger" role="alert">
+      <div #errorBanner class="ac-notice ac-notice--danger" role="alert">
         <ac-icon name="circle-alert" [size]="18" />
         <ul class="news-errors-list">
           @for (err of errors(); track err) {
@@ -71,6 +71,7 @@
               id="news-title-en"
               type="text"
               class="ac-input"
+              maxlength="255"
               required
               [disabled]="!canSave()"
               [acTextValue]="titleEn()"
@@ -86,6 +87,7 @@
               id="news-excerpt-en"
               class="ac-textarea"
               rows="2"
+              maxlength="500"
               [disabled]="!canSave()"
               [acTextValue]="excerptEn()"
               (input)="onTextInput(excerptEn, $event)"
@@ -139,6 +141,7 @@
               id="news-title-fr"
               type="text"
               class="ac-input"
+              maxlength="255"
               required
               [disabled]="!canSave()"
               [acTextValue]="titleFr()"
@@ -154,6 +157,7 @@
               id="news-excerpt-fr"
               class="ac-textarea"
               rows="2"
+              maxlength="500"
               [disabled]="!canSave()"
               [acTextValue]="excerptFr()"
               (input)="onTextInput(excerptFr, $event)"
@@ -205,6 +209,7 @@
               id="news-youtube"
               type="url"
               class="ac-input"
+              maxlength="500"
               [attr.placeholder]="youtubePlaceholder"
               [disabled]="!canSave()"
               [acTextValue]="youtubeUrl()"

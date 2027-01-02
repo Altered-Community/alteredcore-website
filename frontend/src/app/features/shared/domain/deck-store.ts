@@ -8,7 +8,7 @@ import { hostConfig } from '../../../core/host/host-config';
 import { CardCatalogService } from './card-catalog.service';
 import { DeckAutosaveQueue } from './deck-autosave-queue';
 import { DeckCreateFailurePrompt } from './deck-create-failure';
-import { legalityFromApi, UNKNOWN_LEGALITY, type DeckLegality } from './deck-legality';
+import { filterLegalityForFormat, legalityFromApi, UNKNOWN_LEGALITY, type DeckLegality } from './deck-legality';
 import { DeckPrintModel, heroLine, heroPins, plainHero } from './deck-print-model';
 import { deckWriteCards, printKey } from './deck-prints';
 import { cardIssues, deckProblems, guestLegality } from './deck-problems';
@@ -27,6 +27,7 @@ import {
   type DeckWrite,
   type HydratedLine,
   MAX_DECK_NAME_LENGTH,
+  clampDeckName,
   deckLines,
   localizedText,
 } from './models';
@@ -167,9 +168,12 @@ export class DeckStore {
    * The decks API's verdict; `unknown` before the API has validated the deck. A guest deck, which it never validates,
    * has the editor's.
    */
-  readonly legality = computed<DeckLegality>(
-    () => this.apiLegality() ?? (this.isGuest() && this.rules() ? guestLegality(this.problems(), this.rules()) : UNKNOWN_LEGALITY),
-  );
+  readonly legality = computed<DeckLegality>(() => {
+    const rules = this.rules();
+    const api = this.apiLegality();
+    if (api) return filterLegalityForFormat(api, rules);
+    return this.isGuest() && rules ? guestLegality(this.problems(), rules) : UNKNOWN_LEGALITY;
+  });
   /** The legality problems of each card, by `printKey`: every card behind a problem has it, whatever the rule. */
   readonly cardIssues = computed(() => cardIssues(this.problems(), this.apiLegality() ?? UNKNOWN_LEGALITY, !!this.rules()));
   readonly groups = computed(() => groupLines(this.lines()));
@@ -202,6 +206,7 @@ export class DeckStore {
     return this.mineIds.hasValue() ? this.mineIds.value().has(id) : null;
   });
   readonly editable = computed(() => this.owned() === true);
+  /** Shown while the owner is unknown, so that nothing moves once it is known; disabled until `editable()`. */
   readonly steppersShown = computed(() => this.owned() !== false);
 
   /** Last copy count changed from the editor (`delta` > 0: added), for the « Annuler » toast. */
@@ -503,9 +508,9 @@ export class DeckStore {
     const raw = $localize`:@@core.deckStore.copyName:${base}:name: (copie)`;
     const max = MAX_DECK_NAME_LENGTH;
     if (raw.length <= max) return raw;
-    const trimmed = base.slice(0, Math.max(0, base.length - (raw.length - max))).trimEnd();
+    const trimmed = clampDeckName(base, base.length - (raw.length - max)).trimEnd();
     const at = raw.indexOf(base);
-    return at >= 0 ? `${raw.slice(0, at)}${trimmed}${raw.slice(at + base.length)}` : raw.slice(0, max);
+    return at >= 0 ? `${raw.slice(0, at)}${trimmed}${raw.slice(at + base.length)}` : clampDeckName(raw);
   }
 
   /** Copies the open deck into a new private guest deck (this browser) and returns its id. */
@@ -854,7 +859,9 @@ export class DeckStore {
 function loadErrorMessage(kind: DeckLoadError, status: number): string {
   switch (kind) {
     case 'private':
-      return $localize`:@@core.deckStore.private:Ce deck est privé : connexion requise.`;
+      return status === 403
+        ? $localize`:@@core.deckStore.privateForbidden:Ce deck est privé.`
+        : $localize`:@@core.deckStore.private:Ce deck est privé : connexion requise.`;
     case 'notFound':
       return $localize`:@@core.deckStore.notFound:Deck introuvable.`;
     case 'network':

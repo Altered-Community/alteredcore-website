@@ -586,6 +586,7 @@ export interface HistoryQueryParams {
   actorId?: string | null;
   source?: string | null;
   q?: string | null;
+  locale?: string | null;
   page?: number;
   pageSize?: number;
 }
@@ -684,6 +685,57 @@ export function localizedValue(dict: Record<string, string> | undefined | null, 
   if (!dict) return '';
   const primary = uiLang === 'fr' ? 'fr_FR' : 'en_US';
   return dict[primary] || dict['en_US'] || Object.values(dict)[0] || '';
+}
+
+/**
+ * Localizes a history action/change target label using `cardFamilyName` in the active UI language,
+ * preserving CardApi's entity format (`Name (#id)`, `Name · REF`, `Lore · Name`, `Ruling · Name`)
+ * and falling back to `targetLabel` for non-card entities or when no localized family name is present.
+ */
+export function localizedTargetLabel(
+  item: {
+    targetLabel: string;
+    primaryChangeId?: number | null;
+    cardFamilyName?: Record<string, string> | null;
+    cardFamilyId?: number | null;
+    printReference?: string | null;
+    entityType?: string;
+    entityKey?: string;
+    changes?: readonly { id?: number; entityType: string; entityKey: string }[];
+  },
+  uiLang: 'en' | 'fr',
+): string {
+  const name = localizedValue(item.cardFamilyName, uiLang).trim();
+  if (!name) return item.targetLabel;
+
+  const primary =
+    (item.primaryChangeId != null ? item.changes?.find((c) => c.id === item.primaryChangeId) : undefined) ??
+    item.changes?.find((c) => c.entityType === 'card_family') ??
+    item.changes?.find((c) => c.entityType === 'print' || c.entityType === 'unique_print') ??
+    item.changes?.[0];
+  const entityType = item.entityType ?? primary?.entityType;
+  const entityKey = item.entityKey ?? primary?.entityKey;
+
+  if (entityType === 'card_family') {
+    const id = entityKey || (item.cardFamilyId != null ? String(item.cardFamilyId) : '');
+    return id ? `${name} (#${id})` : name;
+  }
+  if (entityType === 'lore_story') {
+    return `Lore · ${name}`;
+  }
+  if (entityType === 'ruling') {
+    return `Ruling · ${name}`;
+  }
+  if (item.printReference) {
+    return `${name} · ${item.printReference}`;
+  }
+  if (
+    (entityType === 'print' || entityType === 'unique_print' || entityType === 'print_effects') &&
+    entityKey
+  ) {
+    return `${name} · ${entityKey}`;
+  }
+  return name;
 }
 
 export function isFanReference(reference: string | null | undefined): boolean {

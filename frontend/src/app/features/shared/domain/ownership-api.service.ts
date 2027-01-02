@@ -441,7 +441,8 @@ export class OwnershipApiService {
   /** Lists unopened boosters (`GET /api/boosters`) with local cover image mapping. */
   listBoosters(): Observable<BoosterItem[]> {
     if (!this.baseUrl) return of([]);
-    return this.http.get<BoosterItem[]>(`${this.baseUrl}/api/boosters`).pipe(
+    const params = new HttpParams().set('locale', uiLocale());
+    return this.http.get<BoosterItem[]>(`${this.baseUrl}/api/boosters`, { params }).pipe(
       map((list) =>
         (Array.isArray(list) ? list : []).map((b) => ({
           ...b,

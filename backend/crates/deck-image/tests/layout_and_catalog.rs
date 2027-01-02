@@ -247,3 +247,88 @@ fn layout_clamping_uniques_split_and_balanced_title_splits() {
         assert!(!lines[1].starts_with('·'));
     }
 }
+
+#[test]
+fn deck_input_deserializes_explicit_null_deckapi_fields() {
+    let catalog = Catalog::default();
+    let payload = serde_json::json!({
+        "id": "01960000-0000-7000-8000-000000000099",
+        "name": "Formatless Deck",
+        "format": null,
+        "isPublic": true,
+        "user": [],
+        "createdAt": "2026-06-01T12:00:00+00:00",
+        "updatedAt": null,
+        "owner": { "pseudo": "Alice" },
+        "stats": {
+            "totalCards": 3,
+            "hero": {
+                "reference": "ALT_CORE_B_LY_01_C",
+                "name": null
+            }
+        },
+        "cards": [
+            {
+                "cardReference": "ALT_CORE_B_LY_10_C",
+                "quantity": 3,
+                "name": null,
+                "cardTypeReference": null,
+                "mainCost": null,
+                "recallCost": null,
+                "oceanPower": null,
+                "mountainPower": null,
+                "forestPower": null
+            }
+        ]
+    });
+
+    let deck: DeckInput = serde_json::from_value(payload).expect("DeckInput must accept explicit nulls");
+    assert_eq!(deck.format, "");
+    assert_eq!(deck.name, "Formatless Deck");
+    assert_eq!(deck_preview_author(&deck).as_deref(), Some("Alice"));
+    assert_eq!(deck_preview_by_line(&deck, "en").as_deref(), Some("by Alice"));
+    assert_eq!(deck_preview_description(&deck, "en", &catalog), "");
+    assert_eq!(deck.cards.len(), 1);
+    assert_eq!(deck.cards[0].name, "");
+    assert_eq!(deck.cards[0].card_type_reference, "");
+
+    let stacks = build_stacks(&deck);
+    assert_eq!(stacks.len(), 1);
+    assert_eq!(stacks[0].name, "ALT_CORE_B_LY_10_C");
+
+    let stats = compute_stats(&deck);
+    assert_eq!(stats.types, [0, 0, 0, 3]);
+    assert_eq!(stats.rarities, [3, 0, 0, 0]);
+
+    // Explicit `"cards": null` and empty `updatedAt: ""` also normalize cleanly
+    let null_cards: DeckInput = serde_json::from_value(serde_json::json!({
+        "id": "01960000-0000-7000-8000-000000000098",
+        "name": null,
+        "format": null,
+        "isPublic": null,
+        "updatedAt": "",
+        "createdAt": "2026-06-01T12:00:00+00:00",
+        "cards": null
+    }))
+    .expect("null cards/name/isPublic must deserialize to defaults");
+    assert_eq!(null_cards.name, "");
+    assert_eq!(null_cards.format, "");
+    assert!(!null_cards.is_public);
+    assert!(null_cards.cards.is_empty());
+    assert_eq!(deck_preview_version(&null_cards), deck_preview_version(&deck));
+
+    // UniqueCardData explicit null fields also deserialize cleanly
+    let unique: deck_image::UniqueCardData = serde_json::from_value(serde_json::json!({
+        "reference": "ALT_CORE_B_LY_10_U_1",
+        "name": null,
+        "faction": { "code": null },
+        "cardType": { "name": null },
+        "cardSubTypes": null,
+        "set": { "code": null },
+        "artists": null
+    }))
+    .expect("UniqueCardData must accept explicit nulls");
+    assert_eq!(unique.name.resolve("en"), "");
+    assert!(unique.card_sub_types.is_empty());
+    assert!(unique.artists.is_empty());
+}

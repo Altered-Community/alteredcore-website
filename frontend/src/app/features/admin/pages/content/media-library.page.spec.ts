@@ -1,3 +1,4 @@
+import { HttpErrorResponse } from '@angular/common/http';
 import { TestBed } from '@angular/core/testing';
 import { provideRouter } from '@angular/router';
 import { of } from 'rxjs';
@@ -209,8 +210,13 @@ describe('AdminMediaLibraryPage', () => {
       uploadMediaFile: vi
         .fn()
         .mockResolvedValueOnce(NEWS_FILES[0])
-        .mockRejectedValueOnce(new Error('Too large'))
-        .mockRejectedValueOnce(new Error('Server error')),
+        .mockRejectedValueOnce(new HttpErrorResponse({ status: 413, error: { error: 'File too large (max 5 MB).' } }))
+        .mockRejectedValueOnce(
+          new HttpErrorResponse({
+            status: 400,
+            error: { error: 'Invalid or unsafe SVG file (scripts blocked).', code: 'validation_error' },
+          }),
+        ),
     };
     const session = createSessionStub();
 
@@ -236,12 +242,17 @@ describe('AdminMediaLibraryPage', () => {
     await flush(fixture);
 
     expect(session.notify).toHaveBeenLastCalledWith(expect.stringContaining('1'), 'warning');
+    expect(session.notify).toHaveBeenLastCalledWith(expect.stringContaining('File too large (max 5 MB).'), 'warning');
 
-    // Total failure: 0 uploaded, 1 failed -> danger toast
-    dispatchFileSelection(fileInput, [new File(['fail'], 'fail.png', { type: 'image/png' })]);
+    // Total failure: 0 uploaded, 1 failed -> danger toast includes server validation detail
+    dispatchFileSelection(fileInput, [new File(['fail'], 'fail.svg', { type: 'image/svg+xml' })]);
     await flush(fixture);
 
     expect(session.notify).toHaveBeenLastCalledWith(expect.stringContaining('1'), 'danger');
+    expect(session.notify).toHaveBeenLastCalledWith(
+      expect.stringContaining('Invalid or unsafe SVG file (scripts blocked).'),
+      'danger',
+    );
   });
 
   it('respects confirm dialog when deleting an image (cancel vs confirm)', async () => {

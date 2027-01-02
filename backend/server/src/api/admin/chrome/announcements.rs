@@ -77,6 +77,89 @@ struct AnnouncementWritePayload {
     link_label_fr: Option<String>,
 }
 
+const ANNOUNCEMENT_TITLE_MAX_CHARS: usize = 200;
+const ANNOUNCEMENT_TEXT_MAX_BYTES: usize = 65_535;
+const ANNOUNCEMENT_ICON_MAX_CHARS: usize = 100;
+const ANNOUNCEMENT_LINK_URL_MAX_CHARS: usize = 500;
+const ANNOUNCEMENT_LINK_LABEL_MAX_CHARS: usize = 200;
+
+struct AnnouncementValidationInput<'a> {
+    title_en: &'a str,
+    title_fr: &'a str,
+    text_en: &'a str,
+    text_fr: &'a str,
+    raw_icon: &'a str,
+    link_url: Option<&'a str>,
+    link_label_en: Option<&'a str>,
+    link_label_fr: Option<&'a str>,
+}
+
+fn validate_announcement_fields(
+    input: &AnnouncementValidationInput<'_>,
+    errors: &mut Vec<String>,
+) {
+    if input.title_en.is_empty()
+        && input.title_fr.is_empty()
+        && input.text_en.is_empty()
+        && input.text_fr.is_empty()
+    {
+        errors.push("At least one title or text field must be filled in.".to_string());
+    }
+    if input.title_en.chars().count() > ANNOUNCEMENT_TITLE_MAX_CHARS {
+        errors.push(format!(
+            "English title: {ANNOUNCEMENT_TITLE_MAX_CHARS} characters at most."
+        ));
+    }
+    if input.title_fr.chars().count() > ANNOUNCEMENT_TITLE_MAX_CHARS {
+        errors.push(format!(
+            "French title: {ANNOUNCEMENT_TITLE_MAX_CHARS} characters at most."
+        ));
+    }
+    if input.text_en.len() > ANNOUNCEMENT_TEXT_MAX_BYTES {
+        errors.push(format!(
+            "English text exceeds the maximum size ({ANNOUNCEMENT_TEXT_MAX_BYTES} bytes)."
+        ));
+    }
+    if input.text_fr.len() > ANNOUNCEMENT_TEXT_MAX_BYTES {
+        errors.push(format!(
+            "French text exceeds the maximum size ({ANNOUNCEMENT_TEXT_MAX_BYTES} bytes)."
+        ));
+    }
+    if input.raw_icon.chars().count() > ANNOUNCEMENT_ICON_MAX_CHARS {
+        errors.push(format!(
+            "Icon: {ANNOUNCEMENT_ICON_MAX_CHARS} characters at most."
+        ));
+    }
+    if let Some(lu) = input.link_url {
+        if !is_safe_url(lu, true, true, false) {
+            errors.push(
+                "Link URL must be an http(s) URL or a safe relative path starting with \"/\"."
+                    .to_string(),
+            );
+        } else if lu.chars().count() > ANNOUNCEMENT_LINK_URL_MAX_CHARS {
+            errors.push(format!(
+                "Link URL: {ANNOUNCEMENT_LINK_URL_MAX_CHARS} characters at most."
+            ));
+        }
+    }
+    if input
+        .link_label_en
+        .is_some_and(|l| l.chars().count() > ANNOUNCEMENT_LINK_LABEL_MAX_CHARS)
+    {
+        errors.push(format!(
+            "English link label: {ANNOUNCEMENT_LINK_LABEL_MAX_CHARS} characters at most."
+        ));
+    }
+    if input
+        .link_label_fr
+        .is_some_and(|l| l.chars().count() > ANNOUNCEMENT_LINK_LABEL_MAX_CHARS)
+    {
+        errors.push(format!(
+            "French link label: {ANNOUNCEMENT_LINK_LABEL_MAX_CHARS} characters at most."
+        ));
+    }
+}
+
 async fn save_announcement_impl(
     db: &Database,
     id: Option<i64>,
@@ -128,17 +211,19 @@ async fn save_announcement_impl(
     let sort_order = clamp_sort_order(payload.sort_order);
 
     let mut errors = Vec::new();
-    if title_en.is_empty() && title_fr.is_empty() && text_en.is_empty() && text_fr.is_empty() {
-        errors.push("At least one title or text field must be filled in.".to_string());
-    }
-    if let Some(ref lu) = link_url
-        && !is_safe_url(lu, true, true, false)
-    {
-        errors.push(
-            "Link URL must be an http(s) URL or a safe relative path starting with \"/\"."
-                .to_string(),
-        );
-    }
+    validate_announcement_fields(
+        &AnnouncementValidationInput {
+            title_en: &title_en,
+            title_fr: &title_fr,
+            text_en: &text_en,
+            text_fr: &text_fr,
+            raw_icon,
+            link_url: link_url.as_deref(),
+            link_label_en: link_label_en.as_deref(),
+            link_label_fr: link_label_fr.as_deref(),
+        },
+        &mut errors,
+    );
     if !errors.is_empty() {
         return Err(admin_validation_error(errors));
     }
@@ -268,5 +353,58 @@ pub(super) async fn delete_announcement(
             "Announcement not found.",
             "not_found",
         ))
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{
+        ANNOUNCEMENT_ICON_MAX_CHARS, ANNOUNCEMENT_LINK_LABEL_MAX_CHARS,
+        ANNOUNCEMENT_LINK_URL_MAX_CHARS, ANNOUNCEMENT_TEXT_MAX_BYTES, ANNOUNCEMENT_TITLE_MAX_CHARS,
+        AnnouncementValidationInput, validate_announcement_fields,
+    };
+
+    #[test]
+    fn validate_announcement_fields_enforces_column_limits() {
+        let ok_title = "T".repeat(ANNOUNCEMENT_TITLE_MAX_CHARS);
+        let ok_icon = "i".repeat(ANNOUNCEMENT_ICON_MAX_CHARS);
+        let ok_url = format!("https://altered.re/{}", "a".repeat(ANNOUNCEMENT_LINK_URL_MAX_CHARS - 19));
+        let ok_label = "L".repeat(ANNOUNCEMENT_LINK_LABEL_MAX_CHARS);
+        let mut ok_errors = Vec::new();
+        validate_announcement_fields(
+            &AnnouncementValidationInput {
+                title_en: &ok_title,
+                title_fr: &ok_title,
+                text_en: "hello",
+                text_fr: "bonjour",
+                raw_icon: &ok_icon,
+                link_url: Some(&ok_url),
+                link_label_en: Some(&ok_label),
+                link_label_fr: Some(&ok_label),
+            },
+            &mut ok_errors,
+        );
+        assert!(ok_errors.is_empty(), "expected no errors, got {ok_errors:?}");
+
+        let long_title = "T".repeat(ANNOUNCEMENT_TITLE_MAX_CHARS + 1);
+        let long_text = "x".repeat(ANNOUNCEMENT_TEXT_MAX_BYTES + 1);
+        let long_icon = "i".repeat(ANNOUNCEMENT_ICON_MAX_CHARS + 1);
+        let long_url = format!("https://altered.re/{}", "a".repeat(ANNOUNCEMENT_LINK_URL_MAX_CHARS));
+        let long_label = "L".repeat(ANNOUNCEMENT_LINK_LABEL_MAX_CHARS + 1);
+        let mut errors = Vec::new();
+        validate_announcement_fields(
+            &AnnouncementValidationInput {
+                title_en: &long_title,
+                title_fr: &long_title,
+                text_en: &long_text,
+                text_fr: &long_text,
+                raw_icon: &long_icon,
+                link_url: Some(&long_url),
+                link_label_en: Some(&long_label),
+                link_label_fr: Some(&long_label),
+            },
+            &mut errors,
+        );
+        assert_eq!(errors.len(), 8, "expected 8 length errors, got {errors:?}");
     }
 }

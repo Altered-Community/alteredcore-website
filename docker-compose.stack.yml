@@ -36,14 +36,16 @@ services:
       GITHUB_REPO: "Altered-Community/community-feedback"
       # Cards, card search and CDN stay on production (read-only). Decks run locally; Re:Builder SPA
       # reaches them through the site's relay (/api/v1/services/decks), never directly.
-      CARDS_API_URL: "https://cards.alteredcore.org"
       UNIQUES_API_URL: "${UNIQUES_API_URL:-https://search.altered.re}"
       FORMATS_MANIFEST_URL: "${FORMATS_MANIFEST_URL:-https://altered-reunion-formats-prod.s3.fr-par.scw.cloud/manifest.json}"
       DECKS_API_URL: "http://decks-api:80"
       CDN_URL: "https://cdn.alteredcore.org"
       OWNERSHIP_API_URL: "${OWNERSHIP_API_URL:-http://ownership:8080}"
       OWNERSHIP_WEB_URL: ""
-      COLLECTION_API_URL: "http://ownership:8080"
+      # Local/CI stack only: `http://ownership:8080` is `docker/stack/ownership-mock` (which mocks
+      # physical collection CRUD for Playwright `rebuilder.spec.ts`). Real AlteredOwnership is a
+      # separate digital ownership ledger and must NEVER be used as COLLECTION_API_URL in Aspire/prod.
+      COLLECTION_API_URL: "${COLLECTION_API_URL:-http://ownership:8080}"
       BASE_URL: ""
       SITE_NAME: "AlteredCore"
       TRUSTED_PROXIES: "${TRUSTED_PROXIES:-127.0.0.1/32,10.0.0.0/8,172.16.0.0/12,192.168.0.0/16}"

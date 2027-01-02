@@ -8,7 +8,6 @@ import {
   CardCatalogService,
   NO_CONDITION,
   buildEffectsFilteredParams,
-  buildLegacyCardsSearchParams,
   buildUnifiedSearchParams,
   effectMatchCounts,
   toAbilityRefs,
@@ -76,16 +75,6 @@ describe('buildUnifiedSearchParams & effectMatchCounts', () => {
     const supHp = buildEffectsFilteredParams(params, 'support', fx([], [], [41]), 'triggers');
     expect(supHp.get('editing')).toBe('trigger:support');
     expect(supHp.get('support[o]')).toBe('41');
-  });
-
-  it('builds legacy /api/cards params cleanly for fallback mode', () => {
-    const hp = buildLegacyCardsSearchParams({ factions: ['AX'], order: 'random', mainCosts: { kind: 'values', values: [2] } });
-    expect(hp.get('faction.code')).toBe('AX');
-    expect(hp.get('random')).toBe('true');
-    expect(hp.getAll('mainCost[]')).toEqual(['2']);
-
-    const byName = buildLegacyCardsSearchParams({ order: 'name-desc' });
-    expect(byName.get('order[name]')).toBe('desc');
   });
 });
 
@@ -190,7 +179,7 @@ describe('CardCatalogService', () => {
     let heroErr = false;
     catalog.heroes().subscribe({ error: () => (heroErr = true) });
     http.expectOne((r) => r.url === `${catalog.baseUrl}/api/v2/search`).flush('down', { status: 500, statusText: 'Server Error' });
-    http.expectOne((r) => r.url === `${catalog.legacyBaseUrl}/api/card_groups`).flush('down', { status: 500, statusText: 'Server Error' });
+    http.expectOne((r) => r.url === `${catalog.cardApiBaseUrl}/api/card_groups`).flush('down', { status: 500, statusText: 'Server Error' });
     expect(heroErr).toBe(true);
 
     let heroCount = 0;
@@ -220,14 +209,14 @@ describe('CardCatalogService', () => {
     expect(on?.member.map((c) => c.reference)).toEqual(['ALT_CORE_B_AX_04_U_1']);
   });
 
-  it('hydrates batch via POST /api/v2/search and falls back to legacy /api/cards/batch only for missing refs', () => {
+  it('hydrates batch via POST /api/v2/search and asks CardApi (/api/cards/batch) only for the missing refs', () => {
     let result: Card[] = [];
     catalog.batch(['ALT_CORE_B_AX_04_C', 'ALT_MISSING_01_C'], 'fr').subscribe((c) => (result = c));
     const v2 = http.expectOne((r) => r.method === 'POST' && r.url === `${catalog.baseUrl}/api/v2/search`);
     v2.flush({ cards: [{ reference: 'ALT_CORE_B_AX_04_C', name: { fr_FR: 'Kelon' } }] });
-    const legacy = http.expectOne((r) => r.method === 'POST' && r.url === `${catalog.legacyBaseUrl}/api/cards/batch`);
-    expect(legacy.request.body).toEqual({ references: ['ALT_MISSING_01_C'] });
-    legacy.flush([{ reference: 'ALT_MISSING_01_C', name: 'Missing' }]);
+    const fallback = http.expectOne((r) => r.method === 'POST' && r.url === `${catalog.cardApiBaseUrl}/api/cards/batch`);
+    expect(fallback.request.body).toEqual({ references: ['ALT_MISSING_01_C'] });
+    fallback.flush([{ reference: 'ALT_MISSING_01_C', name: 'Missing' }]);
     expect(result.map((c) => c.reference)).toEqual(['ALT_CORE_B_AX_04_C', 'ALT_MISSING_01_C']);
   });
 
@@ -245,58 +234,51 @@ describe('CardCatalogService', () => {
     expect(second?.get('ALT_EOLE_B_YZ_111_U_1')?.mainEffect).toEqual({ fr: '{H} Piochez.' });
   });
 
-  it('falls back to legacy /api/cards when uniquesApiUrl is unconfigured', () => {
+  it('does not search without a search API', () => {
     setRuntimeConfigForTests({ services: { uniques: '' } });
     try {
       TestBed.resetTestingModule();
       TestBed.configureTestingModule({ providers: [provideHttpClient(), provideHttpClientTesting()] });
-      const legacyCatalog = TestBed.inject(CardCatalogService);
-      const legacyHttp = TestBed.inject(HttpTestingController);
-      expect(legacyCatalog.supportsUnified).toBe(false);
+      const offline = TestBed.inject(CardCatalogService);
+      const offlineHttp = TestBed.inject(HttpTestingController);
+      expect(offline.supportsUnified).toBe(false);
 
-      let col: CardCollection | undefined;
-      legacyCatalog.search({ factions: ['AX'] }).subscribe((r) => (col = r));
-      legacyHttp.expectOne((r) => r.url === `${legacyCatalog.legacyBaseUrl}/api/cards`).flush({ member: [{ reference: 'ALT_1' }], totalItems: 1 });
-      expect(col?.member[0].reference).toBe('ALT_1');
+      let message = '';
+      offline.search({ factions: ['AX'] }).subscribe({ error: (e: Error) => (message = e.message) });
+      expect(message).toBe('No search API configured');
 
       let emptyAbilities: unknown;
-      legacyCatalog.abilities('triggers').subscribe((r) => (emptyAbilities = r));
+      offline.abilities('triggers').subscribe((r) => (emptyAbilities = r));
       expect(emptyAbilities).toEqual([]);
       let emptyNarrow: Set<number> | undefined;
-      legacyCatalog.narrowAbilities({}, 0, fx([], [], []), 'effects').subscribe((r) => (emptyNarrow = r));
+      offline.narrowAbilities({}, 0, fx([], [], []), 'effects').subscribe((r) => (emptyNarrow = r));
       expect(emptyNarrow?.size).toBe(0);
-      legacyHttp.verify();
+      offlineHttp.verify();
     } finally {
       resetRuntimeConfigForTests();
     }
   });
 
-  it('falls back to legacy /api/cards when SearchApi fails with 5xx or network error in search()', () => {
+  it.each([503, 400])('gives a failed search (%i) to its caller, and asks SearchApi again on a retry', (status) => {
+    let failed = 0;
+    catalog.search({ factions: ['AX'], page: 1, itemsPerPage: 36 }).subscribe({
+      error: (e: { status?: number }) => (failed = e?.status ?? 0),
+    });
+    http.expectOne((r) => r.url === `${catalog.baseUrl}/api/v2/search`).flush('down', { status, statusText: 'Error' });
+    expect(failed).toBe(status);
+    http.expectNone((r) => r.url.endsWith('/api/cards'));
+
     let col: CardCollection | undefined;
     catalog.search({ factions: ['AX'], page: 1, itemsPerPage: 36 }).subscribe((r) => (col = r));
-    http
-      .expectOne((r) => r.url === `${catalog.baseUrl}/api/v2/search`)
-      .flush('unavailable', { status: 503, statusText: 'Service Unavailable' });
-    const legacyReq = http.expectOne((r) => r.url === `${catalog.legacyBaseUrl}/api/cards`);
-    legacyReq.flush({ member: [{ reference: 'ALT_CORE_B_AX_04_C' }], totalItems: 1 });
+    http.expectOne((r) => r.url === `${catalog.baseUrl}/api/v2/search`).flush({ iter: { total: 1 }, cards: [{ reference: 'ALT_CORE_B_AX_04_C' }] });
     expect(col?.member.map((c) => c.reference)).toEqual(['ALT_CORE_B_AX_04_C']);
-
-    // 400 Bad Request from SearchApi is a client error and propagates without legacy fallback.
-    let errStatus = 0;
-    catalog.search({ factions: ['YZ'], page: 1, itemsPerPage: 36 }).subscribe({
-      error: (e: { status?: number }) => (errStatus = e?.status ?? 0),
-    });
-    http
-      .expectOne((r) => r.url === `${catalog.baseUrl}/api/v2/search`)
-      .flush('bad filter', { status: 400, statusText: 'Bad Request' });
-    expect(errStatus).toBe(400);
   });
 
   it('unwraps language-keyed rulings & structured lore elements (with en fallback and array compat) in groupDetails()', () => {
     let details: unknown;
     catalog.groupDetails('ALT_CORE_B_AX_04_C', 'fr').subscribe((d) => (details = d));
     const req = http.expectOne(
-      (r) => r.url === `${catalog.legacyBaseUrl}/api/card_groups` && r.params.get('cards.reference') === 'ALT_CORE_B_AX_04_C',
+      (r) => r.url === `${catalog.cardApiBaseUrl}/api/card_groups` && r.params.get('cards.reference') === 'ALT_CORE_B_AX_04_C',
     );
     req.flush({
       member: [
@@ -366,7 +348,7 @@ describe('CardCatalogService', () => {
     let fallback: unknown;
     catalog.groupDetails('ALT_CORE_B_AX_05_C', 'de').subscribe((d) => (fallback = d));
     http
-      .expectOne((r) => r.url === `${catalog.legacyBaseUrl}/api/card_groups` && r.params.get('cards.reference') === 'ALT_CORE_B_AX_05_C')
+      .expectOne((r) => r.url === `${catalog.cardApiBaseUrl}/api/card_groups` && r.params.get('cards.reference') === 'ALT_CORE_B_AX_05_C')
       .flush({
         member: [
           {
@@ -388,7 +370,7 @@ describe('CardCatalogService', () => {
     catalog.siblingPrints('Kelon Elemental', 'AX', 'en').subscribe((p) => (prints = p));
     const req = http.expectOne(
       (r) =>
-        r.url === `${catalog.legacyBaseUrl}/api/card_groups` &&
+        r.url === `${catalog.cardApiBaseUrl}/api/card_groups` &&
         r.params.get('name[en]') === 'Kelon Elemental' &&
         r.params.getAll('faction.code[]')?.join(',') === 'AX' &&
         r.params.get('itemsPerPage') === '20',
@@ -443,13 +425,7 @@ describe('CardCatalogService', () => {
     });
     expect(unified.get('isErrated')).toBe('true');
     expect(unified.get('costRelation')).toBe('mainHigher');
-
-    const legacy = buildLegacyCardsSearchParams({
-      isErrated: true,
-      costRelation: 'recall_gt',
-    });
-    expect(legacy.get('isErrated')).toBe('true');
-    expect(legacy.get('costRelation')).toBe('recallHigher');
+    expect(buildUnifiedSearchParams({ costRelation: 'recall_gt' }).get('costRelation')).toBe('recallHigher');
   });
 
   it('routes groupDetails() and siblingPrints() through services.cardApi when configured', () => {
@@ -506,23 +482,23 @@ describe('CardCatalogService', () => {
     expect(allowed?.member.map((c) => c.reference)).toEqual(['ALT_CORE_B_AX_04_C']);
   });
 
-  it('chunks batchFromLegacy requests into batches of 200 on unified fallback (NSC-006)', () => {
+  it('asks CardApi for at most 200 references at a time (NSC-006)', () => {
     setRuntimeConfigForTests({ services: { uniques: '' } });
     try {
       TestBed.resetTestingModule();
       TestBed.configureTestingModule({ providers: [provideHttpClient(), provideHttpClientTesting()] });
-      const legacyCatalog = TestBed.inject(CardCatalogService);
-      const legacyHttp = TestBed.inject(HttpTestingController);
+      const cardApiCatalog = TestBed.inject(CardCatalogService);
+      const cardApiHttp = TestBed.inject(HttpTestingController);
 
       const refs = Array.from({ length: 450 }, (_, i) => `ALT_CORE_B_AX_${i}_C`);
       let result: Card[] = [];
-      legacyCatalog.batch(refs, 'fr').subscribe((c) => (result = c));
+      cardApiCatalog.batch(refs, 'fr').subscribe((c) => (result = c));
 
-      const reqs = legacyHttp.match((r) => r.method === 'POST' && r.url === `${legacyCatalog.legacyBaseUrl}/api/cards/batch`);
+      const reqs = cardApiHttp.match((r) => r.method === 'POST' && r.url === `${cardApiCatalog.cardApiBaseUrl}/api/cards/batch`);
       expect(reqs.map((r) => (r.request.body as { references: string[] }).references.length)).toEqual([200, 200, 50]);
       reqs.forEach((r) => r.flush((r.request.body as { references: string[] }).references.map((ref) => ({ reference: ref }))));
       expect(result).toHaveLength(450);
-      legacyHttp.verify();
+      cardApiHttp.verify();
     } finally {
       resetRuntimeConfigForTests();
     }
@@ -530,7 +506,7 @@ describe('CardCatalogService', () => {
 
   it('routes batch and heroes fallback directly to services.cardApi when configured', () => {
     setRuntimeConfigForTests({
-      services: { uniques: '', cardApi: 'https://cardapi.test', cards: 'https://legacy.test' },
+      services: { uniques: '', cardApi: 'https://cardapi.test' },
     });
     try {
       TestBed.resetTestingModule();

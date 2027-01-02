@@ -109,7 +109,8 @@ export function ownedParams(
   add('cardType[]', cardTypeCodes(effectiveTypes));
   add('cardSet[]', source === 'owned' ? filterSetsWithPromos(f) : f.sets);
   add('subTypes[]', f.subtypes);
-  if (source === 'owned') add('variation[]', variationCodes(f));
+  // Every variation: no filter, so an owned card whose details are not known yet still shows.
+  if (source === 'owned' && f.altArts !== 'with') add('variation[]', variationCodes(f));
   const outOfFaction = outOfFactionParam(f);
   if (outOfFaction !== undefined) p = p.set('outOfFaction', outOfFaction);
   if (f.q.trim()) p = p.set('name', f.q.trim());

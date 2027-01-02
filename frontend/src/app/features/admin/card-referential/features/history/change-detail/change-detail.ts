@@ -2,11 +2,12 @@ import { Component, computed, effect, inject, input, output, signal, untracked }
 import { AdminNavService } from '../../../core/admin-nav.service';
 import { CardApiService } from '../../../core/card-api.service';
 import { entityLabel } from '../../../core/entity-labels';
-import type {
-  ChangeHistoryItemDto,
-  FieldDiffDto,
-  HistoryActionGroupDto,
-  RevertOutcomeDto,
+import {
+  localizedTargetLabel,
+  type ChangeHistoryItemDto,
+  type FieldDiffDto,
+  type HistoryActionGroupDto,
+  type RevertOutcomeDto,
 } from '../../../core/models';
 import { ReferentialStore } from '../../../core/referential.store';
 import { checkboxChecked, errorMessage, formatDate, inputValue } from '../../../core/utils';
@@ -68,6 +69,10 @@ export class ChangeDetail {
 
   protected formatCreatedAt(iso: string | null | undefined): string {
     return formatDate(iso, this.store.uiLang());
+  }
+
+  protected targetLabelOf(item: HistoryActionGroupDto | ChangeHistoryItemDto): string {
+    return localizedTargetLabel(item, this.store.uiLang());
   }
 
   constructor() {

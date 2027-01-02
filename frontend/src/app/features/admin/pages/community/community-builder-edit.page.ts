@@ -79,6 +79,8 @@ export class AdminCommunityBuilderEditPage implements CanComponentDeactivate {
   );
 
   protected readonly urlPlaceholder = 'https://…';
+  /** Interpolated: Angular reads literal braces in an i18n message as an ICU expression and throws NG0702. */
+  protected readonly deckIdToken = '{deck_id}';
   protected readonly deckbuilderUrlPlaceholder = 'https://example.com/deckbuilder?deck={deck_id}';
 
   constructor() {

@@ -1004,7 +1004,7 @@ describe('DOM renderer and <altered-card> Web Component', () => {
       expect(el.shadowRoot?.querySelector('.ac-card-title')?.textContent).toBe('Dragon Mécanique');
     });
     expect(fetchMock).toHaveBeenCalledTimes(1);
-    expect(fetchMock.mock.calls[0]?.[0]).toBe('https://cards.alteredcore.org/api/cards/batch?locale=fr');
+    expect(fetchMock.mock.calls[0]?.[0]).toBe('https://cardapi.altered.re/api/cards/batch?locale=fr');
 
     const art = el.shadowRoot?.querySelector('.ac-card-art-img') as HTMLImageElement;
     expect(art.src).toContain('/community/cards/assets/CUSTOM/FAN_CUSTOM_A_BR_01_R1.webp?v=9');
@@ -1481,6 +1481,47 @@ describe('Review regressions (security, fonts, rare-diff, frames, cdn, layout-fi
       { cdnUrl: 'https://cdn.test' },
     );
     expect(traversed.some((u) => u.includes('..'))).toBe(false);
+
+    // Pre-Exalted official sets (CORE..CYCLONE) map _E CDN lookups to _C so phantom Exalted refs skip 404/CORS probes
+    const phantomAlizeExalted = cardIllustrationSources(
+      { reference: 'ALT_ALIZE_B_LY_39_E', set: { reference: 'ALIZE' } },
+      'T3',
+      { cdnUrl: 'https://cdn.test' },
+    );
+    expect(phantomAlizeExalted).toEqual([
+      'https://cdn.test/illustrations/ALIZE/ALT_ALIZE_B_LY_39_C_FRAMELESS_T3.webp',
+      'https://cdn.test/illustrations/ALIZE/ALT_ALIZE_B_LY_39_C_FRAMELESS_T1.webp',
+      'https://cdn.test/cards/assets/ALIZE/ALT_ALIZE_B_LY_39_C.webp',
+    ]);
+    expect(phantomAlizeExalted.some((u) => u.includes('_39_E'))).toBe(false);
+
+    // Pre-Exalted COREKS _E still resolves CORE _C first, while community uploads preserve the exact _E ref first
+    const coreksExaltedWithCommunity = cardIllustrationSources(
+      { reference: 'ALT_COREKS_B_AX_04_E', set: { reference: 'COREKS' }, hasCommunityImages: true, imageVersion: 2 },
+      'T1',
+      { cdnUrl: 'https://cdn.test' },
+    );
+    expect(coreksExaltedWithCommunity).toEqual([
+      'https://cdn.test/community/cards/assets/COREKS/ALT_COREKS_B_AX_04_E.webp?v=2',
+      'https://cdn.test/illustrations/CORE/ALT_CORE_B_AX_04_C_FRAMELESS_T1.webp',
+      'https://cdn.test/illustrations/COREKS/ALT_COREKS_B_AX_04_C_FRAMELESS_T1.webp',
+      'https://cdn.test/cards/assets/COREKS/ALT_COREKS_B_AX_04_C.webp',
+    ]);
+
+    // Genuine Exalted sets (DUSTER, EOLE, FUGUE) keep exact _E frameless art URLs untouched
+    for (const [ref, setRef] of [
+      ['ALT_DUSTER_B_LY_98_E', 'DUSTER'],
+      ['ALT_EOLE_B_BR_122_E', 'EOLE'],
+      ['ALT_FUGUE_B_YZ_147_E', 'FUGUE'],
+    ] as const) {
+      const sources = cardIllustrationSources({ reference: ref, set: { reference: setRef } }, 'T1', {
+        cdnUrl: 'https://cdn.test',
+      });
+      expect(sources).toEqual([
+        `https://cdn.test/illustrations/${setRef}/${ref}_FRAMELESS_T1.webp`,
+        `https://cdn.test/cards/assets/${setRef}/${ref}.webp`,
+      ]);
+    }
 
     const safeLogo = communitySetLogoUrl(
       { reference: 'MYSET', hasLogo: true, logoExtension: 'svg?x=1' },

@@ -23,7 +23,7 @@ import { heroPortraitUrl, isUniqueReference } from '../../shared/domain/card-art
 import { CardCatalogService } from '../../shared/domain/card-catalog.service';
 import { DecksApiService } from '../../shared/domain/decks-api.service';
 import { formatInfo } from '../../shared/domain/formats';
-import { MAX_DECK_NAME_LENGTH, localizedText, type Card } from '../../shared/domain/models';
+import { clampDeckName, localizedText, type Card } from '../../shared/domain/models';
 import { TournamentHeroesOverlay } from './tournament-heroes.overlay';
 import {
   computeFactionDistribution,
@@ -512,7 +512,7 @@ export class TournamentDetailPage {
     const startTournamentId = d.tournamentId;
     const fmt = formatInfo(d.deckFormat).value;
     const rawName = `${d.tournamentName ?? d.tournamentId} — ${player.name}`.trim() || 'Deck';
-    const deckName = rawName.slice(0, MAX_DECK_NAME_LENGTH);
+    const deckName = clampDeckName(rawName);
     this.duplicating.set(true);
     this.feedback.set(null);
     try {

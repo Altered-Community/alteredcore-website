@@ -460,9 +460,13 @@ fn paginate_account_items(items: Vec<Value>, page: usize, per_page: usize, degra
     } else {
         1
     };
-    let clamped = page.clamp(1, last_page);
-    let offset = (clamped - 1) * per_page;
-    let slice: Vec<Value> = items.into_iter().skip(offset).take(per_page).collect();
+    let page = page.max(1);
+    let offset = (page - 1).saturating_mul(per_page);
+    let slice: Vec<Value> = if offset < total {
+        items.into_iter().skip(offset).take(per_page).collect()
+    } else {
+        Vec::new()
+    };
     PaginatedItems {
         member: slice,
         total_items: total,
@@ -709,16 +713,15 @@ fn adapt_card_v2(card: &SearchCard) -> Value {
 
 /// `GET` / `HEAD` / `OPTIONS /api/cards/frontier-format` — exact port of `features/cards/api/frontier-format.php`.
 pub async fn handle_frontier_format(
-    _state: &Arc<HostState>,
+    state: &Arc<HostState>,
     _ctx: &SessionContext,
     method: &Method,
     settings: &HashMap<String, String>,
 ) -> Response {
-    let format_id = settings
-        .get("uniques_frontier_format")
-        .map(|s| s.trim())
-        .filter(|s| !s.is_empty())
-        .unwrap_or("frontier_s04");
+    let format_id = state
+        .resolve_uniques_frontier_format(settings)
+        .await
+        .unwrap_or_default();
 
     let mut resp = if *method == Method::OPTIONS {
         StatusCode::NO_CONTENT.into_response()
@@ -927,5 +930,37 @@ mod tests {
         assert_eq!(adapted["gameplayFormat"], json!(["STANDARD", "FRONTIER"]));
         assert_eq!(adapted["hasCommunityImages"], true);
         assert_eq!(adapted["imageVersion"], 3);
+    }
+
+    #[test]
+    fn paginate_account_items_returns_empty_beyond_last_page() {
+        let items: Vec<Value> = (1..=5).map(|i| json!({ "reference": format!("R{i}") })).collect();
+
+        let p1 = paginate_account_items(items.clone(), 1, 2, false);
+        assert_eq!(p1.total_items, 5);
+        assert_eq!(p1.last_page, 3);
+        assert_eq!(p1.member.len(), 2);
+        assert_eq!(p1.member[0]["reference"], "R1");
+
+        let p3 = paginate_account_items(items.clone(), 3, 2, false);
+        assert_eq!(p3.member.len(), 1);
+        assert_eq!(p3.member[0]["reference"], "R5");
+
+        // Out-of-range page must return empty member instead of repeating page 3
+        let p4 = paginate_account_items(items.clone(), 4, 2, false);
+        assert_eq!(p4.total_items, 5);
+        assert_eq!(p4.last_page, 3);
+        assert!(p4.member.is_empty());
+
+        // Page 0 normalizes to page 1; empty list has last_page = 1 and empty member
+        let p0 = paginate_account_items(items, 0, 2, false);
+        assert_eq!(p0.member.len(), 2);
+        assert_eq!(p0.member[0]["reference"], "R1");
+
+        let empty = paginate_account_items(Vec::new(), 1, 2, true);
+        assert_eq!(empty.total_items, 0);
+        assert_eq!(empty.last_page, 1);
+        assert!(empty.member.is_empty());
+        assert_eq!(empty.degraded, Some(true));
     }
 }

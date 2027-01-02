@@ -38,6 +38,8 @@ const BLOCKED_CSS_PROPS: &[&str] = &[
     "binding",
     "-o-link",
     "-o-link-source",
+    "position",
+    "z-index",
 ];
 
 /// Precompiled set of CSS property/value strip rules.

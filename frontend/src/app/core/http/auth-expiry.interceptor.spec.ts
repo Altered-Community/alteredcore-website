@@ -52,8 +52,8 @@ describe('authExpiryInterceptor', () => {
   });
 
   it('ignores cross-origin responses', async () => {
-    const p = lastValueFrom(http.get('https://cards.alteredcore.org/api/cards'));
-    ctrl.expectOne('https://cards.alteredcore.org/api/cards').flush(
+    const p = lastValueFrom(http.get('https://cardapi.altered.re/api/cards'));
+    ctrl.expectOne('https://cardapi.altered.re/api/cards').flush(
       {},
       { headers: new HttpHeaders({ 'X-Ac-Auth-State': 'unauthenticated' }) },
     );

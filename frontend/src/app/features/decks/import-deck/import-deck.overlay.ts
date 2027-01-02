@@ -10,7 +10,7 @@ import { DecksApiService } from '../../shared/domain/decks-api.service';
 import { visibleFormats } from '../../shared/domain/formats';
 import { GuestDeckService } from '../../shared/domain/guest-deck.service';
 import type { DeckCardLine, DeckFormat, DeckHero } from '../../shared/domain/models';
-import { MAX_DECK_NAME_LENGTH, localizedText } from '../../shared/domain/models';
+import { MAX_DECK_NAME_LENGTH, clampDeckName, localizedText } from '../../shared/domain/models';
 import { AcButton } from '../../../ui/buttons';
 import { cardLocale } from '../../../core/i18n/locale-state';
 import { AcInput, AcSegmented, AcSelect, AcTextValue } from '../../../ui/fields';
@@ -195,7 +195,7 @@ export class ImportDeckOverlay {
             }
             return cardToLine(card, typeOf(card) === 'HERO' ? 1 : r.quantity);
           });
-          const name = this.name().trim().slice(0, MAX_DECK_NAME_LENGTH) || $localize`:@@decks.import.defaultName:Deck importé`;
+          const name = clampDeckName(this.name().trim()) || $localize`:@@decks.import.defaultName:Deck importé`;
           const format = this.format();
           if (!this.auth.isLoggedIn()) {
             const deck = this.guests.create({ name, format, hero, deckCards: lines });

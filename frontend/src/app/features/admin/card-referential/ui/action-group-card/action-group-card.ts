@@ -1,5 +1,5 @@
 import { Component, computed, inject, input, output } from '@angular/core';
-import type { HistoryActionGroupDto } from '../../core/models';
+import { localizedTargetLabel, type HistoryActionGroupDto } from '../../core/models';
 import { ReferentialStore } from '../../core/referential.store';
 import { formatDate } from '../../core/utils';
 import { AcIcon } from '@ac/ui/icon';
@@ -30,8 +30,12 @@ export class ActionGroupCard {
 
   protected readonly panelId = computed(() => `${this.idPrefix()}-expand-${this.item().actionId}`);
   protected readonly formattedDate = computed(() => formatDate(this.item().createdAt, this.store.uiLang()));
+  protected readonly displayTargetLabel = computed(() =>
+    localizedTargetLabel(this.item(), this.store.uiLang()),
+  );
   protected readonly detailAriaLabel = computed(() => {
     const it = this.item();
-    return $localize`:@@cardref.history.openDetailFor:Détails pour #${it.primaryChangeId}:id: — ${it.targetLabel}:target:`;
+    const target = this.displayTargetLabel();
+    return $localize`:@@cardref.history.openDetailFor:Détails pour #${it.primaryChangeId}:id: — ${target}:target:`;
   });
 }

@@ -23,10 +23,163 @@ use crate::state::HostState;
 
 use super::{
     ADMIN_UPLOAD_IMAGE_EXTS, AdminPanel, AdminReadDb, AdminWriteDb, MoveDirectionRequest,
-    admin_validation_error, cap, clamp_sort_order, is_safe_http_url, parse_admin_json,
-    require_any_section_read, row_bool, safe_unlink_upload, section, slugify, swap_sort_order,
-    validate_upload_path,
+    admin_validation_error, cap, clamp_sort_order, escape_like_pattern, is_safe_http_url,
+    parse_admin_json, require_any_section_read, row_bool, safe_unlink_upload, section, slugify,
+    swap_sort_order, validate_upload_path,
 };
+
+const PROJECT_CATEGORY_NAME_MAX_CHARS: usize = 100;
+const PROJECT_CATEGORY_SLUG_MAX_CHARS: usize = 100;
+const PROJECT_TITLE_MAX_CHARS: usize = 255;
+const PROJECT_DESC_MAX_BYTES: usize = 65_535;
+const PROJECT_URL_MAX_CHARS: usize = 500;
+const PROJECT_SUBMITTED_BY_MAX_CHARS: usize = 255;
+const BUILDER_TITLE_MAX_CHARS: usize = 255;
+const BUILDER_DESC_MAX_CHARS: usize = 500;
+const BUILDER_URL_MAX_CHARS: usize = 500;
+
+fn validate_project_category_fields(
+    name_en: &str,
+    name_fr: &str,
+    slug: &str,
+    errors: &mut Vec<String>,
+) {
+    if name_en.is_empty() {
+        errors.push("English name is required.".to_string());
+    } else if name_en.chars().count() > PROJECT_CATEGORY_NAME_MAX_CHARS {
+        errors.push(format!(
+            "English name: {PROJECT_CATEGORY_NAME_MAX_CHARS} characters at most."
+        ));
+    }
+    if name_fr.is_empty() {
+        errors.push("French name is required.".to_string());
+    } else if name_fr.chars().count() > PROJECT_CATEGORY_NAME_MAX_CHARS {
+        errors.push(format!(
+            "French name: {PROJECT_CATEGORY_NAME_MAX_CHARS} characters at most."
+        ));
+    }
+    if slug.is_empty() {
+        errors.push("Slug is required.".to_string());
+    } else if slug.chars().count() > PROJECT_CATEGORY_SLUG_MAX_CHARS {
+        errors.push(format!(
+            "Slug: {PROJECT_CATEGORY_SLUG_MAX_CHARS} characters at most."
+        ));
+    }
+}
+
+struct ProjectValidationInput<'a> {
+    title: &'a str,
+    description: Option<&'a str>,
+    url: &'a str,
+    image: Option<&'a str>,
+    submitted_by: Option<&'a str>,
+}
+
+fn validate_project_fields(input: &ProjectValidationInput<'_>, errors: &mut Vec<String>) {
+    if input.title.is_empty() {
+        errors.push("Title is required.".to_string());
+    } else if input.title.chars().count() > PROJECT_TITLE_MAX_CHARS {
+        errors.push(format!(
+            "Title: {PROJECT_TITLE_MAX_CHARS} characters at most."
+        ));
+    }
+    if input
+        .description
+        .is_some_and(|d| d.len() > PROJECT_DESC_MAX_BYTES)
+    {
+        errors.push(format!(
+            "Description exceeds the maximum size ({PROJECT_DESC_MAX_BYTES} bytes)."
+        ));
+    }
+    if input.url.is_empty() || !is_safe_http_url(input.url) {
+        errors.push("A valid http(s) URL is required.".to_string());
+    } else if input.url.chars().count() > PROJECT_URL_MAX_CHARS {
+        errors.push(format!("URL: {PROJECT_URL_MAX_CHARS} characters at most."));
+    }
+    if input
+        .image
+        .is_some_and(|i| i.chars().count() > PROJECT_URL_MAX_CHARS)
+    {
+        errors.push(format!(
+            "Image path: {PROJECT_URL_MAX_CHARS} characters at most."
+        ));
+    }
+    if input
+        .submitted_by
+        .is_some_and(|s| s.chars().count() > PROJECT_SUBMITTED_BY_MAX_CHARS)
+    {
+        errors.push(format!(
+            "Submitted by: {PROJECT_SUBMITTED_BY_MAX_CHARS} characters at most."
+        ));
+    }
+}
+
+struct BuilderValidationInput<'a> {
+    title: &'a str,
+    desc_en: Option<&'a str>,
+    desc_fr: Option<&'a str>,
+    url: &'a str,
+    image: Option<&'a str>,
+    deckbuilder_url: Option<&'a str>,
+    deckbuilder_logo: Option<&'a str>,
+}
+
+fn validate_community_builder_fields(input: &BuilderValidationInput<'_>, errors: &mut Vec<String>) {
+    if input.title.is_empty() {
+        errors.push("Title is required.".to_string());
+    } else if input.title.chars().count() > BUILDER_TITLE_MAX_CHARS {
+        errors.push(format!(
+            "Title: {BUILDER_TITLE_MAX_CHARS} characters at most."
+        ));
+    }
+    if input
+        .desc_en
+        .is_some_and(|d| d.chars().count() > BUILDER_DESC_MAX_CHARS)
+    {
+        errors.push(format!(
+            "English description: {BUILDER_DESC_MAX_CHARS} characters at most."
+        ));
+    }
+    if input
+        .desc_fr
+        .is_some_and(|d| d.chars().count() > BUILDER_DESC_MAX_CHARS)
+    {
+        errors.push(format!(
+            "French description: {BUILDER_DESC_MAX_CHARS} characters at most."
+        ));
+    }
+    if input.url.is_empty() || !is_safe_http_url(input.url) {
+        errors.push("A valid http(s) URL is required.".to_string());
+    } else if input.url.chars().count() > BUILDER_URL_MAX_CHARS {
+        errors.push(format!("URL: {BUILDER_URL_MAX_CHARS} characters at most."));
+    }
+    if input
+        .image
+        .is_some_and(|i| i.chars().count() > BUILDER_URL_MAX_CHARS)
+    {
+        errors.push(format!(
+            "Image path: {BUILDER_URL_MAX_CHARS} characters at most."
+        ));
+    }
+    if let Some(db_url) = input.deckbuilder_url {
+        let probe = db_url.replace("{deck_id}", "00000000-0000-0000-0000-000000000000");
+        if !is_safe_http_url(&probe) {
+            errors.push("Deck editor URL must be a valid http(s) URL.".to_string());
+        } else if db_url.chars().count() > BUILDER_URL_MAX_CHARS {
+            errors.push(format!(
+                "Deck editor URL: {BUILDER_URL_MAX_CHARS} characters at most."
+            ));
+        }
+    }
+    if input
+        .deckbuilder_logo
+        .is_some_and(|l| l.chars().count() > BUILDER_URL_MAX_CHARS)
+    {
+        errors.push(format!(
+            "Deck editor logo path: {BUILDER_URL_MAX_CHARS} characters at most."
+        ));
+    }
+}
 
 pub fn router() -> Router<Arc<HostState>> {
     Router::new()
@@ -109,7 +262,11 @@ async fn list_projects(
     let status = query.status.as_deref().unwrap_or("").trim().to_string();
     let cat = query.cat.as_deref().unwrap_or("").trim().to_string();
 
-    let mut str_binds = if search.is_empty() { Vec::new() } else { vec![format!("%{search}%"); 3] };
+    let mut str_binds = if search.is_empty() {
+        Vec::new()
+    } else {
+        vec![format!("%{}%", escape_like_pattern(&search)); 3]
+    };
     let by_source = source == "user" || source == "admin";
     if by_source {
         str_binds.push(source);
@@ -295,11 +452,20 @@ async fn save_project_impl(
     let is_visible = payload.is_visible;
     let sort_order = clamp_sort_order(payload.sort_order);
 
-    if title.is_empty() {
-        errors.push("Title is required.".to_string());
-    }
-    if url.is_empty() || !is_safe_http_url(&url) {
-        errors.push("A valid http(s) URL is required.".to_string());
+    validate_project_fields(
+        &ProjectValidationInput {
+            title: &title,
+            description: description.as_deref(),
+            url: &url,
+            image: new_image.as_deref(),
+            submitted_by: submitted_by.as_deref(),
+        },
+        &mut errors,
+    );
+    if let Some(cat_id) = payload.category_id
+        && (cat_id <= 0 || load_project_category_item(db, cat_id).await?.is_none())
+    {
+        errors.push("Selected category does not exist.".to_string());
     }
     if !errors.is_empty() {
         return Err(admin_validation_error(errors));
@@ -519,15 +685,7 @@ async fn save_project_category_impl(
         slugify(payload.slug.trim())
     };
     let mut errors = Vec::new();
-    if name_en.is_empty() {
-        errors.push("English name is required.".to_string());
-    }
-    if name_fr.is_empty() {
-        errors.push("French name is required.".to_string());
-    }
-    if slug.is_empty() {
-        errors.push("Slug is required.".to_string());
-    }
+    validate_project_category_fields(&name_en, &name_fr, &slug, &mut errors);
     if !errors.is_empty() {
         return Err(admin_validation_error(errors));
     }
@@ -649,7 +807,7 @@ async fn list_community_builders(
     let req_page = query.page.unwrap_or(1).max(1);
     let search = query.q.as_deref().unwrap_or("").trim().to_string();
 
-    let pat = (!search.is_empty()).then(|| format!("%{search}%"));
+    let pat = (!search.is_empty()).then(|| format!("%{}%", escape_like_pattern(&search)));
 
     let count_sql = db.q(sql!(
         "SELECT COUNT(*) AS n FROM {community_builders} {filter}",
@@ -832,18 +990,18 @@ async fn save_community_builder_impl(
     let is_visible = ctx.admin.can_publish("community-builders") && payload.is_visible;
     let sort_order = clamp_sort_order(payload.sort_order);
 
-    if title.is_empty() {
-        errors.push("Title is required.".to_string());
-    }
-    if url.is_empty() || !is_safe_http_url(&url) {
-        errors.push("A valid http(s) URL is required.".to_string());
-    }
-    if let Some(ref db_url) = deckbuilder_url {
-        let probe = db_url.replace("{deck_id}", "00000000-0000-0000-0000-000000000000");
-        if !is_safe_http_url(&probe) {
-            errors.push("Deck editor URL must be a valid http(s) URL.".to_string());
-        }
-    }
+    validate_community_builder_fields(
+        &BuilderValidationInput {
+            title: &title,
+            desc_en: desc_en.as_deref(),
+            desc_fr: desc_fr.as_deref(),
+            url: &url,
+            image: new_image.as_deref(),
+            deckbuilder_url: deckbuilder_url.as_deref(),
+            deckbuilder_logo: new_logo.as_deref(),
+        },
+        &mut errors,
+    );
     if !errors.is_empty() {
         return Err(admin_validation_error(errors));
     }
@@ -982,4 +1140,116 @@ async fn delete_community_builder(
     let del = db.q(sql!("DELETE FROM {community_builders} WHERE id = ?"));
     sqlx::query(&del).bind(id).execute(db.pool()).await?;
     Ok(Json(json!({ "ok": true })))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{
+        BUILDER_DESC_MAX_CHARS, BUILDER_TITLE_MAX_CHARS, BUILDER_URL_MAX_CHARS,
+        BuilderValidationInput, PROJECT_CATEGORY_NAME_MAX_CHARS, PROJECT_CATEGORY_SLUG_MAX_CHARS,
+        PROJECT_DESC_MAX_BYTES, PROJECT_SUBMITTED_BY_MAX_CHARS, PROJECT_TITLE_MAX_CHARS,
+        PROJECT_URL_MAX_CHARS, ProjectValidationInput, escape_like_pattern,
+        validate_community_builder_fields, validate_project_category_fields,
+        validate_project_fields,
+    };
+
+    #[test]
+    fn validate_project_category_fields_enforces_column_limits() {
+        let ok_name = "P".repeat(PROJECT_CATEGORY_NAME_MAX_CHARS);
+        let ok_slug = "p".repeat(PROJECT_CATEGORY_SLUG_MAX_CHARS);
+        let mut ok_errs = Vec::new();
+        validate_project_category_fields(&ok_name, &ok_name, &ok_slug, &mut ok_errs);
+        assert!(ok_errs.is_empty(), "expected no errors, got {ok_errs:?}");
+
+        let long_name = "P".repeat(PROJECT_CATEGORY_NAME_MAX_CHARS + 1);
+        let long_slug = "p".repeat(PROJECT_CATEGORY_SLUG_MAX_CHARS + 1);
+        let mut errs = Vec::new();
+        validate_project_category_fields(&long_name, &long_name, &long_slug, &mut errs);
+        assert_eq!(errs.len(), 3, "expected 3 length errors, got {errs:?}");
+    }
+
+    #[test]
+    fn validate_project_fields_enforces_column_limits() {
+        let ok_title = "T".repeat(PROJECT_TITLE_MAX_CHARS);
+        let ok_url = format!("https://altered.re/{}", "a".repeat(PROJECT_URL_MAX_CHARS - 19));
+        let ok_sub = "S".repeat(PROJECT_SUBMITTED_BY_MAX_CHARS);
+        let mut ok_errs = Vec::new();
+        validate_project_fields(
+            &ProjectValidationInput {
+                title: &ok_title,
+                description: Some("desc"),
+                url: &ok_url,
+                image: Some("uploads/projects/p.webp"),
+                submitted_by: Some(&ok_sub),
+            },
+            &mut ok_errs,
+        );
+        assert!(ok_errs.is_empty(), "expected no errors, got {ok_errs:?}");
+
+        let long_title = "T".repeat(PROJECT_TITLE_MAX_CHARS + 1);
+        let long_desc = "x".repeat(PROJECT_DESC_MAX_BYTES + 1);
+        let long_url = format!("https://altered.re/{}", "a".repeat(PROJECT_URL_MAX_CHARS));
+        let long_img = format!("uploads/projects/{}", "a".repeat(PROJECT_URL_MAX_CHARS));
+        let long_sub = "S".repeat(PROJECT_SUBMITTED_BY_MAX_CHARS + 1);
+        let mut errs = Vec::new();
+        validate_project_fields(
+            &ProjectValidationInput {
+                title: &long_title,
+                description: Some(&long_desc),
+                url: &long_url,
+                image: Some(&long_img),
+                submitted_by: Some(&long_sub),
+            },
+            &mut errs,
+        );
+        assert_eq!(errs.len(), 5, "expected 5 length errors, got {errs:?}");
+    }
+
+    #[test]
+    fn validate_community_builder_fields_enforces_column_limits() {
+        let ok_title = "B".repeat(BUILDER_TITLE_MAX_CHARS);
+        let ok_desc = "D".repeat(BUILDER_DESC_MAX_CHARS);
+        let ok_url = format!("https://altered.re/{}", "a".repeat(BUILDER_URL_MAX_CHARS - 19));
+        let mut ok_errs = Vec::new();
+        validate_community_builder_fields(
+            &BuilderValidationInput {
+                title: &ok_title,
+                desc_en: Some(&ok_desc),
+                desc_fr: Some(&ok_desc),
+                url: &ok_url,
+                image: Some("uploads/community-builders/a.webp"),
+                deckbuilder_url: Some("https://builder.example/deck/{deck_id}"),
+                deckbuilder_logo: Some("uploads/community-builders/logo.webp"),
+            },
+            &mut ok_errs,
+        );
+        assert!(ok_errs.is_empty(), "expected no errors, got {ok_errs:?}");
+
+        let long_title = "B".repeat(BUILDER_TITLE_MAX_CHARS + 1);
+        let long_desc = "D".repeat(BUILDER_DESC_MAX_CHARS + 1);
+        let long_url = format!("https://altered.re/{}", "a".repeat(BUILDER_URL_MAX_CHARS));
+        let long_img = format!("uploads/community-builders/{}", "a".repeat(BUILDER_URL_MAX_CHARS));
+        let long_db_url = format!("https://builder.example/{}/{{deck_id}}", "a".repeat(BUILDER_URL_MAX_CHARS));
+        let mut errs = Vec::new();
+        validate_community_builder_fields(
+            &BuilderValidationInput {
+                title: &long_title,
+                desc_en: Some(&long_desc),
+                desc_fr: Some(&long_desc),
+                url: &long_url,
+                image: Some(&long_img),
+                deckbuilder_url: Some(&long_db_url),
+                deckbuilder_logo: Some(&long_img),
+            },
+            &mut errs,
+        );
+        assert_eq!(errs.len(), 7, "expected 7 length errors, got {errs:?}");
+    }
+
+    #[test]
+    fn escape_like_pattern_neutralizes_wildcards_for_community_search() {
+        assert_eq!(escape_like_pattern("%"), "\\%");
+        assert_eq!(escape_like_pattern("_"), "\\_");
+        assert_eq!(escape_like_pattern("100%_test\\x"), "100\\%\\_test\\\\x");
+    }
 }

@@ -3,7 +3,7 @@ import { factionOfReference, isOutOfFactionReference, setOfReference } from './c
 import type { AbilityRef } from './card-filters';
 import { ICONS, richText } from './card-text';
 import { printKeywordCodes } from './card-vocabulary';
-import type { Card, CardCollection, Faction, HeroGroup, Localized } from './models';
+import type { Card, Faction, HeroGroup, Localized } from './models';
 import { localizedText, rarityFromReference } from './models';
 
 /** CardV2 of `/api/v2/search` and `/api/v2/card/{reference}`: locale maps keyed `fr_FR`, `en_US`… */
@@ -227,17 +227,6 @@ export function normalizeSiblingPrint(c: CardGroupPrint, groupRarity?: { referen
     ...(typeof c.hasCommunityImages === 'boolean' ? { hasCommunityImages: c.hasCommunityImages } : {}),
     ...(c.imageVersion && c.imageVersion > 0 ? { imageVersion: c.imageVersion } : {}),
   };
-}
-
-export function normalizeCollection(body: CardCollection | Card[]): CardCollection {
-  if (Array.isArray(body)) {
-    return { member: body, totalItems: body.length, currentPage: 1, itemsPerPage: body.length, lastPage: 1 };
-  }
-  const member = body.member ?? [];
-  const totalItems = body.totalItems ?? member.length;
-  const itemsPerPage = body.itemsPerPage ?? 24;
-  const lastPage = body.lastPage ?? Math.max(1, Math.ceil(totalItems / Math.max(1, itemsPerPage)));
-  return { member, totalItems, currentPage: body.currentPage ?? 1, itemsPerPage, lastPage };
 }
 
 export function toHeroGroup(g: RawCardGroup): HeroGroup | null {

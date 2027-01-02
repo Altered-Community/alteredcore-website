@@ -634,3 +634,132 @@ async fn site_account_preferences_newsletter_and_delete() {
         .unwrap();
     assert_eq!(after.status(), StatusCode::UNAUTHORIZED);
 }
+
+#[tokio::test]
+async fn site_account_save_auto_lang_pref_clears_session_lang() {
+    let state = make_public_state(
+        HashMap::from([
+            ("KC_URL".into(), "https://auth.example.test".into()),
+            ("KC_REALM".into(), "players".into()),
+            ("KC_CLIENT_ID".into(), "main-site".into()),
+        ]),
+        HashMap::new(),
+    );
+    let mut sess = kc_user_session(10, "sub-carol", "carol@example.com");
+    sess.lang = Some("fr".into());
+    let (cookie, csrf) = seed_session(&state, sess).await;
+    let app = build_router(Arc::clone(&state));
+
+    // Save Auto (lang_pref = "") while browser sends Accept-Language: fr-FR
+    let auto_resp = app
+        .clone()
+        .oneshot(
+            Request::post("/api/v1/site/account")
+                .header(header::COOKIE, &cookie)
+                .header("x-csrf-token", &csrf)
+                .header(header::ACCEPT_LANGUAGE, "fr-FR,fr;q=0.9")
+                .header(header::CONTENT_TYPE, "application/json")
+                .body(Body::from(r#"{"action":"save_preferences","lang_pref":""}"#))
+                .unwrap(),
+        )
+        .await
+        .unwrap();
+    assert_eq!(auto_resp.status(), StatusCode::OK);
+    let auto_json = body_json(auto_resp).await;
+    assert_eq!(auto_json["ok"], true);
+    assert_eq!(auto_json["langPref"], "");
+    assert_eq!(auto_json["lang"], "fr");
+
+    // Switching Accept-Language to en-US in the same session must follow Accept-Language live
+    let next_boot = app
+        .clone()
+        .oneshot(
+            Request::get("/api/v1/site/bootstrap")
+                .header(header::COOKIE, &cookie)
+                .header(header::ACCEPT_LANGUAGE, "en-US,en;q=0.9")
+                .body(Body::empty())
+                .unwrap(),
+        )
+        .await
+        .unwrap();
+    assert_eq!(next_boot.status(), StatusCode::OK);
+    let boot = body_json(next_boot).await;
+    assert_eq!(boot["lang"], "en");
+    assert_eq!(boot["uiLang"], "en");
+}
+
+#[tokio::test]
+async fn site_bootstrap_honors_query_lang_case_insensitively_and_rejects_bad_qvalues() {
+    let state = make_public_state(
+        HashMap::new(),
+        HashMap::from([(
+            "cookie_consent_en".into(),
+            "Configured EN cookie consent".into(),
+        )]),
+    );
+    let app = build_router(Arc::clone(&state));
+
+    // Lowercase and uppercase ?lang= override Accept-Language on /api/v1/site/bootstrap
+    for uri in [
+        "/api/v1/site/bootstrap?lang=fr",
+        "/api/v1/site/bootstrap?lang=FR",
+    ] {
+        let resp = app
+            .clone()
+            .oneshot(
+                Request::get(uri)
+                    .header(header::ACCEPT_LANGUAGE, "en-US,en;q=0.9")
+                    .body(Body::empty())
+                    .unwrap(),
+            )
+            .await
+            .unwrap();
+        assert_eq!(resp.status(), StatusCode::OK, "{uri}");
+        let json = body_json(resp).await;
+        assert_eq!(json["lang"], "fr", "{uri}");
+        assert_eq!(json["uiLang"], "fr", "{uri}");
+    }
+
+    // ?lang=ES falls back to cookie_consent_en via ui_lang ("en")
+    let es_resp = app
+        .clone()
+        .oneshot(
+            Request::get("/api/v1/site/bootstrap?lang=ES")
+                .header(header::ACCEPT_LANGUAGE, "fr-FR,fr;q=0.9")
+                .body(Body::empty())
+                .unwrap(),
+        )
+        .await
+        .unwrap();
+    assert_eq!(es_resp.status(), StatusCode::OK);
+    let es_json = body_json(es_resp).await;
+    assert_eq!(es_json["lang"], "es");
+    assert_eq!(es_json["uiLang"], "en");
+    assert_eq!(
+        es_json["cookieConsent"]["message"],
+        "Configured EN cookie consent"
+    );
+
+    // Invalid RFC 9110 q= values must not be promoted to q=1.0
+    for header_val in [
+        "fr;q=NaN,en;q=0.9",
+        "fr;q=abc,en;q=0.9",
+        "fr;q=Infinity,en;q=0.9",
+        "fr;q=1.5,en;q=0.9",
+        "fr;q=-0.2,en;q=0.5",
+    ] {
+        let resp = app
+            .clone()
+            .oneshot(
+                Request::get("/api/v1/site/bootstrap")
+                    .header(header::ACCEPT_LANGUAGE, header_val)
+                    .body(Body::empty())
+                    .unwrap(),
+            )
+            .await
+            .unwrap();
+        assert_eq!(resp.status(), StatusCode::OK, "{header_val}");
+        let json = body_json(resp).await;
+        assert_eq!(json["lang"], "en", "unexpected lang for {header_val}");
+    }
+}

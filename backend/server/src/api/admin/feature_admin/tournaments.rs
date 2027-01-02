@@ -485,14 +485,10 @@ pub(super) async fn submit_tournament_adjustment(
 async fn build_tournament_settings_payload(state: &HostState, ctx: &SessionContext) -> Value {
     let url_managed = !state.config.services.tournaments_api_url.trim().is_empty();
     let key_managed = !state.config.services.tournaments_api_key.trim().is_empty();
+    // Never expose raw server-configured TOURNAMENTS_API_URL (which may be an internal container
+    // host like http://altered-gameapi:8080); only return a URL explicitly saved by an admin.
     let api_url = if url_managed {
-        state
-            .config
-            .services
-            .tournaments_api_url
-            .trim()
-            .trim_end_matches('/')
-            .to_string()
+        String::new()
     } else {
         state
             .settings

@@ -1,10 +1,10 @@
 import {
   resolveLocalizedText
-} from "./chunk-ATEFEGC3.js";
+} from "./chunk-DTYSRCOG.js";
 
 // src/internal-utils.ts
 var DEFAULT_ASSETS_BASE = "/assets/card-renderer";
-var DEFAULT_CARDS_API = "https://cards.alteredcore.org";
+var DEFAULT_CARDS_API = "https://cardapi.altered.re";
 var SVG_NS = "http://www.w3.org/2000/svg";
 var ADOBE_RGB_TO_SRGB_MATRIX = "1.3983 -0.3983 0 0 0  0 1 0 0 0  0 -0.0429 1.0429 0 0  0 0 0 1 0";
 var ALL_CARD_LOCALES = ["en", "fr", "es", "de", "it"];
@@ -402,4 +402,4 @@ export {
   effectFontPx,
   supportFontPx
 };
-//# sourceMappingURL=chunk-LOU42FUL.js.map
+//# sourceMappingURL=chunk-RLTZPK7H.js.map

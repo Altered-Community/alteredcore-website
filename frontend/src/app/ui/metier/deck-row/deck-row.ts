@@ -33,6 +33,8 @@ export class AcDeckRow {
   readonly quantity = input(0);
   readonly max = input(3);
   readonly readonly = input(false);
+  /** The deck's owner is not known yet: the stepper is there, its buttons wait (see `DeckStore.steppersShown`). */
+  readonly stepperDisabled = input(false);
   /** Card browser: rarity, name and costs, without quantity. */
   readonly plain = input(false);
   readonly appearance = input<'list' | 'panel'>('list');

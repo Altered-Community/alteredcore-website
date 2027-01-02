@@ -51,14 +51,14 @@ describe('heroes', () => {
 describe('fetchHeroes', () => {
   afterEach(() => resetRuntimeConfigForTests());
 
-  it('calls services.cardApi (or falls back to services.cards when unset)', async () => {
+  it('reads the heroes from CardApi', async () => {
     const heroRow = {
       slug: 'AX-001-C',
       name: { en: 'Sierra & Oddball', fr: 'Sierra & Oddball' },
       faction: { code: 'AX' },
       cards: [{ reference: 'ALT_CORE_B_AX_01_C', variation: 'standard' }],
     };
-    setRuntimeConfigForTests({ services: { cardApi: 'https://cardapi.test/', cards: 'https://legacy.test/' } });
+    setRuntimeConfigForTests({ services: { cardApi: 'https://cardapi.test/' } });
     const urls: string[] = [];
     const list = await fetchHeroes('fr', async (input) => {
       urls.push(String(input));
