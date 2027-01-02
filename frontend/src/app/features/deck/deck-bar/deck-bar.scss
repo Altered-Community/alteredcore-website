@@ -9,12 +9,12 @@
   align-items: center;
   gap: var(--ac-space-5);
   /* One height for every deck, from its skeleton (placeholder.php, then the deck opening) to the deck: the tallest
-     column, three rows of actions or the text (back link, name with its rename button, meta, badges, counts), whose rows
+     column, three rows of actions or the text (name with its rename button, meta, badges, counts), whose rows
      never wrap. */
   min-height: max(
     calc(3 * var(--ac-control-sm) + 2 * var(--ac-space-1-5) + 2 * var(--ac-space-3) + 2px),
-    calc(1.3 * var(--ac-font-size-caption) + var(--ac-control-sm) + 1.4 * var(--ac-font-size-small) + var(--ac-badge-height)
-      + 1.35 * var(--ac-font-size-body-strong) + 4 * 2px + 2 * var(--ac-space-2) + 2px)
+    calc(var(--ac-control-sm) + 1.4 * var(--ac-font-size-small) + var(--ac-badge-height)
+      + 1.35 * var(--ac-font-size-body-strong) + 3 * 2px + 2 * var(--ac-space-2) + 2px)
   );
   padding-right: var(--ac-space-5);
   background: var(--ac-color-surface);
@@ -45,8 +45,7 @@
 }
 .portrait:focus-visible,
 .chip:focus-visible,
-.legality:focus-visible,
-.back:focus-visible {
+.legality:focus-visible {
   outline: 2px solid var(--ac-color-primary);
   outline-offset: -2px;
 }
@@ -87,20 +86,6 @@
   gap: 2px;
   padding: var(--ac-space-2) var(--ac-space-4);
   border-left: 4px solid;
-}
-.back {
-  align-self: flex-start;
-  display: inline-flex;
-  align-items: center;
-  gap: 2px;
-  font: var(--ac-font-caption);
-  color: var(--ac-color-link);
-  text-decoration: none;
-}
-@media (hover: hover) {
-  .back:hover {
-    color: var(--ac-color-link-hover);
-  }
 }
 .name-row {
   display: flex;
@@ -228,9 +213,8 @@
 /* Reduced bar (editor search, starting hand): one row. */
 :host(.reduced) {
   gap: var(--ac-space-4);
-  /* The text: back link, name with its rename button, meta. */
-  min-height: calc(1.3 * var(--ac-font-size-caption) + var(--ac-control-sm) + 1.4 * var(--ac-font-size-small) + 2 * 2px
-    + 2 * var(--ac-space-2) + 2px);
+  /* The text: name with its rename button, meta. */
+  min-height: calc(var(--ac-control-sm) + 1.4 * var(--ac-font-size-small) + 2px + 2 * var(--ac-space-2) + 2px);
   padding-right: var(--ac-space-4);
 }
 :host(.reduced) .actions {

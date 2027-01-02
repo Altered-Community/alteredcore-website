@@ -222,6 +222,14 @@ Breakpoints are not tokens (CSS cannot read variables in `@media`): 768 px and 1
 `tokens/breakpoints.scss` and `tokens/breakpoints.ts`. Write `@media (min-width: 768px)`,
 `(min-width: 1200px)`, or `max-width: 767.98px` / `1199.98px`, nothing else.
 
+A phone in landscape is a window of 768 to 1199 px, under 540 px high. The builder screens keep their mobile layout there
+(`AcBreakpointService.compact`, `narrow` for a phone upright, `landscape`), and the app bar and bottom navigation are
+shorter. Two queries go with it:
+
+- a phone in landscape: `@media (min-width: 768px) and (max-width: 1199.98px) and (max-height: 539.98px)`;
+- wider than any phone (in place of `(min-width: 768px)` where the template follows `compact()`):
+  `@media (min-width: 768px) and (min-height: 540px), (min-width: 1200px)`.
+
 ## Z-index
 
 | Token | Value | Use |

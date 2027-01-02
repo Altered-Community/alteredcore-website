@@ -29,4 +29,4 @@ Unified **Rust 1.100** (Axum 0.8 + Tokio + SQLx MySQL 8.0) backend and **Angular
 - **Loading & CLS (`tests/e2e`)** — run whenever changing a screen's initial render, skeleton, placeholder, async media, or responsive layout:
   - `npm run loading` (desktop/mobile, first/second visit; CLS budgets in `frontend/e2e/rebuilder/loading-budgets.json` — lower on fix, never raise to pass; register routes/states in `frontend/e2e/rebuilder/screens.ts`).
   - `npm run loading:timeline -- <screen>` for frame-by-frame PR evidence (`--compare` vs base; options in `tests/e2e/loading-timeline.ts`).
-  - `npm run loading:matrix` across all 8 `VIEWPORTS` (`tests/e2e/loading.ts`) after width-dependent or breakpoint changes.
+  - `npm run loading:matrix` across all 9 `VIEWPORTS` (`tests/e2e/loading.ts`) after width-dependent or breakpoint changes.

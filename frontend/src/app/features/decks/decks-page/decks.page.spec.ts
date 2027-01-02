@@ -6,6 +6,7 @@ import { provideRouter, Router } from '@angular/router';
 import { of } from 'rxjs';
 import { AuthSession } from '../../../core/auth/auth.service';
 import { resetRuntimeConfigForTests, setRuntimeConfigForTests } from '../../../core/bootstrap/site-bootstrap.service';
+import { AcBreakpointService } from '../../../ui/layout.services';
 import { CommunityBuildersService } from '../../shared/domain/community-builders.service';
 import { setBgaTesterEnabled } from '../../shared/domain/formats';
 import { DecksPage } from './decks.page';
@@ -98,6 +99,35 @@ describe('DecksPage reactive BGA tester formats', () => {
     expect(el.querySelector('[role="alert"]')).toBeNull();
     expect(el.querySelector('.empty')).not.toBeNull();
 
+    fixture.destroy();
+  });
+
+  it('puts the tabs, the search and the actions on one bar on a phone in landscape', async () => {
+    TestBed.configureTestingModule({
+      imports: [DecksPage],
+      providers: [
+        provideHttpClient(),
+        provideHttpClientTesting(),
+        provideRouter([{ path: 'pages/decks', component: DecksPage }]),
+        { provide: CommunityBuildersService, useValue: { list: () => of([]) } },
+      ],
+    });
+    const bp = TestBed.inject(AcBreakpointService);
+    bp.setWidth(844);
+    bp.setHeight(390);
+    await TestBed.inject(Router).navigateByUrl('/pages/decks?tab=mine');
+    const fixture = TestBed.createComponent(DecksPage);
+    fixture.detectChanges();
+
+    const el = fixture.nativeElement as HTMLElement;
+    const bar = el.querySelector<HTMLElement>('.one-bar')!;
+    expect([...bar.querySelectorAll('[role="tab"]')].map((t) => t.textContent?.trim().split(' · ')[0])).toEqual(['Mes decks', 'Communauté', 'Concours']);
+    expect(bar.querySelector('.guest')).not.toBeNull();
+    // Nothing else takes the height: no title, filters row, app bar, bottom navigation nor guest notice.
+    expect(el.querySelector('.head, .filters, .search-row, ac-app-bar, ac-bottom-nav, .notice.guest')).toBeNull();
+    expect(el.querySelector('.grid.rows')).toBeNull();
+
+    TestBed.inject(HttpTestingController).match(() => true).forEach((r) => r.flush([]));
     fixture.destroy();
   });
 });

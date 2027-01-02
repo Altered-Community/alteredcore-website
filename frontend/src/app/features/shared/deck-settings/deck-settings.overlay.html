@@ -48,5 +48,5 @@
 </div>
 <div class="ac-overlay-footer">
   <button type="button" acButton variant="secondary" class="secondary-action" (click)="ref.close()" i18n="@@shared.deckSettings.cancel">Annuler</button>
-  <button type="button" acButton [size]="bp.compact() ? 'lg' : 'md'" [fullWidth]="bp.compact()" [disabled]="!name().trim()" (click)="save()" i18n="@@shared.deckSettings.save">Enregistrer</button>
+  <button type="button" acButton [size]="bp.narrow() ? 'lg' : 'md'" [fullWidth]="bp.narrow()" [disabled]="!name().trim()" (click)="save()" i18n="@@shared.deckSettings.save">Enregistrer</button>
 </div>

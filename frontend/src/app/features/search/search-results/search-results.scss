@@ -11,7 +11,8 @@
 .skeleton-tail {
   margin-top: var(--ac-space-4);
 }
-@media (min-width: 768px) {
+/* Not the compact layout: wider than a phone upright, and not a phone in landscape (AcBreakpointService.compact). */
+@media (min-width: 768px) and (min-height: 540px), (min-width: 1200px) {
   .grid {
     grid-template-columns: repeat(auto-fill, minmax(168px, 1fr));
     column-gap: var(--ac-space-2);
@@ -25,6 +26,13 @@
     row-gap: var(--ac-space-5);
   }
 }
+/* A phone in landscape: six cards a row. */
+@media (min-width: 768px) and (max-width: 1199.98px) and (max-height: 539.98px) {
+  .grid {
+    grid-template-columns: repeat(auto-fill, minmax(120px, 1fr));
+    gap: var(--ac-space-2-5);
+  }
+}
 /* Uniques: their text is read, so at most 7 columns; the cards only grow where 7 would be narrower
    than the usual 200 px (very wide windows). */
 @media (min-width: 1200px) {
@@ -33,7 +41,7 @@
   }
 }
 /* A column count chosen with the size slider (card-search): a fixed number of equal columns. */
-@media (min-width: 768px) {
+@media (min-width: 768px) and (min-height: 540px), (min-width: 1200px) {
   .grid.grid--cols {
     grid-template-columns: repeat(var(--app-card-cols), minmax(0, 1fr));
   }

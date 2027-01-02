@@ -189,7 +189,8 @@
   color: var(--ac-color-text-muted);
 }
 
-@media (min-width: 768px) {
+/* Not the compact layout: wider than a phone upright, and not a phone in landscape (AcBreakpointService.compact). */
+@media (min-width: 768px) and (min-height: 540px), (min-width: 1200px) {
   .page {
     padding: var(--ac-space-6);
     align-items: flex-start;
@@ -248,3 +249,7 @@
   height: 320px;
 }
 
+/* Back to « Mes decks », above the deck bar: a button, found at a glance. */
+.back {
+  align-self: flex-start;
+}

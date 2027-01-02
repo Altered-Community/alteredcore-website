@@ -1,17 +1,22 @@
 .card-detail-page {
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
   gap: var(--ac-space-4);
 }
 
 .card-detail-grid {
   display: grid;
   gap: var(--ac-space-6);
-  grid-template-columns: minmax(220px, 300px) 1fr;
+  grid-template-columns: minmax(220px, 300px) minmax(0, 1fr);
   align-items: start;
 
   @media (max-width: 767.98px) {
-    grid-template-columns: 1fr;
+    grid-template-columns: minmax(0, 1fr);
   }
+}
+
+.card-detail-grid > * {
+  min-width: 0;
 }
 
 .card-detail-skel-img {

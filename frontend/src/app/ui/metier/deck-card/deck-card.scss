@@ -14,6 +14,13 @@
   left: var(--ac-space-1-5);
   bottom: var(--ac-space-1-5);
 }
+/* « Dupliquer », centred on the card's last line. */
+.duplicate {
+  position: absolute;
+  right: var(--ac-space-1-5);
+  bottom: calc(var(--ac-space-3) + 1px + (1.3 * var(--ac-font-size-caption) - var(--ac-control-sm)) / 2);
+  color: var(--ac-color-text-muted);
+}
 a {
   display: flex;
   flex-direction: column;
@@ -197,6 +204,10 @@ a {
   font: var(--ac-font-caption);
   font-weight: 600;
   color: var(--ac-color-text-muted);
+}
+/* Clear of « Dupliquer ». */
+:host:has(.duplicate) .updated time {
+  padding-right: var(--ac-control-sm);
 }
 .foot {
   display: flex;

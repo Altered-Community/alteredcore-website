@@ -29,7 +29,8 @@
     grid-column: span 3;
   }
 }
-@media (max-width: 767.98px) {
+/* The compact layout: a phone, upright or in landscape. */
+@media (max-width: 767.98px), (max-width: 1199.98px) and (max-height: 539.98px) {
   .third,
   .half {
     grid-column: 1 / -1;
@@ -104,7 +105,8 @@ p {
   /* Full card width: undo the card padding (space-3 on a phone, space-4 above). */
   margin: 0 calc(-1 * var(--ac-space-3)) calc(-1 * var(--ac-space-3));
 }
-@media (min-width: 768px) {
+/* Not the compact layout: wider than a phone upright, and not a phone in landscape (AcBreakpointService.compact). */
+@media (min-width: 768px) and (min-height: 540px), (min-width: 1200px) {
   .detail {
     margin: 0 calc(-1 * var(--ac-space-4)) calc(-1 * var(--ac-space-4));
   }

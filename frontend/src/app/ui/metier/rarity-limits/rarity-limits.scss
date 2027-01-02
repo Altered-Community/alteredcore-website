@@ -5,11 +5,17 @@
   flex-shrink: 0;
 }
 :host(.dense) {
-  gap: 3px;
+  gap: 2px;
+  max-width: 100%;
+  flex-shrink: 1;
+  min-width: 0;
 }
 :host(.dense) ac-badge {
-  padding: 0 4px;
+  height: 20px;
+  padding: 0 3.5px;
+  gap: 2px;
   font-size: var(--ac-font-size-micro);
+  font-variant-numeric: tabular-nums;
 }
 img {
   height: 13px;
@@ -17,5 +23,13 @@ img {
   display: block;
 }
 :host(.dense) img {
-  height: 9px;
+  height: 8px;
+}
+@media (max-width: 374.98px) {
+  :host(.dense) ac-badge {
+    padding: 0 3px;
+  }
+  :host(.dense) img {
+    height: 7.5px;
+  }
 }

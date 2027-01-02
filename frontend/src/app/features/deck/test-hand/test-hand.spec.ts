@@ -80,6 +80,27 @@ describe('TestHand', () => {
     expect(spy).toHaveBeenCalledTimes(1);
   });
 
+  it('keeps the hand when the default alt arts arrive: the same cards, in other prints', () => {
+    const fixture = TestBed.createComponent(TestHand);
+    fixture.componentRef.setInput('lines', lines);
+    fixture.detectChanges();
+    const hand = () => (fixture.componentInstance as unknown as { hand(): { id: number; card: { reference: string } }[] }).hand();
+    const before = hand().map((c) => c.id);
+    const spy = vi.spyOn(fixture.componentInstance, 'newHand');
+
+    const [zou, baba, apprenti] = lines;
+    fixture.componentRef.setInput('lines', [
+      { ...zou, quantity: 2, card: { ...zou.card, reference: 'ALT_CORE_A_YZ_10_C' } },
+      { ...zou, quantity: 1 },
+      { ...baba, card: { ...baba.card, reference: 'ALT_CORE_A_YZ_11_C' } },
+      apprenti,
+    ]);
+    fixture.detectChanges();
+    expect(spy).not.toHaveBeenCalled();
+    expect(hand().map((c) => c.id)).toEqual(before);
+    expect(hand().some((c) => c.card.reference.startsWith('ALT_CORE_A_'))).toBe(true);
+  });
+
   it('exposes mana pill as a sibling cdkDropList connected to hand/board, highlights on hover, accepts drops, and preserves click-to-view (WND-064)', () => {
     const overlayOpen = vi.fn();
     TestBed.configureTestingModule({

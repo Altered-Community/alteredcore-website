@@ -69,5 +69,6 @@ export function openFiltersSheet(overlay: AcOverlayService, data: FiltersSheetDa
     data,
     width: 560,
     sheetHeight: 'full',
+    landscape: 'fullscreen',
   });
 }

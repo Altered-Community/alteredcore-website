@@ -5,7 +5,7 @@ import { factionIconSrc } from '../../../core/assets';
 import { uiLocale } from '../../../core/i18n/locale.service';
 import { relativeTime } from '../../../core/relative-time';
 import type { DeckListItem } from '../card-models';
-import { AcLikeButton } from '../../buttons';
+import { AcIconButton, AcLikeButton } from '../../buttons';
 import { AcBadge, AcRaritySummary } from '../../chips';
 import { AcIcon } from '../../icon';
 import { AcCardArt } from '../card-art/card-art';
@@ -27,12 +27,12 @@ function formattersFor(locale: string): { num: Intl.NumberFormat; pct: Intl.Numb
  * `legalityClick`); nothing while the legality is unknown.
  * `mine`: visibility, draft, card count and rarities. `community`: author, tournament record (wins, losses, share of
  * games won, over every tournament the deck was played in), last update and like count instead (every listed deck is
- * public); the like button sits outside the link and emits `likeToggle`. `contest`: card count and rarities, a « Gagnant » badge
+ * public); the like and « Dupliquer » buttons sit outside the link and emit `likeToggle` and `duplicate`. `contest`: card count and rarities, a « Gagnant » badge
  * on the winners of the Starter Deck Contest.
  */
 @Component({
   selector: 'ac-deck-card',
-  imports: [NgTemplateOutlet, RouterLink, AcCardArt, AcBadge, AcIcon, AcRaritySummary, AcLikeButton],
+  imports: [NgTemplateOutlet, RouterLink, AcCardArt, AcBadge, AcIcon, AcRaritySummary, AcIconButton, AcLikeButton],
   host: { '[class]': "'ac-deck-card--' + layout()" },
   templateUrl: './deck-card.html',
   styleUrl: './deck-card.scss',
@@ -46,6 +46,8 @@ export class AcDeckCard {
   /** Load hero art immediately without waiting for viewport dwell (above-the-fold cards). */
   readonly eager = input(false);
   readonly likeToggle = output<void>();
+  /** « Dupliquer » (community): the page asks for the copy's name and makes it. */
+  readonly duplicate = output<void>();
   /** « Non légal » badge clicked: the page opens the deck's rules window. */
   readonly legalityClick = output<void>();
   /** Failed rules known (as on the site's decks page: no badge when the API gives no reason). */
@@ -66,6 +68,7 @@ export class AcDeckCard {
   protected readonly draftLabel = $localize`:@@ui.deckCard.draft:Archivé`;
   protected readonly winnerLabel = $localize`:@@ui.deckCard.winner:Gagnant`;
   protected readonly noHero = $localize`:@@ui.deckCard.noHero:Sans héros`;
+  protected readonly duplicateLabel = computed(() => $localize`:@@ui.deckCard.duplicate:Dupliquer ${this.deck().name}:name:`);
   protected readonly likeLabel = computed(() => {
     const { name, likes } = this.deck();
     return likes === 1

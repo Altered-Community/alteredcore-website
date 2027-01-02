@@ -70,13 +70,20 @@ export class DecksCatalogStore {
       : $localize`:@@decks.page.accountDecksUnavailable:Decks du compte indisponibles.`;
   });
   readonly mine = computed(() => [...this.guests.decks(), ...this.serverDecks()].map(toDeckListItem));
-  readonly mineFiltered = computed(() => {
-    const archived = this.filters().status === 'archived';
+  readonly mineFiltered = computed(() => this.filterMine(this.filters()));
+
+  /** How many of the user's decks `filters` leaves (the filters' panel says it before they apply). */
+  countMine(filters: DeckFilters): number {
+    return this.filterMine(filters).length;
+  }
+
+  private filterMine(filters: DeckFilters): DeckListItem[] {
+    const archived = filters.status === 'archived';
     return filterDecks(
       this.mine().filter((d) => d.draft === archived),
-      this.filters(),
+      filters,
     );
-  });
+  }
 
   /** Signed in with decks left from guest mode on this device (Re:Builder's, or the site builder's): offered for the account. */
   readonly localDecks = computed(() => (this.auth.isLoggedIn() ? this.guests.decks() : []));
