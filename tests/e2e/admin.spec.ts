@@ -323,6 +323,8 @@ test.describe('Admin · Unified Angular 22 Shell, Links & Referential', () => {
 
   let authCookies: Cookie[] = [];
   let cardApiConfigured = false;
+  /** The Referential pages of the session: from its Keycloak roles, so none for the seeded local super admin. */
+  let cardrefSlugs: CardrefSlug[] = [];
   let representativeAdminSubpages: string[] = [];
   let representativePublicLinks: string[] = [];
 
@@ -351,8 +353,13 @@ test.describe('Admin · Unified Angular 22 Shell, Links & Referential', () => {
       headers: { Accept: 'application/json' },
     });
     expect(cardrefCtxRes.status(), '/api/card-referential/context should return 200').toBe(200);
-    const cardrefCtx = (await cardrefCtxRes.json()) as { configured?: boolean };
+    const cardrefCtx = (await cardrefCtxRes.json()) as {
+      configured?: boolean;
+      sections?: Partial<Record<CardrefSlug, { access?: boolean }>>;
+    };
     cardApiConfigured = Boolean(cardrefCtx.configured);
+    cardrefSlugs = CARDREF_SLUGS.filter((s) => cardrefCtx.sections?.[s]?.access);
+    if (!storageStatePath) expect(cardrefSlugs, 'The local super admin has no Keycloak role').toEqual([]);
 
     authCookies = await ctx.cookies();
     await ctx.close();
@@ -378,9 +385,12 @@ test.describe('Admin · Unified Angular 22 Shell, Links & Referential', () => {
 
     const sidebarLinks = await collectSidebarAdminLinks(page);
     expect(sidebarLinks.length).toBeGreaterThanOrEqual(15);
-    for (const expected of ['/admin/features', '/admin/pages', ...CARDREF_SLUGS.map((s) => `/admin/cardref/${s}`)]) {
+    for (const expected of ['/admin/features', '/admin/pages']) {
       expect(sidebarLinks, `Sidebar missing ${expected}`).toContain(expected);
     }
+    expect(sidebarLinks.filter((url) => isCardrefUrl(url)).sort(), 'Referential pages in the sidebar').toEqual(
+      cardrefSlugs.map((s) => `/admin/cardref/${s}`).sort(),
+    );
 
     for (const url of sidebarLinks) {
       const res = await page.goto(url, { waitUntil: 'domcontentloaded' });
@@ -403,8 +413,10 @@ test.describe('Admin · Unified Angular 22 Shell, Links & Referential', () => {
     }
 
     // Legacy /admin/feature?section=cardref-cards bookmark redirects cleanly to /admin/cardref/cards.
-    await page.goto('/admin/feature?section=cardref-cards', { waitUntil: 'domcontentloaded' });
-    await expect(page).toHaveURL(/\/admin\/cardref\/cards(?:$|\?)/);
+    if (cardrefSlugs.includes('cards')) {
+      await page.goto('/admin/feature?section=cardref-cards', { waitUntil: 'domcontentloaded' });
+      await expect(page).toHaveURL(/\/admin\/cardref\/cards(?:$|\?)/);
+    }
 
     expect(pageErrors, `Uncaught JS errors: ${pageErrors.join(' | ')}`).toEqual([]);
   });
@@ -478,7 +490,7 @@ test.describe('Admin · Unified Angular 22 Shell, Links & Referential', () => {
       .reduce((acc, [, n]) => acc + n, 0);
 
     expect(depth2, 'Expected depth-2 /admin links').toBeGreaterThan(0);
-    if (cardApiConfigured) {
+    if (cardApiConfigured && cardrefSlugs.length > 0) {
       expect(depth3Plus, 'Expected depth-3+ /admin links').toBeGreaterThan(0);
     }
 

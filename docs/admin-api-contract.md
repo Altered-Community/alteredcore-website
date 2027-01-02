@@ -15,7 +15,7 @@
 - Cache control: All admin API responses MUST send `Cache-Control: private, no-store` and `X-Content-Type-Options: nosniff`.
 
 ### 1.2 Authentication, CSRF & RBAC
-- **Authentication**: Valid session cookie (`HttpOnly`, `SameSite=Lax`, `Secure` on HTTPS). Caller MUST either hold a valid local Super Admin session (`adminSessionIsValid()`) OR be authenticated as a user whose real group has `can_access_admin = true`.
+- **Authentication**: Valid session cookie (`HttpOnly`, `SameSite=Lax`, `Secure` on HTTPS). Caller MUST either hold a valid local Super Admin session (`adminSessionIsValid()`) OR be authenticated as a user whose real group has `can_access_admin = true`, OR hold one of the Keycloak realm roles `cards-edit`, `cards-lore`, `cards-bans` (which open the `cardref-*` sections, and only them).
   - Unauthenticated -> `401 Unauthorized` (`code: "unauthenticated"`).
   - Authenticated without admin access -> `403 Forbidden` (`code: "admin_access_required"`).
 - **CSRF Protection**: Every mutating request (`POST`, `PUT`, `PATCH`, `DELETE`) MUST send `X-CSRF-Token` matching the session's 32-byte hex CSRF token (constant-time check). Invalid or missing token -> `403 Forbidden` with `{"error": "Invalid CSRF token.", "code": "csrf_invalid"}`.
@@ -122,7 +122,7 @@ Common status codes:
   ]
 }
 ```
-> Note: When `isTrueSuperAdmin` is `true` (not previewing), `effective.sections` contains ALL known core + feature section keys (`adminAllSectionKeys()`). `preview.groups` is empty unless `preview.enabled` is `true`.
+> Note: When `isTrueSuperAdmin` is `true` (not previewing), `effective.sections` contains ALL known core + feature section keys (`adminAllSectionKeys()`), except `cardref-*`: for everybody, those come from the Keycloak realm roles of the access token. `preview.groups` is empty unless `preview.enabled` is `true`.
 
 ### `POST /api/v1/admin/session/preview`
 - **RBAC**: `canPreviewGroups()` (true Super Admin or real group `can_preview = true`).
