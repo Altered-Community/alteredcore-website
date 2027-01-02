@@ -18,6 +18,7 @@ Thumbs.db
 **/node_modules
 **/target
 frontend/dist
+frontend/dist-deckbuilder
 frontend/.angular
 tests/e2e/playwright-report
 tests/e2e/test-results

@@ -1,5 +1,6 @@
 import { DestroyRef, inject } from '@angular/core';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
+import { onPageScroll, pageScrollTop, scrollPageTo } from '../../core/host/scroller';
 import { NavigationCancel, NavigationEnd, NavigationError, NavigationStart, Router } from '@angular/router';
 
 export interface ScrollPreservationOptions {
@@ -16,7 +17,7 @@ export interface ScrollPreservationOptions {
 }
 
 /**
- * Preserves window scroll offset across `RouteReuseStrategy` transitions for a kept-alive list view.
+ * Preserves the page's scroll offset across `RouteReuseStrategy` transitions for a kept-alive list view.
  * Must be called inside an injection context (component constructor).
  */
 export function attachScrollPreservation(options: ScrollPreservationOptions): void {
@@ -43,18 +44,18 @@ export function attachScrollPreservation(options: ScrollPreservationOptions): vo
   };
 
   const onScroll = () => {
-    if (trackScroll && options.isTargetUrl(router.url)) savedScroll = window.scrollY;
+    if (trackScroll && options.isTargetUrl(router.url)) savedScroll = pageScrollTop();
   };
-  window.addEventListener('scroll', onScroll, { passive: true });
+  const stopScroll = onPageScroll(onScroll);
   destroyRef.onDestroy(() => {
-    window.removeEventListener('scroll', onScroll);
+    stopScroll();
     cancelRaf();
     restoreAutoScroll();
   });
 
   router.events.pipe(takeUntilDestroyed(destroyRef)).subscribe((e) => {
     if (e instanceof NavigationStart && options.isTargetUrl(router.url) && !options.isTargetUrl(e.url)) {
-      const y = window.scrollY;
+      const y = pageScrollTop();
       if (y > 0 || savedScroll === 0) savedScroll = y;
       trackScroll = false;
       options.onLeave?.();
@@ -78,7 +79,7 @@ export function attachScrollPreservation(options: ScrollPreservationOptions): vo
           options.onReturn?.();
           const y = savedScroll;
           // Instant: the site's Bootstrap makes the root scroll smooth, and the app scrolls to the top of each page it opens.
-          const apply = () => window.scrollTo({ top: y, behavior: 'instant' });
+          const apply = () => scrollPageTo(y);
           apply();
           cancelRaf();
           rafId = requestAnimationFrame(() => {

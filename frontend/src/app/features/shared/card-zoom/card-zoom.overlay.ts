@@ -67,7 +67,7 @@ export class CardZoomOverlay {
   private readonly catalog = inject(CardCatalogService, { optional: true });
   private readonly openAltArtPicker = inject(ALT_ART_PICKER_OPENER, { optional: true });
   private readonly host = inject(HostService);
-  protected readonly cardDetailAvailable = this.host.cardPageAvailable;
+  protected readonly cardPage = this.host.cardPage;
   private readonly initial = this.ref.data;
   private readonly cards = this.initial.siblings?.cards ?? [];
   /** Position of the card shown among `cards`; -1 when the card is not in the list (no navigation). */
@@ -177,6 +177,7 @@ export class CardZoomOverlay {
     ref: this.data().card.reference,
     card_lang: cardLocale(),
   }));
+  protected readonly detailUrl = computed(() => this.host.siteUrl(`/pages/card?${new URLSearchParams(this.detailQuery())}`));
 
   private readonly prefersReducedMotion = (): boolean =>
     this.doc.defaultView?.matchMedia?.('(prefers-reduced-motion: reduce)').matches ?? false;

@@ -1,5 +1,6 @@
 import { vi } from 'vitest';
 import { resetRuntimeConfigForTests, setRuntimeConfigForTests } from '../../../core/bootstrap/site-bootstrap.service';
+import { DEFAULT_HOST_CONFIG, setHostConfig } from '../../../core/host/host-config';
 import { DeckImageUnavailable, deckImageFileName, deckImageSource, openDeckImage } from './deck-image';
 import type { Deck } from './models';
 
@@ -47,8 +48,10 @@ describe('deckImageSource', () => {
     });
   });
 
-  it('is null when the deck id is empty', () => {
+  it('is null when the deck id is empty, and without the site', () => {
     expect(deckImageSource('')).toBeNull();
+    setHostConfig({ ...DEFAULT_HOST_CONFIG, features: { ...DEFAULT_HOST_CONFIG.features, siteApi: false } });
+    expect(deckImageSource('abc')).toBeNull();
   });
 });
 

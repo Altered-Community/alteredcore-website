@@ -155,7 +155,7 @@ export class AcCardSnapshot {
 
   private fonts(): Promise<string> {
     this.fontCss ??= import('@ac/card-renderer/export')
-      .then((m) => m.buildEmbeddedFontCss(this.host.siteUrl('/assets/card-renderer')))
+      .then((m) => m.buildEmbeddedFontCss(this.host.cardAssetsUrl()))
       .catch((e: unknown) => {
         this.fontCss = undefined;
         throw e;

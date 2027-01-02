@@ -1,13 +1,14 @@
-// Checks that the deck builder does not depend on the site: follows every import of its routes and providers, lazy and
-// type-only ones included. TumultEngine's app shows the same deck builder, without the site's session, startup data,
-// shell or other pages; what the deck builder needs of them goes through `src/app/core/host/`.
+// Checks that the deck builder does not depend on the site: follows every import of its routes, its providers and its
+// package for other applications (`src/deckbuilder`), lazy and type-only ones included. TumultEngine's app shows the
+// same deck builder, without the site's session, startup data, shell or other pages; what the deck builder needs of them
+// goes through `src/app/core/host/`.
 import { existsSync, readFileSync, statSync } from 'node:fs';
 import { dirname, join, relative, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import ts from 'typescript';
 
 const app = join(dirname(fileURLToPath(import.meta.url)), '..', 'src', 'app');
-const entries = ['features/decks/deck-builder.routes.ts', 'features/decks/deck-builder.providers.ts'];
+const entries = ['features/decks/deck-builder.routes.ts', 'features/decks/deck-builder.providers.ts', '../deckbuilder/main.ts'];
 const allowed = [
   /^core\/(host|http|i18n|router)\//,
   /^core\/[^/]+\.ts$/,

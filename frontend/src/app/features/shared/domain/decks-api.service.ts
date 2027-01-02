@@ -145,15 +145,16 @@ export class DecksApiService {
   }
 
   /**
-   * Ids of the caller's decks, to tell whether a deck is theirs. In the site, from the endpoint `my-deck-ids`,
+   * Ids of the caller's decks, to tell whether a deck is theirs. On the site, from the endpoint `my-deck-ids`,
    * which reads the account list server side and sends the ids only: `GET /api/decks` sends every deck of the
    * account in full, unpaginated (docs/api-limitations/decks-api.md), seconds of download on a slow network for a
-   * large account. When the endpoint fails, falls back to that list.
+   * large account. Elsewhere, or when the endpoint fails, from that list.
    */
   mineIds(): Observable<Set<string>> {
     const fromList = defer(() => this.listMine(1, 1000)).pipe(
       map((body) => new Set((Array.isArray(body) ? body : (body.member ?? [])).map((d) => d.id))),
     );
+    if (!this.host.siteApi()) return fromList;
     const url = this.host.siteUrl('/api/rebuilder/my-deck-ids');
     return this.http.get<{ ids?: unknown }>(url, { headers: new HttpHeaders({ Accept: 'application/json' }) }).pipe(
       map((body) => {

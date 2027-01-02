@@ -1,4 +1,5 @@
-import { Component, DestroyRef, computed, effect, inject, signal, untracked } from '@angular/core';
+import { Component, DestroyRef, ElementRef, computed, effect, inject, signal, untracked } from '@angular/core';
+import { _getFocusedElementPierceShadowDom } from '@angular/cdk/platform';
 import { takeUntilDestroyed, toSignal } from '@angular/core/rxjs-interop';
 import { LocationStrategy, NgTemplateOutlet } from '@angular/common';
 import { ActivatedRoute, Router, RouterLink } from '@angular/router';
@@ -90,6 +91,7 @@ const TAB_TITLES: Record<DeckTab, () => string> = {
   styleUrl: './deck.page.scss',
 })
 export class DeckPage {
+  private readonly el = inject<ElementRef<HTMLElement>>(ElementRef).nativeElement;
   private readonly route = inject(ActivatedRoute);
   private readonly router = inject(Router);
   private readonly overlay = inject(AcOverlayService);
@@ -129,6 +131,7 @@ export class DeckPage {
   };
   protected readonly canArchive = computed(() => this.deck.owned() === true && !this.deck.isGuest());
   protected readonly moreLabel = computed(() => {
+    if (!this.imageSource()) return $localize`:@@editor.moreActions:Plus d’actions`;
     if (this.canArchive()) return $localize`:@@deck.page.moreOwned:Plus d’actions (copier en image, copier la liste, dupliquer, archiver, supprimer)`;
     if (this.deck.owned()) return $localize`:@@deck.page.moreGuest:Plus d’actions (copier en image, copier la liste, dupliquer, supprimer)`;
     return $localize`:@@deck.page.more:Plus d’actions (copier en image, copier la liste, dupliquer)`;
@@ -238,7 +241,7 @@ export class DeckPage {
   protected toggleArchived(): void {
     const targetId = this.deck.deckId();
     if (!targetId || !this.canArchive() || this.archiving()) return;
-    const focusWasInBanner = Boolean(document.activeElement?.closest('app-archived-deck-banner'));
+    const focusWasInBanner = Boolean(_getFocusedElementPierceShadowDom()?.closest('app-archived-deck-banner'));
     this.archivingDeckId.set(targetId);
     toggleDeckArchived(this.deck)
       .pipe(
@@ -251,7 +254,7 @@ export class DeckPage {
         if (this.deck.deckId() !== targetId) return;
         this.flash(message);
         if (ok && !archived && focusWasInBanner) {
-          const fallback = document.querySelector<HTMLElement>('app-deck-page h1, app-deck-page .main');
+          const fallback = this.el.querySelector<HTMLElement>('h1, .main');
           if (fallback) {
             if (!fallback.hasAttribute('tabindex')) fallback.setAttribute('tabindex', '-1');
             fallback.focus();

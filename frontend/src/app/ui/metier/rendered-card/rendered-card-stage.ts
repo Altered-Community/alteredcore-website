@@ -27,7 +27,7 @@ export function mountRenderedCardStage(
   options: MountCardStageOptions,
 ): RenderedCardHandle {
   const { assetsBaseUrl, cdnUrl, communityCdnUrl } = untracked(() => ({
-    assetsBaseUrl: host.siteUrl('/assets/card-renderer'),
+    assetsBaseUrl: host.cardAssetsUrl(),
     cdnUrl: host.cdnUrl() || undefined,
     communityCdnUrl: host.communityCdnUrl() || undefined,
   }));
@@ -65,7 +65,7 @@ export async function waitForRenderedCardReady(
   host: HostService,
   isAlive: () => boolean,
 ): Promise<boolean> {
-  const assetsBaseUrl = untracked(() => host.siteUrl('/assets/card-renderer'));
+  const assetsBaseUrl = untracked(() => host.cardAssetsUrl());
   await ensureCardFontsLoaded(assetsBaseUrl, doc);
   if (handle) {
     let timer: ReturnType<typeof setTimeout> | undefined;

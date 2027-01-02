@@ -17,14 +17,28 @@ export interface HostServices {
 
 /** What the page offers beside the decks. */
 export interface HostFeatures {
+  /** The site's own endpoints under `baseUrl` (`/api/rebuilder/…`, `/api/cards/…`), called with its session. */
+  siteApi: boolean;
   /** Favourites and physical collection. */
   cards: boolean;
   ownership: boolean;
   equinoxImport: boolean;
-  /** The page of a card (`/pages/card`). */
-  cardPage: boolean;
+  /** The page of a card (`/pages/card`): a route of this application, a link to the site in a new tab, or none. */
+  cardPage: 'route' | 'link' | null;
   /** The page of the default alt arts (`/pages/alt-arts`). */
   altArtsPage: boolean;
+  /** Frames to draw any card whose printed image is missing (`cardAssetsUrl`); Uniques are always drawn. */
+  renderedCards: boolean;
+}
+
+/** Card images the page keeps on the device, by their URL on the CDN. */
+export interface LocalArt {
+  /** Local URL of an image already read from the device. */
+  get(url: string): string | null;
+  /** Reads an image from the device; null when it has none. */
+  lookup(url: string): Promise<string | null>;
+  /** An image was just shown from the CDN: the page may keep it. */
+  keep(url: string): void;
 }
 
 /**
@@ -38,19 +52,29 @@ export interface HostConfig {
   siteName: string;
   /** Token of the site's session, sent with the requests that change something on it. */
   csrf: string;
-  /** Version of the icon sprite (`design-system/icons/sprite.svg`). */
-  spriteVersion: string;
+  /** Icon sprite (`design-system/icons/sprite.svg`). */
+  iconsUrl: string;
+  /** Files the live cards are drawn with (`assets/card-renderer`): frames, fonts, logos. */
+  cardAssetsUrl: string;
   /** Format id of the current Frontier season on the Uniques search. */
   uniquesFrontierFormat: string;
   services: HostServices;
   features: HostFeatures;
+  /** Element that scrolls the page; null: the window. */
+  scroller: HTMLElement | null;
+  localArt: LocalArt | null;
+  /** A deck of the decks API was copied to a deck of this device. */
+  guestCopy: ((copy: { id: string; sourceId: string }) => void) | null;
+  /** Link to share a deck; null: its URL in this page. */
+  deckUrl: ((id: string) => string) | null;
 }
 
 export const DEFAULT_HOST_CONFIG: Readonly<HostConfig> = {
   baseUrl: '',
   siteName: 'AlteredCore',
   csrf: '',
-  spriteVersion: '',
+  iconsUrl: '/design-system/icons/sprite.svg',
+  cardAssetsUrl: '/assets/card-renderer',
   uniquesFrontierFormat: 'frontier',
   services: {
     cards: 'https://cards.alteredcore.org',
@@ -62,7 +86,11 @@ export const DEFAULT_HOST_CONFIG: Readonly<HostConfig> = {
     collection: '',
     ownership: '',
   },
-  features: { cards: true, ownership: true, equinoxImport: true, cardPage: true, altArtsPage: true },
+  features: { siteApi: true, cards: true, ownership: true, equinoxImport: true, cardPage: 'route', altArtsPage: true, renderedCards: true },
+  scroller: null,
+  localArt: null,
+  guestCopy: null,
+  deckUrl: null,
 };
 
 const current = signal<Readonly<HostConfig>>(DEFAULT_HOST_CONFIG);

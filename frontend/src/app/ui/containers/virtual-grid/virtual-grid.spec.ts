@@ -1,6 +1,7 @@
 import { Component, signal } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
 import { afterEach, beforeEach, vi } from 'vitest';
+import { DEFAULT_HOST_CONFIG, setHostConfig } from '../../../core/host/host-config';
 import { AcVirtualGrid, visibleRows } from './virtual-grid';
 
 describe('visibleRows', () => {
@@ -64,6 +65,7 @@ describe('AcVirtualGrid', () => {
   });
 
   afterEach(() => {
+    setHostConfig(DEFAULT_HOST_CONFIG);
     vi.unstubAllGlobals();
     TestBed.resetTestingModule();
   });
@@ -200,6 +202,54 @@ describe('AcVirtualGrid', () => {
       flushRaf();
       fixture.detectChanges();
       expect(parseFloat(gridEl.style.paddingBottom)).toBe(14720);
+    } finally {
+      hostEl.remove();
+    }
+  });
+
+  it('measures top and viewport against HostConfig.scroller when embedded in a scrolling pane', () => {
+    const rafQueue: FrameRequestCallback[] = [];
+    vi.stubGlobal('requestAnimationFrame', (cb: FrameRequestCallback) => {
+      rafQueue.push(cb);
+      return rafQueue.length;
+    });
+    vi.stubGlobal('cancelAnimationFrame', vi.fn());
+    const flushRaf = () => {
+      while (rafQueue.length) rafQueue.shift()!(0);
+    };
+
+    const scroller = document.createElement('main');
+    Object.defineProperty(scroller, 'clientHeight', { value: 300, configurable: true });
+    vi.spyOn(scroller, 'getBoundingClientRect').mockReturnValue({ top: 100, height: 300 } as DOMRect);
+    setHostConfig({ ...DEFAULT_HOST_CONFIG, scroller });
+    vi.stubGlobal('innerHeight', 1200);
+
+    const fixture = TestBed.createComponent(Host);
+    fixture.componentInstance.items.set(Array.from({ length: 100 }, (_, i) => i));
+    fixture.detectChanges();
+    const hostEl = fixture.nativeElement as HTMLElement;
+    const gridEl = hostEl.querySelector<HTMLElement>('ac-virtual-grid')!;
+    const firstCell = gridEl.querySelector<HTMLElement>('.cell')!;
+
+    Object.defineProperty(gridEl, 'clientWidth', { value: 800, configurable: true });
+    vi.spyOn(gridEl, 'getBoundingClientRect').mockReturnValue({ top: 100, height: 3000 } as DOMRect);
+    vi.spyOn(firstCell, 'getBoundingClientRect').mockReturnValue({ height: 100 } as DOMRect);
+    const origGetComputedStyle = window.getComputedStyle.bind(window);
+    vi.spyOn(window, 'getComputedStyle').mockImplementation((el) => {
+      if (el === gridEl) {
+        return { gridTemplateColumns: '200px 200px 200px 200px', rowGap: '20px' } as CSSStyleDeclaration;
+      }
+      return origGetComputedStyle(el);
+    });
+
+    document.body.appendChild(hostEl);
+    try {
+      // Relative top = 100 - 100 = 0, viewport = 300, overscan = 1.5 -> margin = 450, rowHeight = 120:
+      // end = ceil((0 + 300 + 450) / 120) = 7 -> padBottom = (25 - 7) * 120 = 2160.
+      // (Using window.innerHeight = 1200 would render all 25 rows with padBottom = 0.)
+      flushRaf();
+      fixture.detectChanges();
+      expect(parseFloat(gridEl.style.paddingBottom)).toBe(2160);
     } finally {
       hostEl.remove();
     }

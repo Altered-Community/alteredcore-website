@@ -13,7 +13,7 @@ export interface CommunityBuilder {
 }
 
 /**
- * The site's community deckbuilders (endpoint `community-builders`); empty on an error.
+ * The site's community deckbuilders (endpoint `community-builders`); empty on an error, or without the site.
  */
 @Service()
 export class CommunityBuildersService {
@@ -21,6 +21,7 @@ export class CommunityBuildersService {
   private readonly host = inject(HostService);
 
   list(): Observable<CommunityBuilder[]> {
+    if (!this.host.siteApi()) return of([]);
     return this.http.get<CommunityBuilder[]>(this.host.siteUrl('/api/rebuilder/community-builders'), { params: { locale: uiLocale() } }).pipe(
       map((list) => (Array.isArray(list) ? list : [])),
       catchError(() => of([])),

@@ -1,7 +1,9 @@
-import { Component, DestroyRef, ElementRef, Service, afterRenderEffect, computed, inject, input, linkedSignal, output, signal, viewChild, type OnDestroy, type OnInit } from '@angular/core';
+import { Component, DestroyRef, ElementRef, Service, afterRenderEffect, computed, effect, inject, input, linkedSignal, output, signal, untracked, viewChild, type OnDestroy, type OnInit } from '@angular/core';
 import { cardBackUrl, cardImageSources } from '../card-art-urls';
 import type { Locale } from '../card-models';
 import { factionColor } from '../factions';
+import { hostConfig, type LocalArt } from '../../../core/host/host-config';
+import { scroller } from '../../../core/host/scroller';
 import { cardLocale } from '../../../core/i18n/locale-state';
 
 /**
@@ -62,7 +64,19 @@ export class AcCardArt implements OnInit, OnDestroy {
   );
   private readonly attempt = linkedSignal({ source: this.chain, computation: () => 0 });
   private readonly missingEmitted = linkedSignal({ source: this.chain, computation: () => false });
-  protected readonly src = computed(() => this.chain()[this.attempt()] ?? null);
+  private readonly url = computed(() => this.chain()[this.attempt()] ?? null);
+  /**
+   * The device's answer for `url` when the page keeps images there. Once per URL: an image shown from the CDN is not
+   * replaced, which would make it flash, when the device answers late.
+   */
+  private readonly fromDevice = signal<{ url: string; src: string | null } | null>(null);
+  protected readonly src = computed(() => {
+    const url = this.url();
+    const art = localArtFor(url);
+    if (!url || !art) return url;
+    const answer = this.fromDevice();
+    return answer?.url === url ? (answer.src ?? url) : art.get(url);
+  });
   /**
    * Reset with the displayed src only: a new image shows the placeholder until it loads, while an <img> that keeps
    * its src never fires `load` again (a unique whose card object is replaced once its effect arrives).
@@ -86,8 +100,19 @@ export class AcCardArt implements OnInit, OnDestroy {
   }
 
   constructor() {
+    effect(() => {
+      const url = this.url();
+      const art = localArtFor(url);
+      if (!url || !art || !this.visible() || untracked(this.fromDevice)?.url === url) return;
+      const answer = (src: string | null) => {
+        if (this.url() === url) this.fromDevice.set({ url, src });
+      };
+      const known = art.get(url);
+      if (known) answer(known);
+      else art.lookup(url).then(answer, () => answer(null));
+    });
     afterRenderEffect(() => {
-      const cur = this.src();
+      const cur = this.url();
       if (this.isFallbackUrl(cur) && !this.missingEmitted()) {
         this.missingEmitted.set(true);
         this.imageMissing.emit();
@@ -134,6 +159,8 @@ export class AcCardArt implements OnInit, OnDestroy {
 
   protected onImgLoad(): void {
     this.loaded.set(true);
+    const url = this.url();
+    if (url && url === this.src()) localArtFor(url)?.keep(url);
     if (!this.isFallbackUrl(this.src()) && !this.loadedEmitted()) {
       this.loadedEmitted.set(true);
       this.imageLoaded.emit();
@@ -177,6 +204,11 @@ export class AcCardArt implements OnInit, OnDestroy {
     }
     return null;
   }
+}
+
+/** The device's images, for one of the CDN's only (the card back comes with the application). */
+function localArtFor(url: string | null): LocalArt | null {
+  return url && url !== cardBackUrl() && /^https?:/.test(url) ? hostConfig().localArt : null;
 }
 
 function imageToPng(img: HTMLImageElement): Promise<Blob | null> {
@@ -279,7 +311,7 @@ export class AcViewportLoader {
           );
         }
       },
-      { rootMargin: slowNetwork() ? SLOW_LOOKAHEAD : LOOKAHEAD },
+      { root: scroller(), rootMargin: slowNetwork() ? SLOW_LOOKAHEAD : LOOKAHEAD },
     );
     this.callbacks.set(el, onVisible);
     this.observer.observe(el);

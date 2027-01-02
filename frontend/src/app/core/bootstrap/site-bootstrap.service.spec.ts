@@ -8,6 +8,7 @@ import {
   initRuntimeBootstrap,
   resetRuntimeConfigForTests,
   runtimeConfig,
+  setRuntimeConfigForTests,
   stripBaseUrl,
 } from './site-bootstrap.service';
 
@@ -50,12 +51,21 @@ describe('SiteBootstrapService', () => {
         collection: '',
         ownership: '',
       },
-      features: { cards: true, ownership: true, equinoxImport: false, cardPage: false, altArtsPage: true },
+      features: { cards: true, ownership: true, equinoxImport: false, cardPage: null, altArtsPage: true },
     });
 
     TestBed.configureTestingModule({ providers: [provideHttpClient(), provideHttpClientTesting()] });
     TestBed.inject(SiteBootstrapService).setAuthState(null, 'tok-2');
     expect(hostConfig().csrf).toBe('tok-2');
+  });
+
+  it('keeps the icon sprite on the site: backslash and protocol-relative baseUrl values are dropped (NUB-002)', () => {
+    for (const bad of ['/\\evil.com', '//evil.com', 'javascript:alert(1)']) {
+      setRuntimeConfigForTests({ baseUrl: bad });
+      expect(hostConfig().iconsUrl).toBe('/design-system/icons/sprite.svg');
+    }
+    setRuntimeConfigForTests({ baseUrl: '/re', spriteVersion: 'a b' });
+    expect(hostConfig().iconsUrl).toBe('/re/design-system/icons/sprite.svg?v=a%20b');
   });
 
   it('hydrates from #ac-bootstrap, prefixes site/rebuilder URLs, and strips baseUrl', () => {
