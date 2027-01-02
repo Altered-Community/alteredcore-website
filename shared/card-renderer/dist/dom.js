@@ -9,7 +9,7 @@ import {
   injectCardRendererStyles,
   normalizeBgTransform,
   renderCardElement
-} from "./chunks/chunk-XFLOC4DD.js";
+} from "./chunks/chunk-TGMDTEYA.js";
 import "./chunks/chunk-LOU42FUL.js";
 import "./chunks/chunk-ATEFEGC3.js";
 export {

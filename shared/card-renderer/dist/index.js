@@ -8,7 +8,7 @@ import {
   pickCanonicalCommon,
   registerAlteredCardElement,
   toCardRenderDataFromApi
-} from "./chunks/chunk-VC2NFNN6.js";
+} from "./chunks/chunk-74GOT7NH.js";
 import {
   buildEmbeddedFontCss,
   canvasToBlob,
@@ -18,7 +18,7 @@ import {
   exportCardLocales,
   extractHeroPortraitCanvas,
   inferAdobeRgbSourceForBlob
-} from "./chunks/chunk-MYVPF7SD.js";
+} from "./chunks/chunk-SAUVEORF.js";
 import {
   ADOBE_RGB_FILTER_ID,
   CARD_HEIGHT,
@@ -64,7 +64,7 @@ import {
   selectFrameType,
   stripRareDiffMarker,
   typeLineOf
-} from "./chunks/chunk-XFLOC4DD.js";
+} from "./chunks/chunk-TGMDTEYA.js";
 import {
   CIRCLED_DIGITS,
   EXTRA_MAIN_LINE_CHARS,
