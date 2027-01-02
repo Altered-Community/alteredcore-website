@@ -579,6 +579,7 @@ test.describe('Admin · Unified Angular 22 Shell, Links & Referential', () => {
 
   test('mounts native Angular card-referential view cleanly when CardApi is unconfigured', async ({ page }) => {
     test.skip(cardApiConfigured, 'CardApi is configured in this stack; covered by full 10-section test');
+    test.skip(!cardrefSlugs.includes('cards'), 'The session has no Keycloak role that opens the cards');
     await page.goto('/admin');
     const baseOrigin = new URL(page.url()).origin;
     const tracker = attachRuntimeErrorTracker(page, baseOrigin);
@@ -595,6 +596,10 @@ test.describe('Admin · Unified Angular 22 Shell, Links & Referential', () => {
     page,
   }) => {
     test.skip(!cardApiConfigured, 'CARDAPI_URL is not configured in this stack');
+    test.skip(
+      cardrefSlugs.length < CARDREF_SLUGS.length,
+      'The Keycloak roles of the session do not open the 10 Referential sections',
+    );
     await page.goto('/admin');
     const baseOrigin = new URL(page.url()).origin;
     const tracker = attachRuntimeErrorTracker(page, baseOrigin);
