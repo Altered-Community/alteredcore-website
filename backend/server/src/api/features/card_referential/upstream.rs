@@ -57,30 +57,6 @@ pub fn cr_header_value(raw: &str) -> String {
     cleaned.trim().chars().take(100).collect()
 }
 
-pub fn actor_headers(ctx: &SessionContext) -> Vec<(&'static str, String)> {
-    let sub = ctx
-        .data
-        .kc_sub
-        .as_deref()
-        .map(cr_header_value)
-        .filter(|s| !s.is_empty());
-    if let Some(sub) = sub {
-        let pseudo = ctx
-            .data
-            .kc_username
-            .as_deref()
-            .map(cr_header_value)
-            .filter(|s| !s.is_empty())
-            .unwrap_or_else(|| sub.clone());
-        return vec![("X-Actor-Id", sub), ("X-Actor", pseudo)];
-    }
-    if ctx.data.admin_logged_in {
-        vec![("X-Actor", "local-admin".to_string())]
-    } else {
-        Vec::new()
-    }
-}
-
 pub fn is_png_bytes(bytes: &[u8]) -> bool {
     bytes.starts_with(PNG_MAGIC)
 }
@@ -131,25 +107,19 @@ pub fn normalize_source_color_space(raw: &str) -> Option<&'static str> {
     }
 }
 
+/// A CardApi call in the name of the signed-in admin: CardApi reads who they are and what their realm roles allow
+/// in their own Keycloak token (renewed when the session was loaded).
 pub fn build_cardapi_request(
     state: &HostState,
     ctx: &SessionContext,
     method: Method,
     url: &str,
-    extra_headers: &[(&'static str, String)],
 ) -> reqwest::RequestBuilder {
-    let mut req = state
-        .http
-        .request(method, url)
-        .timeout(CARDAPI_TIMEOUT)
-        .header("X-Api-Key", state.config.services.cardapi_admin_key.trim());
-    for (k, v) in actor_headers(ctx) {
-        req = req.header(k, v);
+    let req = state.http.request(method, url).timeout(CARDAPI_TIMEOUT);
+    match ctx.data.kc_access_token_plain(&state.cipher) {
+        Some(token) => req.bearer_auth(token),
+        None => req,
     }
-    for (k, v) in extra_headers {
-        req = req.header(*k, v.as_str());
-    }
-    req
 }
 
 fn content_type_header(resp: &reqwest::Response) -> String {
@@ -167,7 +137,6 @@ pub async fn call_cardapi_json(
     path: &str,
     query_pairs: &[(String, String)],
     raw_json_body: Option<&str>,
-    extra_headers: &[(&'static str, String)],
 ) -> Result<(u16, String, String), String> {
     let base = state
         .config
@@ -185,7 +154,7 @@ pub async fn call_cardapi_json(
         url.push_str(&qs.join("&"));
     }
 
-    let mut req = build_cardapi_request(state, ctx, method, &url, extra_headers)
+    let mut req = build_cardapi_request(state, ctx, method, &url)
         .header(header::ACCEPT, "application/json");
     if let Some(body) = raw_json_body
         && !body.is_empty()
@@ -210,7 +179,6 @@ pub async fn send_cardapi_multipart(
     ctx: &SessionContext,
     path: &str,
     form: Form,
-    extra_headers: &[(&'static str, String)],
 ) -> Result<(u16, String, String), String> {
     let base = state
         .config
@@ -219,7 +187,7 @@ pub async fn send_cardapi_multipart(
         .trim()
         .trim_end_matches('/');
     let url = format!("{base}{path}");
-    let resp = build_cardapi_request(state, ctx, Method::POST, &url, extra_headers)
+    let resp = build_cardapi_request(state, ctx, Method::POST, &url)
         .header(header::ACCEPT, "application/json")
         .multipart(form)
         .send()

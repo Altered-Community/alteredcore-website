@@ -15,7 +15,7 @@ use sqlx::Row;
 
 use crate::auth::cipher::sha256_hex;
 use crate::auth::extractors::SessionContext;
-use crate::auth::rbac::{CORE_ADMIN_SECTIONS, UserGroup, load_group_by_id};
+use crate::auth::rbac::{CORE_ADMIN_SECTIONS, UserGroup, is_card_section, load_group_by_id};
 use crate::auth::session::unix_now;
 use crate::error::AppError;
 use crate::repositories::groups::{
@@ -885,9 +885,11 @@ async fn get_group_schema(admin: AdminRead<section::Groups>) -> Result<Json<Valu
         if feat.admin.is_empty() {
             continue;
         }
+        // The card sections come from Keycloak roles, not from these groups.
         let sections: Vec<Value> = feat
             .admin
             .iter()
+            .filter(|sec| !is_card_section(&sec.section))
             .map(|sec| {
                 json!({
                     "key": sec.section,
@@ -897,6 +899,9 @@ async fn get_group_schema(admin: AdminRead<section::Groups>) -> Result<Json<Valu
                 })
             })
             .collect();
+        if sections.is_empty() {
+            continue;
+        }
         feature_groups.push(json!({
             "featureId": fid,
             "name": feat.name,
@@ -1073,7 +1078,9 @@ async fn save_group_impl(
         .map(|(k, _)| (*k).to_string())
         .collect();
     for s in state.features().all_feature_admin_section_keys() {
-        valid_sections.insert(s);
+        if !is_card_section(&s) {
+            valid_sections.insert(s);
+        }
     }
 
     // Zero all 6 sub-capabilities and sections whenever `!canAccessAdmin`

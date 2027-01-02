@@ -1,3 +1,5 @@
+use base64::Engine as _;
+use base64::engine::general_purpose::URL_SAFE_NO_PAD;
 use serde::{Deserialize, Serialize};
 use sql_macros::sql;
 use sqlx::Row;
@@ -33,6 +35,67 @@ pub const CORE_ADMIN_SECTIONS: &[(&str, &str)] = &[
     ("media", "Media Library"),
     ("features", "Features"),
 ];
+
+/// The card referential (sections `cardref-*`) is not granted by the site's groups but by Keycloak: the realm
+/// roles the organisation's groups give. The site only shows the matching pages; CardApi checks the roles again,
+/// in the token each call carries. Keep in step with CardApi's `Access:Roles`.
+const CARD_ROLE_SECTIONS: &[(&str, &[&str])] = &[
+    (
+        "cards-edit",
+        &[
+            "cardref-cards",
+            "cardref-effects",
+            "cardref-catalog",
+            "cardref-lore",
+            "cardref-rulings",
+            "cardref-history",
+            "cardref-releases",
+            "cardref-index",
+        ],
+    ),
+    ("cards-lore", &["cardref-lore", "cardref-history"]),
+    (
+        "cards-bans",
+        &["cardref-banlists", "cardref-formats", "cardref-history"],
+    ),
+];
+
+pub fn is_card_section(section: &str) -> bool {
+    section.starts_with("cardref-")
+}
+
+/// The `cardref-*` sections opened by the realm roles of an access token received from Keycloak. The signature is
+/// not checked here: this only chooses what the admin shows, the APIs check the token themselves.
+pub fn card_sections_of_token(access_token: &str) -> Vec<&'static str> {
+    #[derive(Default, Deserialize)]
+    struct RealmAccess {
+        #[serde(default)]
+        roles: Vec<String>,
+    }
+    #[derive(Deserialize)]
+    struct Claims {
+        #[serde(default)]
+        realm_access: RealmAccess,
+    }
+    let roles = access_token
+        .split('.')
+        .nth(1)
+        .and_then(|payload| URL_SAFE_NO_PAD.decode(payload).ok())
+        .and_then(|json| serde_json::from_slice::<Claims>(&json).ok())
+        .map(|claims| claims.realm_access.roles)
+        .unwrap_or_default();
+    let mut sections = Vec::new();
+    for (role, opened) in CARD_ROLE_SECTIONS {
+        if roles.iter().any(|r| r == role) {
+            for section in *opened {
+                if !sections.contains(section) {
+                    sections.push(*section);
+                }
+            }
+        }
+    }
+    sections
+}
 
 #[derive(Debug, Clone, Default, Serialize, Deserialize, PartialEq, Eq)]
 pub struct UserGroup {
@@ -81,6 +144,8 @@ pub struct AdminAccess {
     pub real_group: Option<UserGroup>,
     pub effective_group: Option<UserGroup>,
     pub is_previewing: bool,
+    /// What the caller's Keycloak roles open ([`card_sections_of_token`]), group preview or not.
+    card_sections: Vec<&'static str>,
 }
 
 impl AdminAccess {
@@ -109,6 +174,27 @@ impl AdminAccess {
             real_group,
             effective_group,
             is_previewing,
+            card_sections: Vec::new(),
+        }
+    }
+
+    pub fn with_card_sections(mut self, card_sections: Vec<&'static str>) -> Self {
+        self.card_sections = card_sections;
+        self
+    }
+
+    /// The same caller, previewing `preview_group` or back to their own rights.
+    pub fn with_preview(&self, preview_group: Option<UserGroup>) -> Self {
+        Self::resolve(self.is_super_admin, self.real_group.clone(), preview_group)
+            .with_card_sections(self.card_sections.clone())
+    }
+
+    /// The `cardref-*` sections open now: none while previewing a group, which has no Keycloak role.
+    pub fn card_sections(&self) -> &[&'static str] {
+        if self.is_previewing {
+            &[]
+        } else {
+            &self.card_sections
         }
     }
 
@@ -117,13 +203,14 @@ impl AdminAccess {
     }
 
     /// Real admin panel access (`canViewAdminPanel()` / `requireAdmin()`).
-    /// Always checks real group, never the previewed group.
+    /// Always checks real group, never the previewed group. A Keycloak role on the cards is enough.
     pub fn can_view_admin_panel(&self) -> bool {
         self.is_super_admin
             || self
                 .real_group
                 .as_ref()
                 .is_some_and(|g| g.can_access_admin)
+            || !self.card_sections.is_empty()
     }
 
     /// Effective admin panel access (`canViewAdminPanelEffective()`), used for public-site
@@ -140,6 +227,9 @@ impl AdminAccess {
 
     /// Section visibility (`adminHasSection($section)`).
     pub fn has_section(&self, section: &str) -> bool {
+        if is_card_section(section) {
+            return self.card_sections().contains(&section);
+        }
         if self.is_super_admin && !self.is_previewing {
             return true;
         }
@@ -158,7 +248,11 @@ impl AdminAccess {
     /// Shared fail-closed capability gate (`adminCan{Create,Edit,Delete,Publish}`).
     /// Rejects empty section and sections not explicitly granted to the effective group
     /// (even when `can_readonly_all` is true — read-only-all never grants write capabilities!).
+    /// A Keycloak role on the cards gives every capability on the sections it opens.
     fn check_write_cap(&self, section: &str, cap: fn(&UserGroup) -> bool) -> bool {
+        if is_card_section(section) {
+            return self.card_sections().contains(&section);
+        }
         if self.is_super_admin && !self.is_previewing {
             return true;
         }
@@ -454,5 +548,45 @@ mod tests {
         let user = AdminAccess::resolve(false, Some(regular_users_group()), None);
         assert!(!user.can_create("news"));
         assert!(!user.can_edit("news"));
+    }
+
+    #[test]
+    fn card_sections_come_from_keycloak_roles_only() {
+        let token = |claims: serde_json::Value| {
+            format!("h.{}.s", URL_SAFE_NO_PAD.encode(claims.to_string()))
+        };
+        let roles =
+            |r: &[&str]| card_sections_of_token(&token(serde_json::json!({ "realm_access": { "roles": r } })));
+        assert!(card_sections_of_token("opaque").is_empty());
+        assert!(card_sections_of_token(&token(serde_json::json!({ "sub": "x" }))).is_empty());
+        assert!(roles(&["tumult-beta"]).is_empty());
+
+        // Lore only, without any site group: the admin opens, on these pages alone.
+        let lore = AdminAccess::resolve(false, None, None).with_card_sections(roles(&["cards-lore"]));
+        assert!(lore.can_view_admin_panel() && lore.can_view_admin_panel_effective());
+        assert!(lore.can_edit("cardref-lore") && lore.has_section("cardref-history"));
+        assert!(!lore.has_section("cardref-cards") && !lore.can_edit("cardref-banlists"));
+        assert!(!lore.has_section("news") && !lore.can_edit("news") && !lore.can_edit(""));
+
+        let edit = AdminAccess::resolve(false, None, None).with_card_sections(roles(&["cards-edit"]));
+        assert!(edit.can_publish("cardref-cards") && edit.can_delete("cardref-catalog"));
+        assert!(!edit.has_section("cardref-banlists") && !edit.has_section("cardref-formats"));
+        let bans = AdminAccess::resolve(false, None, None).with_card_sections(roles(&["cards-bans"]));
+        assert!(bans.can_edit("cardref-banlists") && bans.can_edit("cardref-formats"));
+        assert!(!bans.has_section("cardref-cards"));
+
+        // Neither a site group, even one that lists them or reads everything, nor the local super admin.
+        let mut group = full_admin_group();
+        group.sections.push("cardref-cards".into());
+        let grouped = AdminAccess::resolve(false, Some(group), None);
+        assert!(!grouped.has_section("cardref-cards") && !grouped.can_edit("cardref-cards"));
+        assert!(!AdminAccess::resolve(true, None, None).has_section("cardref-cards"));
+
+        // Hidden while previewing a group, back afterwards.
+        let alice = AdminAccess::resolve(false, Some(full_admin_group()), None)
+            .with_card_sections(roles(&["cards-edit", "cards-bans"]));
+        let preview = alice.with_preview(Some(editor_group()));
+        assert!(!preview.has_section("cardref-cards") && preview.can_view_admin_panel());
+        assert!(preview.with_preview(None).can_edit("cardref-cards"));
     }
 }

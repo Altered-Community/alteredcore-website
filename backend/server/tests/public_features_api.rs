@@ -16,6 +16,7 @@ use tower::ServiceExt;
 use alteredcore_server::auth::session::SessionData;
 use alteredcore_server::build_router;
 use common::{
+    access_token_with_roles, card_admin_session, keycloak_env,
     TINY_PNG, body_bytes, body_json, build_multipart_body, kc_user_session, make_public_state,
     seed_session, spawn_mock_server, super_admin_session,
 };
@@ -597,6 +598,13 @@ async fn ownership_boosters_tournaments_deckfmt_events_and_deck_vote() {
     assert_eq!(dcv_vote.status(), StatusCode::CONFLICT);
 }
 
+const CARD_ROLES: &[&str] = &["cards-edit", "cards-bans"];
+
+/// What CardApi must receive: the signed-in admin's own Keycloak token.
+fn card_bearer() -> HeaderValue {
+    HeaderValue::from_str(&format!("Bearer {}", access_token_with_roles(CARD_ROLES))).unwrap()
+}
+
 #[tokio::test]
 async fn card_referential_proxy_allowlist_frontier_sync_source_art_and_uploads() {
     let cardapi_hits = Arc::new(AtomicUsize::new(0));
@@ -606,7 +614,7 @@ async fn card_referential_proxy_allowlist_frontier_sync_source_art_and_uploads()
         .route(
             "/api/admin/sets",
             get(|headers: HeaderMap| async move {
-                assert_eq!(headers.get("x-api-key").unwrap(), "secret-cardapi-key");
+                assert_eq!(headers.get(header::AUTHORIZATION).unwrap(), &card_bearer());
                 axum::Json(json!({ "items": [{ "reference": "CORE", "name": "Beyond the Gates" }] }))
             }),
         )
@@ -616,15 +624,7 @@ async fn card_referential_proxy_allowlist_frontier_sync_source_art_and_uploads()
                 let ch = Arc::clone(&ch);
                 async move {
                     ch.fetch_add(1, Ordering::SeqCst);
-                    assert_eq!(headers.get("x-api-key").unwrap(), "secret-cardapi-key");
-                    assert_eq!(headers.get("x-actor").unwrap(), "local-admin");
-                    assert!(
-                        headers
-                            .get("x-actor-readable-domains")
-                            .and_then(|v| v.to_str().ok())
-                            .is_some_and(|v| v.contains("cards")),
-                        "GET routes must forward X-Actor-Readable-Domains"
-                    );
+                    assert_eq!(headers.get(header::AUTHORIZATION).unwrap(), &card_bearer());
                     axum::Json(json!({ "reference": r, "isPublic": true }))
                 }
             }),
@@ -648,13 +648,7 @@ async fn card_referential_proxy_allowlist_frontier_sync_source_art_and_uploads()
         .route(
             "/api/admin/prints/{reference}/source-art",
             get(|headers: HeaderMap, Path(r): Path<String>| async move {
-                assert!(
-                    headers
-                        .get("x-actor-readable-domains")
-                        .and_then(|v| v.to_str().ok())
-                        .is_some_and(|v| v.contains("cards")),
-                    "source-art must forward X-Actor-Readable-Domains"
-                );
+                assert_eq!(headers.get(header::AUTHORIZATION).unwrap(), &card_bearer());
                 if r == "ALT_BAD_B_AX_01_C" {
                     let mut resp = (StatusCode::OK, "<html>nope</html>").into_response();
                     resp.headers_mut().insert(
@@ -674,29 +668,7 @@ async fn card_referential_proxy_allowlist_frontier_sync_source_art_and_uploads()
         .route(
             "/api/admin/prints/{reference}/images",
             post(|headers: HeaderMap, Path(r): Path<String>| async move {
-                assert_eq!(headers.get("x-api-key").unwrap(), "secret-cardapi-key");
-                assert_eq!(headers.get("x-actor").unwrap(), "local-admin");
-                assert!(
-                    headers
-                        .get("x-actor-readable-domains")
-                        .and_then(|v| v.to_str().ok())
-                        .is_some_and(|v| v.contains("cards")),
-                    "upload-images must forward X-Actor-Readable-Domains"
-                );
-                assert!(
-                    headers
-                        .get("x-actor-editable-domains")
-                        .and_then(|v| v.to_str().ok())
-                        .is_some_and(|v| v.contains("cards")),
-                    "upload-images must forward X-Actor-Editable-Domains"
-                );
-                assert_eq!(
-                    headers
-                        .get("x-actor-can-publish-cards")
-                        .and_then(|v| v.to_str().ok()),
-                    Some("true"),
-                    "upload-images must forward X-Actor-Can-Publish-Cards"
-                );
+                assert_eq!(headers.get(header::AUTHORIZATION).unwrap(), &card_bearer());
                 axum::Json(json!({ "uploaded": r }))
             }),
         )
@@ -706,7 +678,7 @@ async fn card_referential_proxy_allowlist_frontier_sync_source_art_and_uploads()
                 |headers: HeaderMap,
                  Path(r): Path<String>,
                  axum::extract::RawQuery(query): axum::extract::RawQuery| async move {
-                    assert_eq!(headers.get("x-actor-can-publish-cards").unwrap(), "true");
+                    assert_eq!(headers.get(header::AUTHORIZATION).unwrap(), &card_bearer());
                     axum::Json(json!({ "deleted": r, "query": query }))
                 },
             ),
@@ -714,26 +686,18 @@ async fn card_referential_proxy_allowlist_frontier_sync_source_art_and_uploads()
         .route(
             "/api/admin/sets/{reference}/logo",
             post(|headers: HeaderMap, Path(r): Path<String>| async move {
-                assert!(
-                    headers
-                        .get("x-actor-editable-domains")
-                        .and_then(|v| v.to_str().ok())
-                        .is_some_and(|v| v.contains("catalog")),
-                    "upload-logo must forward X-Actor-Editable-Domains"
-                );
+                assert_eq!(headers.get(header::AUTHORIZATION).unwrap(), &card_bearer());
                 axum::Json(json!({ "logoUpdated": r }))
             }),
         );
     let cardapi_url = spawn_mock_server(mock_cardapi).await;
 
-    let state = make_public_state(
-        HashMap::from([
-            ("CARDAPI_URL".into(), cardapi_url),
-            ("CARDAPI_ADMIN_KEY".into(), "secret-cardapi-key".into()),
-        ]),
-        HashMap::new(),
-    );
-    let (admin_cookie, admin_csrf) = seed_session(&state, super_admin_session()).await;
+    let mut env = HashMap::from(keycloak_env());
+    env.insert("CARDAPI_URL".into(), cardapi_url);
+    let state = make_public_state(env, HashMap::new());
+    let (admin_cookie, admin_csrf) = seed_session(&state, card_admin_session(CARD_ROLES)).await;
+    let (lore_cookie, lore_csrf) = seed_session(&state, card_admin_session(&["cards-lore"])).await;
+    let (local_cookie, _) = seed_session(&state, super_admin_session()).await;
     let app = build_router(Arc::clone(&state));
 
     // 1. Unauthenticated -> 401
@@ -748,7 +712,38 @@ async fn card_referential_proxy_allowlist_frontier_sync_source_art_and_uploads()
         .unwrap();
     assert_eq!(unauth.status(), StatusCode::UNAUTHORIZED);
 
-    // 2. Context returns super admin permissions + configured flag
+    // 1b. The lore role opens the lore alone, and nothing else is sent to CardApi; the local super admin has no role.
+    for (cookie, cards, lore) in [(&lore_cookie, false, true), (&local_cookie, false, false)] {
+        let resp = app
+            .clone()
+            .oneshot(
+                Request::get("/api/card-referential/context")
+                    .header(header::COOKIE, cookie)
+                    .body(Body::empty())
+                    .unwrap(),
+            )
+            .await
+            .unwrap();
+        assert_eq!(resp.status(), StatusCode::OK);
+        let sections = body_json(resp).await["sections"].clone();
+        assert_eq!(sections["cards"]["canEdit"], cards);
+        assert_eq!(sections["banlists"]["access"], false);
+        assert_eq!(sections["lore"]["canEdit"], lore);
+    }
+    let lore_on_cards = app
+        .clone()
+        .oneshot(
+            Request::delete("/api/card-referential/cardapi?path=/api/admin/prints/ALT_CORE_B_AX_90_C")
+                .header(header::COOKIE, &lore_cookie)
+                .header("x-csrf-token", &lore_csrf)
+                .body(Body::empty())
+                .unwrap(),
+        )
+        .await
+        .unwrap();
+    assert_eq!(lore_on_cards.status(), StatusCode::FORBIDDEN);
+
+    // 2. Context returns the rights of the roles + configured flag
     let ctx_resp = app
         .clone()
         .oneshot(

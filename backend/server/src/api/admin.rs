@@ -17,7 +17,7 @@ use serde::Deserialize;
 use serde_json::{Value, json};
 
 use crate::auth::extractors::SessionContext;
-use crate::auth::rbac::{CORE_ADMIN_SECTIONS, load_group_by_id};
+use crate::auth::rbac::{CORE_ADMIN_SECTIONS, is_card_section, load_group_by_id};
 use crate::error::{ApiError, AppError};
 use crate::policy::maintenance::is_maintenance_enabled;
 use crate::repositories::groups::fetch_preview_groups;
@@ -127,19 +127,11 @@ async fn handle_admin_preview(
         };
         admin.ctx.data.sa_preview_group_id = Some(target_gid);
         admin.ctx.dirty = true;
-        admin.ctx.admin = crate::auth::rbac::AdminAccess::resolve(
-            admin.ctx.admin.is_super_admin,
-            admin.ctx.admin.real_group.clone(),
-            Some(pg),
-        );
+        admin.ctx.admin = admin.ctx.admin.with_preview(Some(pg));
     } else {
         admin.ctx.data.sa_preview_group_id = None;
         admin.ctx.dirty = true;
-        admin.ctx.admin = crate::auth::rbac::AdminAccess::resolve(
-            admin.ctx.admin.is_super_admin,
-            admin.ctx.admin.real_group.clone(),
-            None,
-        );
+        admin.ctx.admin = admin.ctx.admin.with_preview(None);
     }
 
     let payload = build_admin_session_payload(&admin.state, &admin.ctx).await;
@@ -155,12 +147,12 @@ async fn build_admin_session_payload(state: &HostState, ctx: &SessionContext) ->
         .map(|(k, _)| (*k).to_string())
         .collect();
     for feat_sec in state.features().all_feature_admin_section_keys() {
-        if !all_sections.contains(&feat_sec) {
+        if !is_card_section(&feat_sec) && !all_sections.contains(&feat_sec) {
             all_sections.push(feat_sec);
         }
     }
 
-    let effective_json = if true_sa {
+    let mut effective_json = if true_sa {
         json!({
             "canAccessAdmin": true,
             "canCreate": true,
@@ -194,6 +186,14 @@ async fn build_admin_session_payload(state: &HostState, ctx: &SessionContext) ->
             "sections": [],
         })
     };
+    // The card pages follow the caller's Keycloak roles, whatever their site group lists.
+    if let Some(sections) = effective_json["sections"].as_array_mut() {
+        sections.retain(|s| !s.as_str().is_some_and(is_card_section));
+        sections.extend(ctx.admin.card_sections().iter().map(|s| json!(s)));
+    }
+    if !ctx.admin.card_sections().is_empty() {
+        effective_json["canAccessAdmin"] = json!(true);
+    }
 
     let real_group_json = ctx.admin.real_group.as_ref().map(|g| {
         json!({

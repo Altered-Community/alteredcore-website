@@ -440,6 +440,32 @@ pub fn kc_user_session(uid: i64, sub: &str, email: &str) -> SessionData {
     session
 }
 
+/// The settings that turn Keycloak on, for the sessions of [`kc_user_session`] and [`card_admin_session`].
+pub fn keycloak_env() -> [(String, String); 3] {
+    [
+        ("KC_URL".into(), "https://auth.example.test".into()),
+        ("KC_REALM".into(), "players".into()),
+        ("KC_CLIENT_ID".into(), "main-site".into()),
+    ]
+}
+
+/// An (unsigned) Keycloak access token with these realm roles.
+pub fn access_token_with_roles(roles: &[&str]) -> String {
+    use base64::Engine as _;
+    let claims = serde_json::json!({ "sub": "sub-1", "realm_access": { "roles": roles } });
+    let payload =
+        base64::engine::general_purpose::URL_SAFE_NO_PAD.encode(claims.to_string());
+    format!("h.{payload}.s")
+}
+
+/// A signed-in Keycloak user without any site group, whose rights on the cards are these realm roles.
+pub fn card_admin_session(roles: &[&str]) -> SessionData {
+    let cipher = alteredcore_server::auth::cipher::AuthTokenCipher::new(TEST_ENC_KEY);
+    let mut session = kc_user_session(1, "sub-1", "alice@example.test");
+    session.set_kc_access_token(&cipher, Some(&access_token_with_roles(roles)));
+    session
+}
+
 pub fn super_admin_session() -> SessionData {
     SessionData {
         admin_logged_in: true,

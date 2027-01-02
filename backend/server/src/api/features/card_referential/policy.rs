@@ -4,7 +4,7 @@ use axum::http::Method;
 use regex::Regex;
 use serde_json::Value;
 
-use crate::auth::rbac::{AdminAccess, UserGroup};
+use crate::auth::rbac::AdminAccess;
 
 pub const HISTORY_READ_SECTIONS: &[&str] = &[
     "cardref-history",
@@ -18,14 +18,15 @@ pub const HISTORY_READ_SECTIONS: &[&str] = &[
     "cardref-banlists",
 ];
 
-pub const DOMAIN_TO_SECTION: &[(&str, &str)] = &[
-    ("cards", "cardref-cards"),
-    ("effects", "cardref-effects"),
-    ("catalog", "cardref-catalog"),
-    ("lore", "cardref-lore"),
-    ("rulings", "cardref-rulings"),
-    ("banlists", "cardref-banlists"),
-    ("formats", "cardref-formats"),
+/// The sections whose changes are in the history, and can be reverted.
+const EDITABLE_SECTIONS: &[&str] = &[
+    "cardref-cards",
+    "cardref-effects",
+    "cardref-catalog",
+    "cardref-lore",
+    "cardref-rulings",
+    "cardref-banlists",
+    "cardref-formats",
 ];
 
 #[derive(Debug, Clone)]
@@ -35,13 +36,6 @@ pub struct CardRefRouteRule {
     pub write: bool,
     /// Deleting a card or a catalog entry also takes the group's delete right.
     pub needs_delete: bool,
-}
-
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub struct ActorCapabilities {
-    pub readable: Vec<&'static str>,
-    pub editable: Vec<&'static str>,
-    pub can_publish_cards: bool,
 }
 
 pub fn is_valid_print_ref(r: &str) -> bool {
@@ -91,108 +85,6 @@ pub fn is_valid_uniques_format_id(s: &str) -> bool {
             .all(|b| b.is_ascii_alphanumeric() || b == b'_' || b == b'-')
 }
 
-/// Evaluate the actor's readable & editable CardApi business domains plus `canPublishCards`
-/// (`crProxyEvaluateActorCapabilities`).
-pub fn evaluate_actor_capabilities(admin: &AdminAccess) -> ActorCapabilities {
-    let all_domains: Vec<&'static str> = DOMAIN_TO_SECTION.iter().map(|(d, _)| *d).collect();
-    if admin.is_super_admin && !admin.is_previewing {
-        return ActorCapabilities {
-            readable: all_domains.clone(),
-            editable: all_domains,
-            can_publish_cards: true,
-        };
-    }
-    let Some(ref g) = admin.effective_group else {
-        return ActorCapabilities {
-            readable: Vec::new(),
-            editable: Vec::new(),
-            can_publish_cards: false,
-        };
-    };
-    if !g.can_access_admin {
-        return ActorCapabilities {
-            readable: Vec::new(),
-            editable: Vec::new(),
-            can_publish_cards: false,
-        };
-    }
-    let has_full_history = g
-        .sections
-        .iter()
-        .any(|s| s == "cardref-history" || s == "cardref-releases");
-    let mut readable = Vec::new();
-    let mut editable = Vec::new();
-    for &(domain, section) in DOMAIN_TO_SECTION {
-        let has_sec = g.sections.iter().any(|s| s == section);
-        if has_sec || has_full_history || g.can_readonly_all {
-            readable.push(domain);
-        }
-        if g.can_edit && has_sec {
-            editable.push(domain);
-        }
-    }
-    let can_publish_cards =
-        g.can_edit && g.can_publish && g.sections.iter().any(|s| s == "cardref-cards");
-    ActorCapabilities {
-        readable,
-        editable,
-        can_publish_cards,
-    }
-}
-
-/// Format `X-Actor-*` capability headers — ALWAYS emits `'none'` sentinel when empty so
-/// CardApi never treats a missing/empty header as unrestricted!
-pub fn format_capability_headers(
-    caps: &ActorCapabilities,
-    include_editable: bool,
-) -> Vec<(&'static str, String)> {
-    let readable = if caps.readable.is_empty() {
-        "none".to_string()
-    } else {
-        caps.readable.join(",")
-    };
-    let mut out = vec![("X-Actor-Readable-Domains", readable)];
-    if include_editable {
-        let editable = if caps.editable.is_empty() {
-            "none".to_string()
-        } else {
-            caps.editable.join(",")
-        };
-        out.push(("X-Actor-Editable-Domains", editable));
-        out.push((
-            "X-Actor-Can-Publish-Cards",
-            if caps.can_publish_cards {
-                "true"
-            } else {
-                "false"
-            }
-            .to_string(),
-        ));
-    }
-    out
-}
-
-pub fn evaluate_write_perm(
-    group: Option<&UserGroup>,
-    is_true_super: bool,
-    section: &str,
-    publish: bool,
-) -> bool {
-    if is_true_super {
-        return true;
-    }
-    let Some(g) = group else {
-        return false;
-    };
-    if !g.can_access_admin || !g.can_edit || section.is_empty() {
-        return false;
-    }
-    if !g.sections.iter().any(|s| s == section) {
-        return false;
-    }
-    if publish { g.can_publish } else { true }
-}
-
 /// Why this admin may not call this write route, if so.
 pub fn write_denial(rule: &CardRefRouteRule, admin: &AdminAccess) -> Option<&'static str> {
     if !admin.can_edit(rule.section) {
@@ -205,18 +97,7 @@ pub fn write_denial(rule: &CardRefRouteRule, admin: &AdminAccess) -> Option<&'st
 }
 
 pub fn can_edit_any_domain(admin: &AdminAccess) -> bool {
-    if admin.is_super_admin && !admin.is_previewing {
-        return true;
-    }
-    let Some(ref g) = admin.effective_group else {
-        return false;
-    };
-    if !g.can_access_admin || !g.can_edit {
-        return false;
-    }
-    g.sections
-        .iter()
-        .any(|sec| DOMAIN_TO_SECTION.iter().any(|(_, s)| *s == sec))
+    EDITABLE_SECTIONS.iter().any(|s| admin.can_edit(s))
 }
 
 /// Exact port of `crProxyMatchRoute()` covering all 26 GET read routes and 31 write routes.
