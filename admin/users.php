@@ -6,7 +6,7 @@ require_once __DIR__ . '/includes/header.php';
 $db          = getDB();
 $isTrueSa    = adminIsTrueSuperAdmin();
 $callerGroup = $isTrueSa ? null : adminGetUserGroup();
-$selfAdminId = (int)($_SESSION['admin_id'] ?? 0);
+$selfAdminId = adminSessionIsValid() ? (int)($_SESSION['user_id'] ?? 0) : 0;
 $selfKcId    = kcCurrentUserId();
 $isSelfUser  = static function (int $candidateId) use ($selfAdminId, $selfKcId): bool {
     return $candidateId > 0 && ($candidateId === $selfAdminId || $candidateId === $selfKcId);
@@ -47,6 +47,13 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                     }
                 }
                 if (!$blocked) {
+                    foreach (['plugin_cac_favorites', 'plugin_dcv_votes'] as $_tbl) {
+                        try {
+                            $db->prepare(q("DELETE FROM {{$_tbl}} WHERE user_id = :id"))->execute([':id' => $uid]);
+                        } catch (\PDOException $e) {
+                            // Optional plugin table may not be installed on this instance.
+                        }
+                    }
                     $db->prepare(q("DELETE FROM {users} WHERE id = :id"))->execute([':id' => $uid]);
                     flash('User deleted.');
                 }
@@ -171,22 +178,18 @@ $stmt->bindValue(':offset', $offset,  PDO::PARAM_INT);
 $stmt->execute();
 $users = $stmt->fetchAll();
 
-// Load groups for filter dropdown and inline assignment dropdown
-try {
-    $allGroups = $db->query(q("SELECT id, name, color FROM {user_groups} ORDER BY name ASC"))->fetchAll();
-} catch (\PDOException $e) {
-    $allGroups = [];
-}
+// Load groups with permissions in one query for filter/assignment dropdowns (no N+1)
+$allGroupsFull = adminFetchAllGroupsWithSections($db);
+$allGroups     = array_values($allGroupsFull);
 $assignableGroups = $allGroups;
 $blockedGroupIds  = [];
 if (!$isTrueSa) {
     $assignableGroups = [];
-    foreach ($allGroups as $_grp) {
-        $_full = adminFetchGroupWithSections($db, (int)$_grp['id']);
-        if ($_full !== null && adminGroupExceedsCaller($_full, $_full['sections'], $callerGroup) === null) {
-            $assignableGroups[] = $_grp;
+    foreach ($allGroupsFull as $_gid => $_full) {
+        if (adminGroupExceedsCaller($_full, $_full['sections'], $callerGroup) === null) {
+            $assignableGroups[] = $_full;
         } else {
-            $blockedGroupIds[(int)$_grp['id']] = true;
+            $blockedGroupIds[(int)$_gid] = true;
         }
     }
 }
@@ -286,7 +289,7 @@ function usersPageUrl(int $p): string {
                 $isSelf          = $isSelfUser($rowId);
                 $rowIsAdmin      = !empty($u['is_admin']);
                 $rowHighGroup    = !$isTrueSa && $u['group_id'] !== null && isset($blockedGroupIds[(int)$u['group_id']]);
-                $canEditRow      = $canEditUsers && ($isTrueSa || !$rowIsAdmin);
+                $canEditRow      = $canEditUsers && ($isTrueSa || (!$rowIsAdmin && !$rowHighGroup));
                 $canSetRowGroup  = $canEditRow && ($isTrueSa || (!$isSelf && !$rowHighGroup));
                 $canDeleteRow    = $canDeleteUsers && !$isSelf && ($isTrueSa || (!$rowIsAdmin && !$rowHighGroup));
             ?>

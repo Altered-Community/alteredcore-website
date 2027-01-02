@@ -17,7 +17,7 @@ import { FavoritesService } from '../../shared/domain/favorites.service';
 import { COLLECTION_MAX, CollectionService } from '../../shared/domain/collection.service';
 import { openCardZoom } from '../../shared/card-zoom/card-zoom.overlay';
 import { CardSearchStore } from '../card-search.store';
-import { EditorAltArts } from '../../editor/editor-alt-arts';
+import { DECK_ALT_ARTS } from '../../shared/domain/deck-alt-arts.token';
 
 const NO_ISSUES: readonly string[] = [];
 
@@ -36,7 +36,7 @@ export class SearchResults {
   protected readonly favorites = inject(FavoritesService);
   private readonly collection = inject(CollectionService);
   /** Editor: a card's plain print stands for all its prints, a copy added takes its default alt art. */
-  private readonly altArts = inject(EditorAltArts, { optional: true });
+  private readonly altArts = inject(DECK_ALT_ARTS, { optional: true });
   readonly layout = input<'grid' | 'list'>('grid');
   /** Active search source (falls back to `search.source()` when omitted). */
   readonly source = input<CardSource | null>(null);

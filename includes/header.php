@@ -40,7 +40,7 @@ if ($hasPathInfo || acEvaluateCodePageAccess($currentPage, $__corePages, $isEffe
     header('Cache-Control: private, no-store, max-age=0');
     ?>
 <!DOCTYPE html>
-<html lang="<?= h($uiLang) ?>" data-theme="<?= h($theme) ?>">
+<html lang="<?= h($uiLang) ?>"<?= $theme === 'dark' ? ' data-theme="dark"' : '' ?>>
 <head>
     <meta charset="utf-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
@@ -48,7 +48,7 @@ if ($hasPathInfo || acEvaluateCodePageAccess($currentPage, $__corePages, $isEffe
     <meta name="robots" content="noindex, nofollow">
     <script><?= dsDensityScript() ?></script>
     <script>(function(){try{var t=localStorage.getItem('acTheme');if(t==='dark'||t==='light')document.documentElement.setAttribute('data-theme',t);}catch(e){}}());</script>
-    <?php foreach (dsDocumentStylesheets() as $_dsRel): ?>
+    <?php foreach ((function_exists('spaShellDocumentStylesheets') ? spaShellDocumentStylesheets() : dsDocumentStylesheets()) as $_dsRel): ?>
     <link rel="stylesheet" href="<?= h(dsUrl($_dsRel)) ?>">
     <?php endforeach; ?>
 </head>
@@ -74,7 +74,7 @@ $ogImage = isset($pageImage) ? (string)$pageImage : '';
 $theme = in_array($_COOKIE['ac_theme'] ?? '', ['light', 'dark'], true) ? $_COOKIE['ac_theme'] : 'light';
 ?>
 <!DOCTYPE html>
-<html lang="<?= h($uiLang) ?>" data-theme="<?= h($theme) ?>">
+<html lang="<?= h($uiLang) ?>"<?= $theme === 'dark' ? ' data-theme="dark"' : '' ?>>
 <head>
     <meta charset="utf-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
@@ -87,7 +87,7 @@ $theme = in_array($_COOKIE['ac_theme'] ?? '', ['light', 'dark'], true) ? $_COOKI
     <?php endif; ?>
     <script><?= dsDensityScript() ?></script>
     <script>(function(){try{var t=localStorage.getItem('acTheme');if(t==='dark'||t==='light')document.documentElement.setAttribute('data-theme',t);}catch(e){}}());</script>
-    <?php foreach (dsDocumentStylesheets() as $_dsRel): ?>
+    <?php foreach ((function_exists('spaShellDocumentStylesheets') ? spaShellDocumentStylesheets() : dsDocumentStylesheets()) as $_dsRel): ?>
     <link rel="stylesheet" href="<?= h(dsUrl($_dsRel)) ?>">
     <?php endforeach; ?>
 </head>

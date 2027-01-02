@@ -1,5 +1,6 @@
 import rawManifest from '@ac/features-manifest';
 import type { SiteBootstrapPayload } from '../bootstrap/site-bootstrap.models';
+import { extractBasePath } from '../http/safe-url';
 
 interface ManifestPage {
   readonly slug: string;
@@ -86,7 +87,7 @@ export function expandFeatureSlugs(rawSlugs: readonly string[]): ReadonlySet<str
 }
 
 export function stripBaseUrlFromPath(url: string, baseUrl: string): string {
-  const base = baseUrl.replace(/\/+$/, '');
+  const base = extractBasePath(baseUrl);
   if (!base) return url;
   if (url === base) return '/';
   if (url.startsWith(`${base}/`) || url.startsWith(`${base}?`) || url.startsWith(`${base}#`)) {

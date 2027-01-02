@@ -32,6 +32,13 @@ export const editorCanDeactivateGuard: CanDeactivateFn<CanComponentDeactivate> =
   return component?.canDeactivate?.(nextState) ?? true;
 };
 
+export const componentCanDeactivateGuard: CanDeactivateFn<CanComponentDeactivate> = (
+  component,
+  _currentRoute,
+  _currentState,
+  nextState,
+) => component?.canDeactivate?.(nextState) ?? true;
+
 export const featureVisibleGuard = featureRouteGuard();
 
 const editor = () => import('./features/editor/editor-page/editor.page').then((m) => m.EditorPage);
@@ -83,22 +90,26 @@ export const appRoutes: Routes = [
   {
     path: 'pages/login',
     title: $localize`:@@title.login:Connexion`,
+    data: { robots: 'noindex, nofollow' },
     loadComponent: () => import('./features/auth/login-page/login.page').then((m) => m.LoginPage),
   },
   {
     path: 'pages/register',
     title: $localize`:@@title.register:Créer un compte`,
+    data: { robots: 'noindex, nofollow' },
     loadComponent: () => import('./features/auth/register-page/register.page').then((m) => m.RegisterPage),
   },
   {
     path: 'pages/account',
     title: $localize`:@@title.account:Mon compte`,
+    data: { requiresAuth: true, robots: 'noindex, nofollow' },
     canActivate: [authGuard],
     loadComponent: () => import('./features/auth/account-page/account.page').then((m) => m.AccountPage),
   },
   {
     path: 'pages/feedback',
     title: $localize`:@@title.feedback:Feedback`,
+    data: { requiresAuth: true, robots: 'noindex, nofollow' },
     canActivate: [authGuard],
     loadComponent: () => import('./features/feedback/feedback-page/feedback.page').then((m) => m.FeedbackPage),
   },
@@ -111,6 +122,7 @@ export const appRoutes: Routes = [
   {
     path: 'pages/iframe',
     title: '',
+    data: { robots: 'noindex, nofollow' },
     loadComponent: () => import('./features/content/iframe-page/iframe.page').then((m) => m.IframePage),
   },
   {
@@ -122,11 +134,13 @@ export const appRoutes: Routes = [
   {
     path: 'pages/maintenance',
     title: $localize`:@@title.maintenance:Maintenance`,
+    data: { robots: 'noindex, nofollow' },
     loadComponent: () => import('./features/content/maintenance-page/maintenance.page').then((m) => m.MaintenancePage),
   },
   {
     path: 'pages/404',
     title: $localize`:@@title.notFound:Page introuvable`,
+    data: { robots: 'noindex, nofollow' },
     loadComponent: () => import('./features/content/not-found-page/not-found.page').then((m) => m.NotFoundPage),
   },
 
@@ -200,7 +214,9 @@ export const appRoutes: Routes = [
     {
       path: 'pages/collection',
       title: $localize`:@@title.collection:Ma Collection Physique`,
+      data: { requiresAuth: true, robots: 'noindex, nofollow' },
       canActivate: [authGuard],
+      canDeactivate: [componentCanDeactivateGuard],
       loadComponent: () => import('./features/cards/collection-page/collection.page').then((m) => m.CollectionPage),
     },
     {
@@ -291,6 +307,7 @@ export const appRoutes: Routes = [
     {
       path: 'pages/equinox-import',
       title: $localize`:@@title.equinoxImport:Import Equinox`,
+      canDeactivate: [componentCanDeactivateGuard],
       loadComponent: () =>
         import('./features/equinox-import/equinox-import-page/equinox-import.page').then((m) => m.EquinoxImportPage),
     },
@@ -323,6 +340,7 @@ export const appRoutes: Routes = [
   {
     path: '**',
     title: $localize`:@@title.notFound:Page introuvable`,
+    data: { robots: 'noindex, nofollow' },
     loadComponent: () => import('./features/content/not-found-page/not-found.page').then((m) => m.NotFoundPage),
   },
 ];

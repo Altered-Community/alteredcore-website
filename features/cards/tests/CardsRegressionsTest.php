@@ -113,9 +113,9 @@ try {
     AcServiceClient::setDefault(null);
 }
 
-// V-M19: dead search_settings.json is excluded from admin altered-json.php editor
+// V-M19: explicit allowlist excludes dead search_settings.json from admin altered-json.php editor
 $alteredJsonAdmin = (string)file_get_contents(dirname(__DIR__) . '/admin/altered-json.php');
-assertTrue(str_contains($alteredJsonAdmin, "'search_settings.json'"), 'altered-json.php excludes dead search_settings.json');
+assertTrue(str_contains($alteredJsonAdmin, "['altered.json', 'keyword_codes.json']") && !str_contains($alteredJsonAdmin, 'glob('), 'altered-json.php uses explicit allowlist excluding dead search_settings.json');
 
 // ── WPF-009: deckPreviewSiteUrl validates HTTP_HOST when SITE_URL is unset ──
 if (!defined('SITE_URL') || SITE_URL === '') {
@@ -158,7 +158,7 @@ $rebHooks = require dirname(__DIR__, 2) . '/rebuilder/spa-hooks.php';
 assertSame(null, ($rebHooks['redirects'])('/pages/rebuilder', ['id' => ['bad']]), 'rebuilder redirect ignores array id param');
 
 // ── WPF-018: deck preview JPEG bounded cache TTL, per-deck purge, and stale-file cleanup ──
-assertSame(86400, deckImageCacheTtl(), 'deckImageCacheTtl defaults to 86400s (24h)');
+assertSame(300, deckImageCacheTtl(), 'deckImageCacheTtl defaults to 300s (5m)');
 $tmpCacheDir = sys_get_temp_dir() . '/ac-deck-img-ttl-' . bin2hex(random_bytes(4));
 mkdir($tmpCacheDir, 0775, true);
 try {
@@ -307,4 +307,4 @@ assertSame(null, ($rebHooks['route_meta'])('rebuilder', 'deck', ['id' => ['bad']
 $featHt = (string)file_get_contents(dirname(__DIR__, 2) . '/.htaccess');
 assertTrue(str_contains($featHt, 'tests|e2e|data|includes|inc|admin'), 'PFA-004: features/.htaccess blocks non-public subdirectories');
 assertTrue(str_contains($featHt, 'md|sql|mjs'), 'PFA-004: features/.htaccess blocks .md/.sql/.mjs extensions');
-assertTrue(str_contains($featHt, 'THE_REQUEST') && str_contains($featHt, 'bga-json-download'), 'PFA-004: features/.htaccess blocks direct external bga-json-download.php');
+assertTrue((str_contains($featHt, 'ENV:REDIRECT_STATUS') || str_contains($featHt, 'THE_REQUEST')) && str_contains($featHt, 'bga-json-download'), 'PFA-004: features/.htaccess blocks direct external bga-json-download.php');

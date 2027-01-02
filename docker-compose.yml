@@ -11,9 +11,6 @@ services:
     depends_on:
       db:
         condition: service_healthy
-    dns:
-      - 8.8.8.8
-      - 8.8.4.4
 
   db:
     image: mariadb:10.11
@@ -34,7 +31,7 @@ services:
       retries: 20
 
   pma:
-    image: phpmyadmin:latest
+    image: phpmyadmin:5.2.2
     ports:
       - "127.0.0.1:${PMA_PORT:-8081}:80"
     environment:

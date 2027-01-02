@@ -4,6 +4,11 @@
 // (seed.sql): it takes her default alt arts when the deck builder opens it, or when she switches to « par deck ».
 // bob (« par deck »): a deck whose prints were chosen in the deck, kept as they are.
 
+if (PHP_SAPI !== 'cli') {
+    http_response_code(403);
+    exit("CLI only.\n");
+}
+
 require_once dirname(__DIR__, 3) . '/includes/functions.php';
 
 function seedHttp(string $method, string $url, array $headers, ?string $body = null): array {

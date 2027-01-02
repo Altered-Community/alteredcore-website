@@ -7,7 +7,7 @@ import {
   isBootstrapSlugHidden,
   stripBaseUrlFromPath,
 } from '../features/feature-manifest';
-import { setSiteLocale } from '../i18n/locale.service';
+import { setSiteLocale } from '../i18n/locale-state';
 import type { SiteBootstrapPayload, SiteFooterColumn, SiteNavItem, SiteUser, SiteUserMenuItem } from './site-bootstrap.models';
 
 export interface RuntimeConfigPatch extends Partial<Omit<SiteBootstrapPayload, 'auth' | 'services' | 'flags' | 'footer' | 'cookieConsent'>> {
@@ -201,6 +201,7 @@ export class SiteBootstrapService {
   private readonly http = inject(HttpClient, { optional: true });
   private readonly state = signal<SiteBootstrapPayload>(activePayload ?? readBootstrapPayload(this.doc));
   private refreshSeq = 0;
+  private inFlightRefresh: Promise<void> | null = null;
 
   readonly payload = this.state.asReadonly();
   readonly baseUrl = computed(() => this.state().baseUrl);
@@ -208,6 +209,7 @@ export class SiteBootstrapService {
   readonly logoPath = computed(() => this.state().logoPath);
   readonly logoWidth = computed(() => this.state().logoWidth ?? null);
   readonly logoHeight = computed(() => this.state().logoHeight ?? null);
+  readonly spriteVersion = computed(() => this.state().spriteVersion ?? '');
   readonly lang = computed(() => this.state().lang);
   readonly uiLang = computed(() => this.state().uiLang);
   readonly user = computed(() => this.state().user);
@@ -285,6 +287,7 @@ export class SiteBootstrapService {
   /** Update user + optional fresh CSRF token after login/logout/expiry. */
   setAuthState(user: SiteUser | null, csrf?: string): void {
     this.refreshSeq++;
+    this.inFlightRefresh = null;
     const nextCsrf = csrf ?? this.state().csrf;
     this.state.update((prev) => {
       const clearAdminFlag = user === null && Boolean(prev.user?.isAdmin);
@@ -318,22 +321,29 @@ export class SiteBootstrapService {
     });
   }
 
-  async refresh(): Promise<void> {
-    if (!this.http) return;
+  refresh(): Promise<void> {
+    if (!this.http) return Promise.resolve();
+    if (this.inFlightRefresh) return this.inFlightRefresh;
     const seq = ++this.refreshSeq;
-    try {
-      const next = await firstValueFrom(
-        this.http.get<RuntimeConfigPatch>(this.siteUrl('/api/v1/site/bootstrap')),
-      );
-      if (seq !== this.refreshSeq) return;
-      if (next && typeof next === 'object') {
-        const merged = mergeBootstrapPayload(next, this.state());
-        activePayload = merged;
-        setSiteLocale(merged.lang);
-        this.state.set(merged);
-      }
-    } catch {
-      // Keep current bootstrap snapshot when offline or unreachable.
-    }
+    const req = firstValueFrom(
+      this.http.get<RuntimeConfigPatch>(this.siteUrl('/api/v1/site/bootstrap')),
+    )
+      .then((next) => {
+        if (seq !== this.refreshSeq) return;
+        if (next && typeof next === 'object') {
+          const merged = mergeBootstrapPayload(next, this.state());
+          activePayload = merged;
+          setSiteLocale(merged.lang);
+          this.state.set(merged);
+        }
+      })
+      .catch(() => {
+        // Keep current bootstrap snapshot when offline or unreachable.
+      })
+      .finally(() => {
+        if (this.inFlightRefresh === req) this.inFlightRefresh = null;
+      });
+    this.inFlightRefresh = req;
+    return req;
   }
 }

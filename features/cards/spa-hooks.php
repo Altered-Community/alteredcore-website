@@ -44,14 +44,17 @@ return [
         }
         $parts = explode('_', $ref);
         $set   = $parts[1] ?? '';
-        if ($set === '' || !defined('CDN_URL') || (string)CDN_URL === '') {
+        $cdnBase = function_exists('spaPublicServiceUrl')
+            ? spaPublicServiceUrl('CDN')
+            : (defined('CDN_URL') ? rtrim((string)CDN_URL, '/') : '');
+        if ($set === '' || $cdnBase === '') {
             return null;
         }
         $isUnique = isset($parts[5][0]) && strtoupper($parts[5][0]) === 'U';
         $assetRef = $isUnique ? (string)preg_replace('/_\d+$/', '', $ref) : $ref;
         return [
             'title' => $lang === 'fr' ? 'Carte' : 'Card',
-            'image' => rtrim((string)CDN_URL, '/') . '/cards/assets/' . $set . '/' . $assetRef . '.webp',
+            'image' => $cdnBase . '/cards/assets/' . $set . '/' . $assetRef . '.webp',
         ];
     },
 ];

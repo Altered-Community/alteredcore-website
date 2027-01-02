@@ -23,7 +23,7 @@ function versioned(file) {
 }
 
 const PRELOAD_ENTRIES = {
-  '*': 'src/app/app.ts',
+  '*': ['src/app/app.ts', 'src/app/app.config.ts'],
   'lang:en': 'src/locale/messages.en.json',
 };
 
@@ -52,13 +52,19 @@ function preloads() {
   };
   const common = new Set();
   const out = {};
-  for (const [key, entry] of Object.entries(PRELOAD_ENTRIES)) {
-    const file = byEntry.get(entry);
-    if (!file) {
-      console.warn(`app-manifest: preload entry "${entry}" (key "${key}") not found in stats outputs`);
-      continue;
+  for (const [key, entrySpec] of Object.entries(PRELOAD_ENTRIES)) {
+    const entries = Array.isArray(entrySpec) ? entrySpec : [entrySpec];
+    const seen = key === '*' ? common : new Set(common);
+    const list = [];
+    for (const entry of entries) {
+      const file = byEntry.get(entry);
+      if (!file) {
+        console.warn(`app-manifest: preload entry "${entry}" (key "${key}") not found in stats outputs`);
+        continue;
+      }
+      list.push(...closure(file, seen));
     }
-    const list = closure(file, key === '*' ? common : new Set(common));
+    if (!list.length) continue;
     for (const f of list) {
       if (!files.includes(f)) throw new Error(`app-manifest: ${f} not in ${browser}`);
     }

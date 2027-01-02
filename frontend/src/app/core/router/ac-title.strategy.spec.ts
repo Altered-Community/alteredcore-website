@@ -9,7 +9,11 @@ import { AcTitleStrategy, PageTitle } from './ac-title.strategy';
 class DummyPage {}
 
 describe('AcTitleStrategy & PageTitle', () => {
-  afterEach(() => resetRuntimeConfigForTests());
+  afterEach(() => {
+    resetRuntimeConfigForTests();
+    document.querySelectorAll('meta[name="robots"]').forEach((el) => el.remove());
+    document.querySelectorAll('link[rel="canonical"]').forEach((el) => el.remove());
+  });
 
   it('formats route titles and dynamic PageTitle.set() without letting navigation overwrite same-URL dynamic titles', async () => {
     setRuntimeConfigForTests({ siteName: 'AlteredCore' });

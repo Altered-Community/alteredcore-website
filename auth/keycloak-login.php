@@ -8,7 +8,7 @@ if (!defined('KC_URL') || KC_URL === '') {
     exit;
 }
 
-$redirectUri = request_scheme() . '://' . $_SERVER['HTTP_HOST'] . BASE_URL . '/auth/keycloak-callback.php';
+$redirectUri = acCanonicalOrigin() . BASE_URL . '/auth/keycloak-callback.php';
 $state       = bin2hex(random_bytes(16));
 $action      = $_GET['action'] ?? 'login';
 // silent=1 (kcSilentSsoRedirect): prompt=none, Keycloak never shows a page; the callback goes back to

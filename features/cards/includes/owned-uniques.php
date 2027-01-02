@@ -4,6 +4,7 @@
 // owned Uniques out. The proxy takes them from the unfiltered collection and asks the uniques search API
 // (POST /api/v2/search, `ref[]` and the same filters) which of them match.
 require_once __DIR__ . '/numeric-filter.php';
+require_once dirname(__DIR__, 3) . '/includes/service-client.php';
 
 /** A Unique's reference: `ALT_<SET>_<CAT>_<FACTION>_<NUM>_U_<id>`, or the legacy `ALT_<SET>_<CAT>_<FACTION>_<NUM>_<id>`. */
 function cacIsUniqueReference(string $reference): bool
@@ -170,20 +171,16 @@ function cacFetchOwnedUniques(array $owned, array $get, string $locale): ?array
     for ($guard = 0; $guard < 100; $guard++) {
         $localNumeric = [];
         $body = cacOwnedUniquesBody($refs, $get, 200, $cursor, $localNumeric);
-        $ch = curl_init($url);
-        curl_setopt_array($ch, [
-            CURLOPT_RETURNTRANSFER => true,
-            CURLOPT_TIMEOUT        => 15,
-            CURLOPT_HTTPHEADER     => ['Accept: application/json', 'Content-Type: application/x-www-form-urlencoded'],
-            CURLOPT_USERAGENT      => 'alteredcore.org/1.0',
-            CURLOPT_POST           => true,
-            CURLOPT_POSTFIELDS     => $body,
-        ]);
-        $raw  = curl_exec($ch);
-        $code = (int)curl_getinfo($ch, CURLINFO_HTTP_CODE);
-        $err  = curl_errno($ch);
-        unset($ch);
-        $res = (!$err && $code > 0 && $code < 400 && is_string($raw)) ? json_decode($raw, true) : null;
+        $httpRes = AcServiceClient::default()->send(new AcHttpRequest(
+            'POST',
+            $url,
+            ['Accept: application/json', 'Content-Type: application/x-www-form-urlencoded'],
+            $body,
+            15,
+            5,
+            false
+        ));
+        $res = ($httpRes->curlError === '' && $httpRes->status > 0 && $httpRes->status < 400) ? $httpRes->json() : null;
         if (!is_array($res)) return null;
         $cards = cacFilterItemsByNumeric(array_values(array_filter($res['cards'] ?? [], 'is_array')), $localNumeric);
         foreach ($cards as $card) {

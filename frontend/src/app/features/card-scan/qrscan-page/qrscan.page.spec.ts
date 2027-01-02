@@ -214,8 +214,8 @@ describe('QrscanPage', () => {
     const decoded = cmp.decodeFrame(fakeVideo);
     expect(decoded).toBe('https://qr.altered.gg/TEST');
     expect(decodeImageDataSpy).toHaveBeenCalledTimes(2);
-    // Outer crop: 1000 * (1 - 2*0.14) = 720
-    expect(decodeImageDataSpy).toHaveBeenNthCalledWith(1, expect.any(Uint8ClampedArray), 720, 720);
+    // Outer crop: 1000 * (1 - 2*0.14) = 720, capped to <= 640px for decode perf
+    expect(decodeImageDataSpy).toHaveBeenNthCalledWith(1, expect.any(Uint8ClampedArray), 640, 640);
     // Inner crop: 720 * (1 - 2*0.30) = 288
     expect(decodeImageDataSpy).toHaveBeenNthCalledWith(2, expect.any(Uint8ClampedArray), 288, 288);
   });

@@ -188,9 +188,11 @@
   text-decoration: none;
   transition: border-color 0.15s ease, color 0.15s ease;
 
-  &:hover {
-    border-color: var(--ac-color-primary);
-    color: var(--ac-color-primary);
+  @media (hover: hover) {
+    &:hover {
+      border-color: var(--ac-color-primary);
+      color: var(--ac-color-primary);
+    }
   }
 
   &--current {

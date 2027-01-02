@@ -136,10 +136,12 @@ export class AcIcon {
       };
     }
     const base = sanitizeBaseUrl(this.bootstrap?.baseUrl?.() ?? '');
+    const version = this.bootstrap?.spriteVersion?.() ?? '';
+    const qs = version ? `?v=${encodeURIComponent(version)}` : '';
     return {
       kind: 'sprite',
       spin: forceSpin || resolved.spin,
-      href: `${base}/design-system/icons/sprite.svg#${resolved.name}`,
+      href: `${base}/design-system/icons/sprite.svg${qs}#${resolved.name}`,
     };
   });
 

@@ -12,7 +12,11 @@ header('Content-Type: text/html; charset=utf-8');
 header('Cache-Control: no-cache');
 header('X-Robots-Tag: noindex');
 
-$_offSiteName = getSiteName();
+try {
+    $_offSiteName = getSiteName();
+} catch (Throwable $e) {
+    $_offSiteName = defined('SITE_NAME') ? (string)SITE_NAME : 'AlteredCore';
+}
 // Design system files the page needs; sw.php precaches the same list (offlineStylesheets()).
 require_once __DIR__ . '/includes/offline-assets.php';
 $_offTxt = [

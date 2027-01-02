@@ -63,7 +63,7 @@
       <span i18n="@@events.loading">Chargement des événements…</span>
     </div>
   } @else if (payload(); as data) {
-    @if (data.error) {
+    @if (data.error || searchError()) {
       <div class="ac-notice ac-notice--danger" role="alert">
         <ac-icon name="circle-x" />
         <span i18n="@@events.errorLoading">Impossible de charger les événements. Veuillez réessayer plus tard.</span>
@@ -136,7 +136,8 @@
             }
           </div>
           <div class="events-cal-grid">
-            @for (cell of calendarCells(); track cell.dateKey) {
+            @for (view of calendarCellViews(); track view.cell.dateKey) {
+              @let cell = view.cell;
               @if (!cell.inMonth) {
                 <div class="events-cal-day events-cal-day--empty" aria-hidden="true"></div>
               } @else {
@@ -144,7 +145,7 @@
                   type="button"
                   class="events-cal-day"
                   [class.is-today]="cell.isToday"
-                  [attr.aria-label]="dayCellAriaLabel(cell)"
+                  [attr.aria-label]="view.ariaLabel"
                   [attr.aria-pressed]="selectedDate() === cell.dateKey"
                   [class.has-events]="cell.hasEvents || cell.frontierSeasons.length > 0"
                   [class.has-frontier]="!!cell.frontierColor"
@@ -366,8 +367,9 @@
 
         @if (!data.error || data.physical.length > 0) {
           <div class="events-list">
-            @for (ev of data.physical; track ev.id) {
-              @let brand = primaryBrandFor(ev);
+            @for (view of physicalEventViews(); track view.ev.id) {
+              @let ev = view.ev;
+              @let brand = view.brand;
               <a
                 class="ac-card events-card"
                 [class.events-card--branded]="!!brand"
@@ -384,7 +386,7 @@
                     <span>{{ ev.name }}</span>
                   </h3>
                   <div class="events-card-details">
-                    @if (formatPhysicalStart(ev); as startLabel) {
+                    @if (view.startLabel; as startLabel) {
                       <span><ac-icon name="calendar" /> {{ startLabel }}</span>
                     }
                     @if (ev.location) {
@@ -465,8 +467,9 @@
 
         @if (!data.error || filteredBga().length > 0) {
           <div class="events-list">
-            @for (b of filteredBga(); track b.id) {
-              @let brand = primaryBrandFor(b);
+            @for (view of bgaEventViews(); track view.b.id) {
+              @let b = view.b;
+              @let brand = view.brand;
               <a
                 class="ac-card events-card"
                 [class.events-card--branded]="!!brand && !b.frontierColor"
@@ -488,7 +491,7 @@
                   <p class="events-meta">{{ b.series }}</p>
                 }
                 <div class="events-card-details">
-                  @if (formatBgaStart(b); as startLabel) {
+                  @if (view.startLabel; as startLabel) {
                     <span><ac-icon name="calendar" /> <span i18n="@@events.bgaStarts">Début</span> : {{ startLabel }}</span>
                   }
                   @if (b.format) {

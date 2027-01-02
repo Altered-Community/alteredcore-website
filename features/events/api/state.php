@@ -90,28 +90,37 @@ if ($isSearch) {
     }
 }
 
-$physical = array_values(array_map(static function (array $e) use ($lang): array {
-    $dateRaw  = (string)($e['date'] ?? $e['startDate'] ?? '');
-    $location = (string)($e['location'] ?? $e['venue'] ?? '');
-    $players  = isset($e['playerCount'])
-        ? ($e['playerCount'] . (!empty($e['maxPlayers']) ? ' / ' . $e['maxPlayers'] : ''))
-        : '';
-    return [
-        'id'                => (string)($e['id'] ?? ''),
-        'name'              => (string)($e['name'] ?? ''),
-        'date'              => $dateRaw,
-        'formattedDate'     => $dateRaw !== '' ? reFormatDate($dateRaw, $lang) : '',
-        'start_instant_iso' => $dateRaw !== '' ? rePhysStartInstantIso($dateRaw, $location) : null,
-        'start_has_time'    => (bool)preg_match('/T\d{2}:\d{2}/', $dateRaw),
-        'location'          => $location,
-        'format'            => reFormatTournamentFormat((string)($e['format'] ?? ''), $lang),
-        'players'           => $players,
-        'distance'          => isset($e['distance']) && is_numeric($e['distance']) ? round((float)$e['distance'], 1) : null,
-        'description'       => (string)($e['description'] ?? ''),
-        'url'               => RE_TOURNAMENT_BASE_URL . rawurlencode((string)($e['id'] ?? '')),
-        'source'            => 'physical',
-    ];
-}, $tournaments));
+if (function_exists('rePhysBeginTzCacheBatch')) {
+    rePhysBeginTzCacheBatch();
+}
+try {
+    $physical = array_values(array_map(static function (array $e) use ($lang): array {
+        $dateRaw  = (string)($e['date'] ?? $e['startDate'] ?? '');
+        $location = (string)($e['location'] ?? $e['venue'] ?? '');
+        $players  = isset($e['playerCount'])
+            ? ($e['playerCount'] . (!empty($e['maxPlayers']) ? ' / ' . $e['maxPlayers'] : ''))
+            : '';
+        return [
+            'id'                => (string)($e['id'] ?? ''),
+            'name'              => (string)($e['name'] ?? ''),
+            'date'              => $dateRaw,
+            'formattedDate'     => $dateRaw !== '' ? reFormatDate($dateRaw, $lang) : '',
+            'start_instant_iso' => $dateRaw !== '' ? rePhysStartInstantIso($dateRaw, $location) : null,
+            'start_has_time'    => (bool)preg_match('/T\d{2}:\d{2}/', $dateRaw),
+            'location'          => $location,
+            'format'            => reFormatTournamentFormat((string)($e['format'] ?? ''), $lang),
+            'players'           => $players,
+            'distance'          => isset($e['distance']) && is_numeric($e['distance']) ? round((float)$e['distance'], 1) : null,
+            'description'       => (string)($e['description'] ?? ''),
+            'url'               => RE_TOURNAMENT_BASE_URL . rawurlencode((string)($e['id'] ?? '')),
+            'source'            => 'physical',
+        ];
+    }, $tournaments));
+} finally {
+    if (function_exists('rePhysFlushTzCacheBatch')) {
+        rePhysFlushTzCacheBatch();
+    }
+}
 
 $bgaData        = reLoadBgaTournamentsJson();
 $bgaTournaments = reFilterBgaUpcomingTournaments($bgaData['tournaments'] ?? []);

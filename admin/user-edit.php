@@ -7,7 +7,7 @@ $db          = getDB();
 $id          = isset($_GET['id']) && is_scalar($_GET['id']) ? (int)$_GET['id'] : 0;
 $isTrueSa    = adminIsTrueSuperAdmin();
 $callerGroup = $isTrueSa ? null : adminGetUserGroup();
-$selfAdminId = (int)($_SESSION['admin_id'] ?? 0);
+$selfAdminId = adminSessionIsValid() ? (int)($_SESSION['user_id'] ?? 0) : 0;
 $selfKcId    = kcCurrentUserId();
 
 if ($id === 0) {
@@ -22,22 +22,17 @@ if ($id === 0) {
     }
 }
 
-// Load groups for selector (non-SA only sees groups within their own privilege bounds)
-try {
-    $rawGroups = $db->query(q("SELECT id, name, color FROM {user_groups} ORDER BY name ASC"))->fetchAll();
-    if ($isTrueSa) {
-        $allGroups = $rawGroups;
-    } else {
-        $allGroups = [];
-        foreach ($rawGroups as $_g) {
-            $_full = adminFetchGroupWithSections($db, (int)$_g['id']);
-            if ($_full !== null && adminGroupExceedsCaller($_full, $_full['sections'], $callerGroup) === null) {
-                $allGroups[] = $_g;
-            }
+// Load groups with permissions in one query (non-SA only sees groups within their own privilege bounds)
+$allGroupsFull = adminFetchAllGroupsWithSections($db);
+if ($isTrueSa) {
+    $allGroups = array_values($allGroupsFull);
+} else {
+    $allGroups = [];
+    foreach ($allGroupsFull as $_full) {
+        if (adminGroupExceedsCaller($_full, $_full['sections'], $callerGroup) === null) {
+            $allGroups[] = $_full;
         }
     }
-} catch (\PDOException $e) {
-    $allGroups = [];
 }
 
 // Default row for new admin creation
@@ -53,6 +48,13 @@ if ($id) {
         if (!empty($found['is_admin']) && !$isTrueSa) {
             flash('Only a Super Admin can edit an admin account.', 'error');
             redirect(BASE_URL . '/admin/users');
+        }
+        if (!$isTrueSa && $found['group_id'] !== null) {
+            $_origGrp = $allGroupsFull[(int)$found['group_id']] ?? adminFetchGroupWithSections($db, (int)$found['group_id']);
+            if ($_origGrp !== null && adminGroupExceedsCaller($_origGrp, $_origGrp['sections'], $callerGroup) !== null) {
+                flash('You cannot edit a user with higher privileges than your own.', 'error');
+                redirect(BASE_URL . '/admin/users');
+            }
         }
         $row        = $found;
         $isNewAdmin = false;
@@ -128,13 +130,14 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         }
         if (!$isTrueSa && !$isNewAdmin) {
             $origGid = $row['group_id'] !== null ? (int)$row['group_id'] : null;
+            if ($origGid !== null) {
+                $origGroup = $allGroupsFull[$origGid] ?? adminFetchGroupWithSections($db, $origGid);
+                if ($origGroup !== null && adminGroupExceedsCaller($origGroup, $origGroup['sections'], $callerGroup) !== null) {
+                    $errors[] = 'You cannot edit a user with higher privileges than your own.';
+                }
+            }
             if ($isEditingSelf && $groupId !== $origGid) {
                 $errors[] = 'You cannot change your own group.';
-            } elseif ($origGid !== null && $groupId !== $origGid) {
-                $origGroup = adminFetchGroupWithSections($db, $origGid);
-                if ($origGroup !== null && adminGroupExceedsCaller($origGroup, $origGroup['sections'], $callerGroup) !== null) {
-                    $errors[] = 'You cannot modify the group of a higher-privileged user.';
-                }
             }
         }
 

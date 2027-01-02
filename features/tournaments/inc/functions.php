@@ -12,6 +12,7 @@
 
 require_once __DIR__ . '/Deckfmt/Deckfmt.php';
 require_once dirname(__DIR__, 2) . '/cards/includes/altered-catalog.php';
+require_once dirname(__DIR__, 3) . '/includes/safe-url.php';
 
 use TournamentReports\Deckfmt\Deckfmt;
 
@@ -66,25 +67,7 @@ function trFormatApiDate(mixed $value, string $dateFormat): ?string
  */
 function trIsPublicIp(string $ip): bool
 {
-    if (preg_match('/^::ffff:(\d+\.\d+\.\d+\.\d+)$/i', $ip, $m) === 1) {
-        $ip = $m[1];
-    }
-    if (filter_var($ip, FILTER_VALIDATE_IP, FILTER_FLAG_NO_PRIV_RANGE | FILTER_FLAG_NO_RES_RANGE) === false) {
-        return false;
-    }
-    // Reject CGNAT 100.64.0.0/10 (RFC 6598) and IPv4-mapped binary equivalents.
-    $bin = @inet_pton($ip);
-    if ($bin === false) {
-        return false;
-    }
-    if (strlen($bin) === 4) {
-        $b0 = ord($bin[0]);
-        $b1 = ord($bin[1]);
-        if ($b0 === 100 && $b1 >= 64 && $b1 <= 127) {
-            return false;
-        }
-    }
-    return true;
+    return acIsPublicIp($ip);
 }
 
 /**
@@ -131,148 +114,38 @@ function trValidateApiUrl(string $url, ?callable $resolveHost = null, ?array &$r
     if ($host === '') {
         return ['ok' => false, 'error' => 'GameApi URL must include a host.'];
     }
-    if (
-        $host === 'localhost'
-        || str_ends_with($host, '.localhost')
-        || str_ends_with($host, '.local')
-        || str_ends_with($host, '.internal')
-    ) {
+    if (acIsDisallowedHostname($host)) {
         return ['ok' => false, 'error' => 'GameApi URL must not target a local or internal hostname.'];
-    }
-    if (filter_var($host, FILTER_VALIDATE_IP) !== false) {
-        if (!trIsPublicIp($host)) {
-            return ['ok' => false, 'error' => 'GameApi URL must not target a private, loopback, or reserved IP address.'];
-        }
-        $resolvedIps = [$host];
-        return ['ok' => true, 'url' => $trimmed];
     }
 
     $resolver = $resolveHost ?? (is_callable($GLOBALS['__tr_host_resolver'] ?? null) ? $GLOBALS['__tr_host_resolver'] : null);
-    if ($resolver !== null) {
-        $ips = (array)$resolver($host);
-    } else {
-        $ips = [];
-        $v4 = @gethostbynamel($host);
-        if (is_array($v4)) {
-            $ips = $v4;
+    $resolved = acResolveSafeUrl($trimmed, ['https'], [443], true, $resolver);
+    if ($resolved === null) {
+        if (filter_var($host, FILTER_VALIDATE_IP) !== false) {
+            return ['ok' => false, 'error' => 'GameApi URL must not target a private, loopback, or reserved IP address.'];
         }
-        if (function_exists('dns_get_record')) {
-            $aaaa = @dns_get_record($host, DNS_AAAA);
-            if (is_array($aaaa)) {
-                foreach ($aaaa as $rec) {
-                    if (!empty($rec['ipv6']) && is_string($rec['ipv6'])) {
-                        $ips[] = $rec['ipv6'];
-                    }
-                }
-            }
-        }
-    }
-
-    $publicIps = [];
-    foreach ($ips as $ip) {
-        if (!is_string($ip) || $ip === '') {
-            continue;
-        }
-        if (!trIsPublicIp($ip)) {
-            return ['ok' => false, 'error' => 'GameApi URL must not resolve to a private, loopback, or reserved IP address.'];
-        }
-        $publicIps[] = $ip;
-    }
-
-    if ($publicIps === []) {
         return ['ok' => false, 'error' => 'GameApi URL hostname could not be resolved to a public IP address.'];
     }
 
-    $resolvedIps = array_values(array_unique($publicIps));
-    return ['ok' => true, 'url' => $trimmed];
+    $resolvedIps = $resolved['ips'];
+    return ['ok' => true, 'url' => $resolved['url']];
 }
 
 /**
- * Build an AcServiceClient whose cURL transport pins $apiUrl's host:port to $resolvedIps via CURLOPT_RESOLVE
- * so DNS rebinding cannot redirect runtime requests to private/reserved IPs. Returns null when a custom
- * (test/mock) transport is active on AcServiceClient::default().
+ * Compute CURLOPT_RESOLVE entries pinning $apiUrl's host:port to validated public $resolvedIps.
  *
  * @param string[] $resolvedIps
+ * @return string[]
  */
-function trPinnedServiceClient(string $apiUrl, array $resolvedIps): ?AcServiceClient
+function trResolvePinsForUrl(string $apiUrl, array $resolvedIps): array
 {
-    if ($resolvedIps === []) {
-        return null;
-    }
-    $default = AcServiceClient::default();
-    try {
-        $prop = new ReflectionProperty(AcServiceClient::class, 'transport');
-        if ($prop->getValue($default) !== [AcServiceClient::class, 'curlTransport']) {
-            return null;
-        }
-    } catch (ReflectionException $e) {
-        return null;
-    }
     $parts = parse_url($apiUrl);
-    $host = is_array($parts) ? rtrim(strtolower(trim((string)($parts['host'] ?? ''), '[]')), '.') : '';
-    if ($host === '' || filter_var($host, FILTER_VALIDATE_IP) !== false) {
-        return null;
+    if (!is_array($parts)) {
+        return [];
     }
+    $host = (string)($parts['host'] ?? '');
     $port = isset($parts['port']) ? (int)$parts['port'] : 443;
-    $formatted = [];
-    foreach ($resolvedIps as $ip) {
-        if (is_string($ip) && trIsPublicIp($ip)) {
-            $formatted[] = str_contains($ip, ':') ? '[' . $ip . ']' : $ip;
-        }
-    }
-    if ($formatted === []) {
-        return null;
-    }
-    $resolveList = [$host . ':' . $port . ':' . implode(',', $formatted)];
-    $pinnedTransport = static function (AcHttpRequest $req, ?string $token) use ($resolveList): AcHttpResponse {
-        $ch = curl_init($req->url);
-        if ($ch === false) {
-            return new AcHttpResponse(0, null, '', 'curl_init_failed');
-        }
-        $headers = $req->headers;
-        if ($token !== null && $token !== '') {
-            $hasAuth = false;
-            foreach ($headers as $h) {
-                if (stripos($h, 'Authorization:') === 0) {
-                    $hasAuth = true;
-                    break;
-                }
-            }
-            if (!$hasAuth) {
-                $headers[] = 'Authorization: Bearer ' . $token;
-            }
-        }
-        $headers = array_values(array_filter(
-            $headers,
-            static fn($h): bool => is_string($h) && preg_match('/[\r\n\0]/', $h) !== 1
-        ));
-        $opts = [
-            CURLOPT_CUSTOMREQUEST  => $req->method,
-            CURLOPT_RETURNTRANSFER => true,
-            CURLOPT_HTTPHEADER     => $headers,
-            CURLOPT_FOLLOWLOCATION => false,
-            CURLOPT_ENCODING       => '',
-            CURLOPT_CONNECTTIMEOUT => $req->connectTimeout,
-            CURLOPT_TIMEOUT        => $req->timeout,
-            CURLOPT_PROTOCOLS      => CURLPROTO_HTTPS,
-            CURLOPT_RESOLVE        => $resolveList,
-            CURLOPT_USERAGENT      => 'alteredcore.org/1.0',
-        ];
-        if ($req->body !== null) {
-            $opts[CURLOPT_POSTFIELDS] = $req->body;
-        }
-        curl_setopt_array($ch, $opts);
-        $out         = curl_exec($ch);
-        $status      = (int)curl_getinfo($ch, CURLINFO_RESPONSE_CODE);
-        $contentType = (string)curl_getinfo($ch, CURLINFO_CONTENT_TYPE);
-        $err         = curl_error($ch);
-        $errno       = curl_errno($ch);
-        if ($errno !== 0 || $out === null || $out === false || $status === 0) {
-            return new AcHttpResponse(0, null, '', $err !== '' ? $err : 'connection_error');
-        }
-        return new AcHttpResponse($status, (string)$out, $contentType, '');
-    };
-    return new AcServiceClient($pinnedTransport);
+    return acBuildResolvePins($host, $port, $resolvedIps);
 }
 
 /**
@@ -343,9 +216,24 @@ function trGameApiGet(string $path, int $userId): array
         $apiUrl = (string)$check['url'];
     }
 
-    $req = new AcHttpRequest('GET', $apiUrl . $path, ['Accept: application/json'], null, 15, 5, false, $userId);
-    $pinned = is_array($resolvedIps) ? trPinnedServiceClient($apiUrl, $resolvedIps) : null;
-    $res = $pinned !== null ? $pinned->send($req) : acServiceRequest($req);
+    $resolvePins = is_array($resolvedIps) ? trResolvePinsForUrl($apiUrl, $resolvedIps) : [];
+    $req = new AcHttpRequest(
+        'GET',
+        $apiUrl . $path,
+        ['Accept: application/json'],
+        null,
+        15,
+        5,
+        false,
+        $userId,
+        null,
+        true,
+        true,
+        false,
+        AcHttpRequest::DEFAULT_MAX_RESPONSE_BYTES,
+        $resolvePins
+    );
+    $res = acServiceRequest($req);
     if (!$res->isOk() || $res->curlError !== '') {
         $safeTarget = (string)preg_replace('/[\x00-\x1f\x7f]/', '', $apiUrl . $path);
         $safeErr    = (string)preg_replace('/[\x00-\x1f\x7f]/', '', $res->curlError);
@@ -382,6 +270,103 @@ function trFetchLiveTournamentIndex(int $userId, array $params = []): array
     ));
     $path = '/api/tournaments' . ($query !== '' ? '?' . $query : '');
     return trGameApiGet($path, $userId);
+}
+
+/**
+ * Fetch GET /api/tournaments/modes and GET /api/tournaments?... concurrently via acServiceMulti().
+ *
+ * @param array{mode?: string, minPlayers?: int, page?: int, pageSize?: int, tournamentParentId?: string} $params
+ * @return array{0: array{ok: bool, data?: array, error?: string, status?: int, authExpired?: bool}, 1: array{ok: bool, data?: array, error?: string, status?: int, authExpired?: bool}}
+ */
+function trFetchLiveTournamentModesAndIndex(int $userId, array $params = []): array
+{
+    $apiUrl = trGetApiUrl();
+    if ($apiUrl === '') {
+        $err = ['ok' => false, 'status' => 503, 'error' => 'GameApi URL is not configured.'];
+        return [$err, $err];
+    }
+    if (!$userId) {
+        $err = ['ok' => false, 'status' => 401, 'authExpired' => true, 'error' => 'You must be logged in to view tournament reports.'];
+        return [$err, $err];
+    }
+
+    $resolvedIps = null;
+    if (!trIsApiUrlManagedByConfig()) {
+        $check = trValidateApiUrl($apiUrl, null, $resolvedIps);
+        if (!$check['ok']) {
+            error_log('[tournaments] Refused unsafe DB GameApi URL: ' . (string)($check['error'] ?? 'invalid'));
+            $err = ['ok' => false, 'status' => 503, 'error' => 'GameApi URL configuration is invalid.'];
+            return [$err, $err];
+        }
+        $apiUrl = (string)$check['url'];
+    }
+
+    $resolvePins = is_array($resolvedIps) ? trResolvePinsForUrl($apiUrl, $resolvedIps) : [];
+    $query = http_build_query(array_filter($params, fn($v) => $v !== null && $v !== ''));
+    $indexPath = '/api/tournaments' . ($query !== '' ? '?' . $query : '');
+    $modesPath = '/api/tournaments/modes';
+
+    $responses = acServiceMulti([
+        'modes' => new AcHttpRequest(
+            'GET',
+            $apiUrl . $modesPath,
+            ['Accept: application/json'],
+            null,
+            15,
+            5,
+            false,
+            $userId,
+            null,
+            true,
+            true,
+            false,
+            AcHttpRequest::DEFAULT_MAX_RESPONSE_BYTES,
+            $resolvePins
+        ),
+        'index' => new AcHttpRequest(
+            'GET',
+            $apiUrl . $indexPath,
+            ['Accept: application/json'],
+            null,
+            15,
+            5,
+            false,
+            $userId,
+            null,
+            true,
+            true,
+            false,
+            AcHttpRequest::DEFAULT_MAX_RESPONSE_BYTES,
+            $resolvePins
+        ),
+    ], $userId);
+
+    $mapResponse = static function (AcHttpResponse $res, string $target): array {
+        if (!$res->isOk() || $res->curlError !== '') {
+            $safeTarget = (string)preg_replace('/[\x00-\x1f\x7f]/', '', $target);
+            $safeErr    = (string)preg_replace('/[\x00-\x1f\x7f]/', '', $res->curlError);
+            error_log('[tournaments] GET ' . $safeTarget . ' -> HTTP ' . $res->status . ($safeErr !== '' ? ' — ' . $safeErr : ''));
+        }
+        if ($res->status === 401 && $res->authExpired) {
+            return ['ok' => false, 'status' => 401, 'authExpired' => true, 'error' => 'Unable to obtain an access token for your session.'];
+        }
+        if ($res->curlError !== '') {
+            return ['ok' => false, 'status' => $res->status, 'error' => 'GameApi is currently unreachable.'];
+        }
+        if (!$res->isOk()) {
+            return ['ok' => false, 'status' => $res->status, 'error' => 'GameApi error (HTTP ' . $res->status . ').'];
+        }
+        $data = $res->json();
+        if (!is_array($data)) {
+            return ['ok' => false, 'status' => 502, 'error' => 'Invalid GameApi response.'];
+        }
+        return ['ok' => true, 'data' => $data];
+    };
+
+    return [
+        $mapResponse($responses['modes'], $apiUrl . $modesPath),
+        $mapResponse($responses['index'], $apiUrl . $indexPath),
+    ];
 }
 
 /**
@@ -592,22 +577,29 @@ function trSubmitAdjustment(string $tournamentId, string $bgaUserId, int $winsAd
     }
 
     $url = $apiUrl . '/api/tournaments/' . rawurlencode($tournamentId) . '/players/' . rawurlencode($bgaUserId) . '/adjustment';
-    $req = AcHttpRequest::json(
+    $resolvePins = is_array($resolvedIps) ? trResolvePinsForUrl($apiUrl, $resolvedIps) : [];
+    $encoded = json_encode([
+        'winsAdjustment'   => $winsAdjustment,
+        'lossesAdjustment' => $lossesAdjustment,
+        'note'             => $note,
+    ], JSON_UNESCAPED_UNICODE | JSON_INVALID_UTF8_SUBSTITUTE);
+    $req = new AcHttpRequest(
         'POST',
         $url,
-        [
-            'winsAdjustment'   => $winsAdjustment,
-            'lossesAdjustment' => $lossesAdjustment,
-            'note'             => $note,
-        ],
-        null,
-        'application/json',
-        [],
+        ['Accept: application/json', 'Content-Type: application/json'],
+        is_string($encoded) ? $encoded : '{}',
         15,
-        $apiKey
+        5,
+        false,
+        null,
+        $apiKey,
+        true,
+        true,
+        false,
+        AcHttpRequest::DEFAULT_MAX_RESPONSE_BYTES,
+        $resolvePins
     );
-    $pinned = is_array($resolvedIps) ? trPinnedServiceClient($apiUrl, $resolvedIps) : null;
-    $res = $pinned !== null ? $pinned->send($req) : acServiceRequest($req);
+    $res = acServiceRequest($req);
 
     if ($res->curlError !== '') {
         $safeErr = (string)preg_replace('/[\x00-\x1f\x7f]/', '', $res->curlError);

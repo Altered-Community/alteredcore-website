@@ -230,7 +230,7 @@
   --ac-page-padding: 24px;         /* horizontal page gutter */
 
   /* ---------- Layout ---------- */
-  --ac-header-height: 0px;         /* sticky site header, measured at runtime by SiteHeader */
+  --ac-header-height: calc(var(--ac-app-bar-height) + 1px); /* sticky site header, refined at runtime by SiteHeader */
   --ac-page-max-width: 1200px;     /* content column of regular pages */
   --ac-page-max-width-wide: 1600px;
   --ac-site-max-width: 2400px;     /* header, footer and tool pages: the screen width up to this */

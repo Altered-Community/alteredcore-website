@@ -14,6 +14,12 @@
 // session's CSRF token; cookies are never forwarded; a guest is relayed without a token (public
 // endpoints still answer). 404 unknown service · 400 bad path · 403 csrf · 413 body too large ·
 // 502 service unreachable. Otherwise the service's status and body are returned as is.
+// Direct-hit guard: only reachable via Apache rewrite rule (or CLI tests).
+if (PHP_SAPI !== 'cli' && empty($_SERVER['REDIRECT_STATUS']) && empty($_SERVER['REDIRECT_AC_PROXY_SERVICE'])) {
+    http_response_code(403);
+    exit;
+}
+
 require_once dirname(__DIR__, 3) . '/config.php';
 require_once dirname(__DIR__, 3) . '/includes/functions.php';
 
@@ -25,8 +31,14 @@ header('X-Content-Type-Options: nosniff');
 // as a page of the site's origin (same-origin XSS with the user's session).
 header("Content-Security-Policy: default-src 'none'; frame-ancestors 'none'; sandbox");
 
-$rawService = is_string($_GET['_service'] ?? null) ? $_GET['_service'] : '';
-$rawPath    = is_string($_GET['_path'] ?? null) ? $_GET['_path'] : '';
+$rawService = $_SERVER['REDIRECT_AC_PROXY_SERVICE'] ?? $_SERVER['AC_PROXY_SERVICE'] ?? null;
+if (!is_string($rawService) || $rawService === '') {
+    $rawService = is_string($_GET['_service'] ?? null) ? $_GET['_service'] : '';
+}
+$rawPath = $_SERVER['REDIRECT_AC_PROXY_PATH'] ?? $_SERVER['AC_PROXY_PATH'] ?? null;
+if (!is_string($rawPath) || $rawPath === '') {
+    $rawPath = is_string($_GET['_path'] ?? null) ? $_GET['_path'] : '';
+}
 $service    = preg_replace('/[^a-z0-9-]/', '', $rawService) ?? '';
 $path       = $rawPath;
 $services = spaProxyServices();
@@ -42,7 +54,9 @@ $pathOk = $segments[0] === 'api' && count($segments) > 1;
 foreach ($segments as $seg) {
     if (!preg_match('/^[A-Za-z0-9._~-]+$/', $seg) || $seg === '.' || $seg === '..') { $pathOk = false; break; }
 }
-if (!$pathOk) apiReply(400, ['error' => 'bad_path']);
+if (!$pathOk || preg_match('#^api/(?:admin|internal|metrics|health)(?:/|$)#i', $path) === 1) {
+    apiReply(400, ['error' => 'bad_path']);
+}
 
 $method = strtoupper($_SERVER['REQUEST_METHOD'] ?? 'GET');
 if (!in_array($method, ['GET', 'POST', 'PUT', 'PATCH', 'DELETE'], true)) {
@@ -59,13 +73,22 @@ if ($method !== 'GET' && !csrfValid($_SERVER['HTTP_X_CSRF_TOKEN'] ?? null)) {
     apiReply(403, ['error' => 'csrf']);
 }
 
-$body = $method === 'GET' ? '' : (string)file_get_contents('php://input', false, null, 0, SERVICE_PROXY_MAX_BODY + 1);
-if (strlen($body) > SERVICE_PROXY_MAX_BODY) apiReply(413, ['error' => 'body_too_large']);
-
 $kcMode = defined('KC_URL') && KC_URL !== '';
 $isLoggedIn = kcIsLoggedIn();
 $userId = $isLoggedIn && $kcMode ? (int)($_SESSION['user_id'] ?? 0) : 0;
 $authExpired = $kcMode && !$isLoggedIn;
+$allowAnonymousFallback = acServiceProxyAllowsAnonymousFallback($service, $method, $path);
+if (session_status() === PHP_SESSION_ACTIVE) {
+    session_write_close();
+}
+
+// Fail closed before reading request body or calling upstream on non-public routes.
+if ($userId === 0 && !$allowAnonymousFallback) {
+    apiReply(401, ['error' => 'unauthenticated'], $kcMode ? ['X-Ac-Auth-State: unauthenticated'] : []);
+}
+
+$body = $method === 'GET' ? '' : (string)file_get_contents('php://input', false, null, 0, SERVICE_PROXY_MAX_BODY + 1);
+if (strlen($body) > SERVICE_PROXY_MAX_BODY) apiReply(413, ['error' => 'body_too_large']);
 
 // The client's query string, untouched: rebuilding it from $_GET would rename top-level keys
 // with dots or spaces (a.b → a_b) and keep only the last of repeated keys.
@@ -77,11 +100,8 @@ foreach (['HTTP_ACCEPT' => 'Accept', 'CONTENT_TYPE' => 'Content-Type', 'HTTP_ACC
     if (!empty($_SERVER[$key])) $forward[] = $name . ': ' . $_SERVER[$key];
 }
 
-// Guest requests ($userId === 0) are forwarded anonymously without a token; signed-in requests
-// pass $userId so AcServiceClient handles session_write_close() and single 401 refresh-retry.
 // Public GET endpoints (public decks, formats, single deck lookup) allow anonymous fallback
 // when a signed-in user has no valid KC token so public data still loads cleanly.
-$allowAnonymousFallback = acServiceProxyAllowsAnonymousFallback($service, $method, $path);
 $req = new AcHttpRequest(
     $method,
     $url,

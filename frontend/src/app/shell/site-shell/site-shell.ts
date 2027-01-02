@@ -1,7 +1,8 @@
 import { DOCUMENT } from '@angular/common';
-import { Component, computed, inject, signal } from '@angular/core';
+import { Component, computed, effect, inject, signal, untracked } from '@angular/core';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { ActivatedRoute, NavigationEnd, NavigationError, NavigationStart, Router, RouterOutlet, type Route } from '@angular/router';
+import { AuthService } from '../../core/auth/auth.service';
 import { SiteBootstrapService } from '../../core/bootstrap/site-bootstrap.service';
 import { FeatureAccess } from '../../core/features/feature-access.service';
 import { PwaService } from '../../core/pwa/pwa.service';
@@ -40,11 +41,15 @@ function sameScrollPage(a: ScrollPageKey, b: ScrollPageKey): boolean {
     CardScanFab,
     MaintenancePage,
   ],
+  host: {
+    '(document:keydown.escape)': 'onGlobalEscape()',
+  },
   templateUrl: './site-shell.html',
   styleUrl: './site-shell.scss',
 })
 export class AcSiteShell {
   private readonly doc = inject(DOCUMENT);
+  private readonly auth = inject(AuthService);
   private readonly bootstrap = inject(SiteBootstrapService);
   private readonly features = inject(FeatureAccess);
   protected readonly pwa = inject(PwaService);
@@ -64,7 +69,7 @@ export class AcSiteShell {
   protected readonly showMaintenance = computed(() => {
     if (!this.bootstrap.flags().maintenanceEnabled || this.bootstrap.isAdmin()) return false;
     const path = this.currentUrl().split(/[?#]/, 1)[0];
-    return !/^\/(?:pages\/)?(?:login|register)(?:\/|$)/.test(path);
+    return !/^\/pages\/login(?:\/|$)/.test(path);
   });
 
   /**
@@ -82,6 +87,21 @@ export class AcSiteShell {
   constructor() {
     inject(AcNavigationHistory);
     this.pwa.init();
+
+    let wasLoggedIn = this.auth.isLoggedIn();
+    effect(() => {
+      const loggedIn = this.auth.isLoggedIn();
+      if (wasLoggedIn && !loggedIn) {
+        untracked(() => {
+          let r = this.route.snapshot;
+          while (r.firstChild) r = r.firstChild;
+          if (r.data['requiresAuth'] === true) {
+            void this.router.navigate(['/pages/login'], { queryParams: { redirect: this.router.url } });
+          }
+        });
+      }
+      wasLoggedIn = loggedIn;
+    });
 
     let page: ScrollPageKey | null = null;
     let popstate = false;
@@ -104,6 +124,27 @@ export class AcSiteShell {
         this.doc.defaultView?.scrollTo({ top: 0, behavior: 'instant' });
       }
       page = next;
+    });
+  }
+
+  protected onGlobalEscape(): void {
+    const baseSel = '.ac-tooltip-host:hover, .ac-tooltip-host:focus-visible';
+    let hosts: NodeListOf<Element>;
+    try {
+      hosts = this.doc.querySelectorAll(`${baseSel}, .ac-tooltip-host:has(:focus-visible)`);
+    } catch {
+      hosts = this.doc.querySelectorAll(baseSel);
+    }
+    hosts.forEach((host) => {
+      if (host.hasAttribute('data-tooltip-dismissed')) return;
+      host.setAttribute('data-tooltip-dismissed', '');
+      const clear = () => {
+        host.removeAttribute('data-tooltip-dismissed');
+        host.removeEventListener('pointerleave', clear);
+        host.removeEventListener('focusout', clear);
+      };
+      host.addEventListener('pointerleave', clear);
+      host.addEventListener('focusout', clear);
     });
   }
 

@@ -35,6 +35,9 @@ if (isset($argv[1]) && str_starts_with($argv[1], '--suite=')) {
 }
 
 $suites = ['tests'];
+if (glob($root . DIRECTORY_SEPARATOR . 'frontend' . DIRECTORY_SEPARATOR . 'tests' . DIRECTORY_SEPARATOR . '*Test.php')) {
+    $suites[] = 'frontend/tests';
+}
 foreach (glob($root . DIRECTORY_SEPARATOR . '{features,frontend}' . DIRECTORY_SEPARATOR . '*' . DIRECTORY_SEPARATOR . 'tests', GLOB_BRACE) ?: [] as $dir) {
     if (glob($dir . DIRECTORY_SEPARATOR . '*Test.php')) {
         $suites[] = str_replace('\\', '/', substr($dir, strlen($root) + 1));

@@ -13,17 +13,33 @@ if (!canViewAdminPanelEffective()) {
     exit;
 }
 
-adminSetSection('media');
-if (!adminHasSection('media')) {
-    http_response_code(403);
-    echo json_encode(['ok' => false, 'error' => 'Forbidden']);
-    exit;
-}
-
 $rawAction = is_string($_GET['action'] ?? null)
     ? $_GET['action']
     : (is_string($_POST['action'] ?? null) ? $_POST['action'] : '');
 $action = trim($rawAction);
+
+// Authorize based on action:
+// - list/list-folders: any media-capable section (read)
+// - upload: any media-capable section (create or edit)
+// - create-folder/delete (and unknown): media section explicitly
+adminSetSection('media');
+if ($action === 'list' || $action === 'list-folders') {
+    if (!adminHasAnyMediaCapableSection(false)) {
+        http_response_code(403);
+        echo json_encode(['ok' => false, 'error' => 'Forbidden']);
+        exit;
+    }
+} elseif ($action === 'upload') {
+    if (!adminHasAnyMediaCapableSection(true)) {
+        http_response_code(403);
+        echo json_encode(['ok' => false, 'error' => 'Forbidden']);
+        exit;
+    }
+} elseif (!adminHasSection('media')) {
+    http_response_code(403);
+    echo json_encode(['ok' => false, 'error' => 'Forbidden']);
+    exit;
+}
 
 $rawFolder = is_string($_GET['folder'] ?? null)
     ? $_GET['folder']
@@ -204,7 +220,7 @@ if ($action === 'upload') {
         echo json_encode(['ok' => false, 'error' => 'Method not allowed']);
         exit;
     }
-    if (!adminCanCreate() && !adminCanEdit()) {
+    if (!adminHasAnyMediaCapableSection(true)) {
         http_response_code(403);
         echo json_encode(['ok' => false, 'error' => 'Permission denied']);
         exit;
@@ -260,7 +276,7 @@ if ($action === 'upload') {
     }
 
     if (!is_dir($folderDir)) {
-        if (!adminCanCreate()) {
+        if (!adminHasSection('media') || !adminCanCreate()) {
             http_response_code(403);
             echo json_encode(['ok' => false, 'error' => 'Permission denied to create folder']);
             exit;

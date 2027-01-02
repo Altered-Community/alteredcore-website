@@ -45,7 +45,7 @@
       },
       "spa_hooks": "spa-hooks.php",
       "core_admin_sections": ["community-builders"],
-      "slug_aliases": [["rebuilder", "decks", "deck", "deckbuilder"]],
+      "slug_aliases": [["decks", "rebuilder"]],
       "pages": [
         { "slug": "decks", "title_en": "Decks", "title_fr": "Decks" },
         { "slug": "deck", "title_en": "Deck", "title_fr": "Deck" },
@@ -107,7 +107,7 @@
       "spa_hooks": "spa-hooks.php",
       "pages": [
         { "slug": "events", "title_en": "Events", "title_fr": "Événements" },
-        { "slug": "re-bga-json-download", "title_en": "BGA JSON download", "title_fr": "Téléchargement JSON BGA", "raw_php": true }
+        { "slug": "re-bga-json-download", "title_en": "BGA JSON download", "title_fr": "Téléchargement JSON BGA", "raw_php": true, "admin_only": true }
       ],
       "admin": [
         { "section": "events-settings", "file": "admin/settings.php", "label_en": "Events Settings", "label_fr": "Paramètres Événements", "icon": "settings" }

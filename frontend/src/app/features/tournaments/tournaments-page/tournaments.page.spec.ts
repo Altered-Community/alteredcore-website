@@ -1,5 +1,6 @@
 import { provideHttpClient } from '@angular/common/http';
 import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
+import { signal } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
 import { ActivatedRoute, convertToParamMap, provideRouter } from '@angular/router';
 import { of } from 'rxjs';
@@ -20,7 +21,7 @@ describe('TournamentsPage', () => {
         provideHttpClientTesting(),
         provideRouter([]),
         { provide: ActivatedRoute, useValue: { queryParamMap: of(convertToParamMap({})) } },
-        { provide: AuthService, useValue: { login: vi.fn() } },
+        { provide: AuthService, useValue: { login: vi.fn(), isLoggedIn: signal(true), username: signal('alice') } },
         { provide: SiteBootstrapService, useValue: { siteUrl: (p: string) => p } },
         { provide: FeatureAccess, useValue: { isPageVisible: () => true, isUrlVisible: () => true } },
       ],
@@ -124,7 +125,7 @@ describe('TournamentsPage', () => {
           provideHttpClientTesting(),
           provideRouter([]),
           { provide: ActivatedRoute, useValue: { queryParamMap: of(convertToParamMap({ page: raw })) } },
-          { provide: AuthService, useValue: { login: vi.fn() } },
+          { provide: AuthService, useValue: { login: vi.fn(), isLoggedIn: signal(true), username: signal('alice') } },
           { provide: SiteBootstrapService, useValue: { siteUrl: (p: string) => p } },
           { provide: FeatureAccess, useValue: { isPageVisible: () => true, isUrlVisible: () => true } },
         ],

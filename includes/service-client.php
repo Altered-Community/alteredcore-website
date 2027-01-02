@@ -29,9 +29,12 @@ final class AcHttpRequest
     public bool $releaseSessionLock;
     public bool $allowAnonymousFallback;
     public int $maxResponseBytes;
+    /** @var array<int, string> */
+    public readonly array $resolvePins;
 
     /**
      * @param array<int, string> $headers
+     * @param array<int, string> $resolvePins Optional CURLOPT_RESOLVE entries (`host:port:ip[,ip...]`).
      */
     public function __construct(
         string $method,
@@ -46,7 +49,8 @@ final class AcHttpRequest
         bool $retryOn401 = true,
         bool $releaseSessionLock = true,
         bool $allowAnonymousFallback = false,
-        int $maxResponseBytes = self::DEFAULT_MAX_RESPONSE_BYTES
+        int $maxResponseBytes = self::DEFAULT_MAX_RESPONSE_BYTES,
+        array $resolvePins = []
     ) {
         $this->method                 = strtoupper($method);
         $this->url                    = $url;
@@ -61,6 +65,7 @@ final class AcHttpRequest
         $this->releaseSessionLock     = $releaseSessionLock;
         $this->allowAnonymousFallback = $allowAnonymousFallback;
         $this->maxResponseBytes       = max(0, $maxResponseBytes);
+        $this->resolvePins            = $resolvePins;
     }
 
     /**
@@ -97,19 +102,22 @@ final class AcHttpResponse
     public string $contentType;
     public string $curlError;
     public bool $authExpired;
+    public string $redirectUrl;
 
     public function __construct(
         int $status,
         ?string $body,
         string $contentType = '',
         string $curlError = '',
-        bool $authExpired = false
+        bool $authExpired = false,
+        string $redirectUrl = ''
     ) {
         $this->status      = $status;
         $this->body        = $body;
         $this->contentType = $contentType;
         $this->curlError   = $curlError;
         $this->authExpired = $authExpired;
+        $this->redirectUrl = $redirectUrl;
     }
 
     public function isOk(): bool
@@ -408,6 +416,9 @@ final class AcServiceClient
         if ($req->body !== null) {
             $opts[CURLOPT_POSTFIELDS] = $req->body;
         }
+        if ($req->resolvePins !== []) {
+            $opts[CURLOPT_RESOLVE] = $req->resolvePins;
+        }
         return $opts;
     }
 
@@ -418,13 +429,14 @@ final class AcServiceClient
         }
         $status      = (int)curl_getinfo($ch, CURLINFO_RESPONSE_CODE);
         $contentType = (string)curl_getinfo($ch, CURLINFO_CONTENT_TYPE);
+        $redirectUrl = (string)curl_getinfo($ch, CURLINFO_REDIRECT_URL);
         $err         = curl_error($ch);
         $errno       = curl_errno($ch);
 
         if ($errno !== 0 || $out === null || $out === false || $status === 0) {
             return new AcHttpResponse(0, null, '', $err !== '' ? $err : 'connection_error');
         }
-        return new AcHttpResponse($status, (string)$out, $contentType, '');
+        return new AcHttpResponse($status, (string)$out, $contentType, '', false, $redirectUrl);
     }
 
     public static function curlTransport(AcHttpRequest $req, ?string $token): AcHttpResponse

@@ -2,7 +2,7 @@ import { type DeckListItem } from '../shared/domain/deck-view';
 import { uiLocale } from '../../core/i18n/locale.service';
 import { parseSearchFilter } from '../../core/text-search';
 import type { AcOption } from '../../ui/fields';
-import { FACTIONS } from '../../ui/metier';
+import { FACTIONS } from '../../ui/metier/factions';
 
 export type Visibility = 'all' | 'public' | 'private';
 

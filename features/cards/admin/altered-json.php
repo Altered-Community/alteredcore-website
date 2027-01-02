@@ -1,16 +1,14 @@
 <?php
-// Admin editor for the active cards data JSON files (altered.json, keyword_codes.json).
-$dataDir  = dirname(__DIR__) . '/data/';
-$excluded = ['search_settings.json'];
+// Admin editor for the active cards data JSON files (explicit allowlist only).
+$dataDir        = dirname(__DIR__) . '/data/';
+$allowedFiles   = ['altered.json', 'keyword_codes.json'];
+$maxJsonBytes   = 2 * 1024 * 1024;
+$canEdit        = adminCanEdit();
 
-$availableFiles = [];
-foreach (glob($dataDir . '*.json') ?: [] as $path) {
-    $name = basename($path);
-    if (!in_array($name, $excluded, true)) {
-        $availableFiles[] = $name;
-    }
-}
-sort($availableFiles);
+$availableFiles = array_values(array_filter(
+    $allowedFiles,
+    static fn(string $name): bool => is_file($dataDir . $name)
+));
 
 $rawFile      = is_string($_GET['file'] ?? null) ? $_GET['file'] : ($availableFiles[0] ?? '');
 $selectedFile = trim($rawFile);
@@ -25,7 +23,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     $csrfPost = is_string($_POST['csrf_token'] ?? null) ? $_POST['csrf_token'] : '';
     if (!csrfValid($csrfPost)) {
         $errors[] = 'Invalid form token.';
-    } elseif (!adminCanEdit()) {
+    } elseif (!$canEdit) {
         $errors[] = 'You do not have permission to edit these files.';
     } else {
         $postedFile = is_string($_POST['selected_file'] ?? null) ? trim($_POST['selected_file']) : '';
@@ -35,14 +33,33 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             $selectedFile = $postedFile;
             $jsonFile     = $dataDir . $selectedFile;
             $raw          = is_string($_POST['json_content'] ?? null) ? $_POST['json_content'] : '';
-            json_decode($raw);
-            if ($raw === '' || json_last_error() !== JSON_ERROR_NONE) {
-                $errors[] = 'Invalid JSON: ' . ($raw === '' ? 'empty payload' : json_last_error_msg());
+            $decoded      = $raw !== '' && strlen($raw) <= $maxJsonBytes ? json_decode($raw, true) : null;
+            if ($raw === '') {
+                $errors[] = 'Invalid JSON: empty payload';
+            } elseif (strlen($raw) > $maxJsonBytes) {
+                $errors[] = 'JSON payload exceeds the maximum allowed size (2 MiB).';
+            } elseif (json_last_error() !== JSON_ERROR_NONE) {
+                $errors[] = 'Invalid JSON: ' . json_last_error_msg();
+            } elseif (!is_array($decoded) || array_is_list($decoded)) {
+                $errors[] = 'Invalid JSON schema: top-level value must be a JSON object.';
             } else {
-                $tmp     = $jsonFile . '.' . bin2hex(random_bytes(4)) . '.tmp';
-                $written = @file_put_contents($tmp, $raw, LOCK_EX) !== false && @rename($tmp, $jsonFile);
-                if (!$written) {
-                    @unlink($tmp);
+                $lockPath = rtrim(sys_get_temp_dir(), '/\\') . '/ac-lock-' . md5($jsonFile) . '.lock';
+                $lockFp   = @fopen($lockPath, 'c');
+                if ($lockFp !== false) {
+                    @flock($lockFp, LOCK_EX);
+                }
+                $written = false;
+                try {
+                    $tmp     = $jsonFile . '.' . bin2hex(random_bytes(4)) . '.tmp';
+                    $written = @file_put_contents($tmp, $raw, LOCK_EX) !== false && @rename($tmp, $jsonFile);
+                    if (!$written) {
+                        @unlink($tmp);
+                    }
+                } finally {
+                    if ($lockFp !== false) {
+                        @flock($lockFp, LOCK_UN);
+                        @fclose($lockFp);
+                    }
                 }
                 if ($written) {
                     flash($selectedFile . ' saved successfully.');
@@ -107,7 +124,7 @@ $selfUrl   = BASE_URL . '/admin/feature?section=altered-json';
         <div class="d-flex justify-content-between align-items-center mb-2">
             <label class="fw-bold mb-0" style="font-size:.9rem">data/<?= h($selectedFile) ?></label>
             <div class="d-flex gap-2">
-                <button type="button" id="btn-format" class="btn btn-sm btn-outline-secondary">
+                <button type="button" id="btn-format" class="btn btn-sm btn-outline-secondary"<?= !$canEdit ? ' disabled' : '' ?>>
                     <?= ac_icon('list-indent-increase', 'me-1') ?>Format JSON
                 </button>
                 <button type="button" id="btn-validate" class="btn btn-sm btn-outline-secondary">
@@ -117,9 +134,10 @@ $selfUrl   = BASE_URL . '/admin/feature?section=altered-json';
         </div>
         <div id="json-status" class="mb-2" style="display:none;font-size:.82rem"></div>
         <textarea id="json-editor" name="json_content"
-                  spellcheck="false"><?= h($currentContent) ?></textarea>
+                  spellcheck="false"<?= !$canEdit ? ' readonly' : '' ?>><?= h($currentContent) ?></textarea>
     </div>
 
+    <?php if ($canEdit): ?>
     <div class="d-flex gap-2">
         <button type="submit" class="btn btn-sm btn-primary-altered">
             <?= ac_icon('save', 'me-1') ?>Save
@@ -128,6 +146,7 @@ $selfUrl   = BASE_URL . '/admin/feature?section=altered-json';
             <?= ac_icon('rotate-ccw', 'me-1') ?>Reset
         </a>
     </div>
+    <?php endif; ?>
 </form>
 
 <?php endif; ?>
@@ -148,6 +167,7 @@ document.addEventListener('DOMContentLoaded', function () {
         tabSize:         4,
         indentWithTabs:  false,
         lineWrapping:    false,
+        readOnly:        <?= !$canEdit ? 'true' : 'false' ?>,
     });
     cm.setSize(null, '70vh');
 

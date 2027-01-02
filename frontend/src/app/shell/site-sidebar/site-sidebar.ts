@@ -4,6 +4,7 @@ import { Component, computed, effect, inject, model } from '@angular/core';
 import { RouterLink } from '@angular/router';
 import { SiteBootstrapService } from '../../core/bootstrap/site-bootstrap.service';
 import type { SiteSidebarItem } from '../../core/bootstrap/site-bootstrap.models';
+import { BodyScrollLockService } from '../../core/ui/body-scroll-lock.service';
 import { AcIconButton } from '../../ui/buttons/icon-button/icon-button';
 import { AcIcon } from '../../ui/icon/icon';
 import { resolveSiteRouteTarget } from '../site-route';
@@ -19,7 +20,9 @@ import { resolveSiteRouteTarget } from '../site-route';
 })
 export class AcSiteSidebar {
   private readonly bootstrap = inject(SiteBootstrapService);
+  private readonly scrollLock = inject(BodyScrollLockService);
   private readonly doc = inject(DOCUMENT);
+  private readonly scrollLockToken = Symbol('site-sidebar');
   readonly open = model(false);
 
   protected readonly siteName = this.bootstrap.siteName;
@@ -38,11 +41,9 @@ export class AcSiteSidebar {
     effect((onCleanup) => {
       if (!this.open()) return;
       const previouslyFocused = this.doc.activeElement instanceof HTMLElement ? this.doc.activeElement : null;
-      const body = this.doc.body;
-      const prevOverflow = body?.style.overflow ?? '';
-      if (body) body.style.overflow = 'hidden';
+      this.scrollLock.acquire(this.scrollLockToken);
       onCleanup(() => {
-        if (body) body.style.overflow = prevOverflow;
+        this.scrollLock.release(this.scrollLockToken);
         if (previouslyFocused?.isConnected) {
           previouslyFocused.focus();
         }

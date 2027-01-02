@@ -1,5 +1,5 @@
 import { HttpClient, HttpErrorResponse, HttpParams } from '@angular/common/http';
-import { Component, DestroyRef, computed, inject, signal } from '@angular/core';
+import { Component, DestroyRef, computed, effect, inject, signal } from '@angular/core';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { ActivatedRoute, Router } from '@angular/router';
 import { catchError, of, switchMap, tap } from 'rxjs';
@@ -55,6 +55,8 @@ export class TournamentsPage {
   protected readonly minPlayers = signal(0);
   protected readonly currentPage = signal(1);
   protected readonly data = signal<TournamentsListResponse | null>(null);
+  private readonly reloadTick = signal(0);
+  private lastAuthKey: string | null | undefined = undefined;
 
   protected readonly pageItems = computed<readonly (number | 'ellipsis-start' | 'ellipsis-end')[]>(() => {
     const d = this.data();
@@ -76,6 +78,14 @@ export class TournamentsPage {
   });
 
   constructor() {
+    effect(() => {
+      const key = this.auth.isLoggedIn() ? (this.auth.username?.() ?? '') : null;
+      if (this.lastAuthKey !== undefined && this.lastAuthKey !== key) {
+        this.reloadTick.update((n) => n + 1);
+      }
+      this.lastAuthKey = key;
+    });
+
     this.route.queryParamMap
       .pipe(
         tap((params) => {
@@ -94,25 +104,7 @@ export class TournamentsPage {
           this.loading.set(true);
         }),
         switchMap(() => {
-          let hp = new HttpParams().set('page', String(this.currentPage()));
-          const mode = this.selectedMode();
-          const minPlayers = this.minPlayers();
-          if (mode) hp = hp.set('mode', mode);
-          if (minPlayers > 0) hp = hp.set('minPlayers', String(minPlayers));
-          return this.http.get<TournamentsListResponse>(this.bootstrap.siteUrl('/api/tournaments/list'), { params: hp }).pipe(
-            catchError((err: unknown) => {
-              const isUnauthorized = err instanceof HttpErrorResponse && err.status === 401;
-              return of<TournamentsListResponse>({
-                loggedIn: !isUnauthorized,
-                modes: [],
-                tournaments: [],
-                totalCount: 0,
-                totalPages: 0,
-                page: 1,
-                error: extractApiError(err, $localize`:@@common.error:Une erreur est survenue.`),
-              });
-            }),
-          );
+          return this.fetchList();
         }),
         takeUntilDestroyed(this.destroyRef),
       )
@@ -120,6 +112,38 @@ export class TournamentsPage {
         this.data.set(res);
         this.loading.set(false);
       });
+
+    effect((onCleanup) => {
+      if (this.reloadTick() === 0) return;
+      this.loading.set(true);
+      const sub = this.fetchList().subscribe((res) => {
+        this.data.set(res);
+        this.loading.set(false);
+      });
+      onCleanup(() => sub.unsubscribe());
+    });
+  }
+
+  private fetchList() {
+    let hp = new HttpParams().set('page', String(this.currentPage()));
+    const mode = this.selectedMode();
+    const minPlayers = this.minPlayers();
+    if (mode) hp = hp.set('mode', mode);
+    if (minPlayers > 0) hp = hp.set('minPlayers', String(minPlayers));
+    return this.http.get<TournamentsListResponse>(this.bootstrap.siteUrl('/api/tournaments/list'), { params: hp }).pipe(
+      catchError((err: unknown) => {
+        const isUnauthorized = err instanceof HttpErrorResponse && err.status === 401;
+        return of<TournamentsListResponse>({
+          loggedIn: !isUnauthorized,
+          modes: [],
+          tournaments: [],
+          totalCount: 0,
+          totalPages: 0,
+          page: 1,
+          error: extractApiError(err, $localize`:@@common.error:Une erreur est survenue.`),
+        });
+      }),
+    );
   }
 
   protected tournamentTitle(t: TournamentRow): string {
