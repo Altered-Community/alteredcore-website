@@ -1,0 +1,9 @@
+.cr-errata-controls {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 180px), 1fr));
+  gap: var(--ac-space-3);
+
+  > * {
+    min-width: 0;
+  }
+}

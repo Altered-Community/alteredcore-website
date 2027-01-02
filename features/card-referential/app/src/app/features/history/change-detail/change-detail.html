@@ -1,0 +1,404 @@
+@let b = batch();
+<div class="cr-detail ac-stack">
+  <div class="cr-detail__header ac-row ac-row--between ac-row--wrap">
+    <div class="ac-row ac-row--wrap">
+      @if (b.isDraft) {
+        <span class="ac-badge ac-badge--orange" i18n="@@history.statusDraft">En cours (Draft)</span>
+      } @else if (b.releaseVersion) {
+        <span class="ac-badge ac-badge--green">v{{ b.releaseVersion }}</span>
+      }
+      @if (b.cardLevel) {
+        <span class="ac-tag">{{ levelLabel(b.cardLevel) }}</span>
+      }
+      @if (b.category) {
+        <span class="ac-tag" [class.ac-tag--orange]="b.category === 'correction' || b.category === 'balancing'">
+          {{ categoryLabel(b.category) }}
+        </span>
+      }
+      @if (b.isRevertAction) {
+        <span class="ac-badge ac-badge--blue" i18n="@@history.badgeRevertAction">Annulation</span>
+      }
+      @if (b.isReverted) {
+        <span class="ac-tag" i18n="@@history.badgeReverted">Annulée</span>
+      }
+      @if (b.errataImpact; as err) {
+        <span class="ac-badge ac-badge--orange">
+          @if (err.newValue) {
+            <ng-container i18n="@@history.errataMarked">Erratée : +{{ err.nonUniqueCount }} éd. / +{{ err.uniqueCount }} uniq.</ng-container>
+          } @else {
+            <ng-container i18n="@@history.errataRestored">Erratée restaurée : {{ err.nonUniqueCount }} éd. / {{ err.uniqueCount }} uniq.</ng-container>
+          }
+        </span>
+      }
+    </div>
+
+    <div class="ac-row ac-row--wrap">
+      @if (b.cardFamilyId) {
+        <a
+          class="ac-button ac-button--secondary ac-button--sm"
+          [href]="cardForgeUrl(b.cardFamilyId, b.printReference)"
+          (click)="nav.openFamilyFromLink($event, b.cardFamilyId, b.printReference)"
+        >
+          <ac-icon name="layers" [size]="14" />
+          <ng-container i18n="@@history.openInForge">Ouvrir dans l’éditeur</ng-container>
+        </a>
+      }
+      @if (b.reversible) {
+        @if (canEditDomains(b.owningDomains)) {
+          <button
+            type="button"
+            class="ac-button ac-button--secondary ac-button--sm"
+            [disabled]="checkingRevert() || executingRevert()"
+            (click)="
+              b.batchId && b.changeCount > 1
+                ? startRevert('batch', b.batchId, b.targetLabel)
+                : startRevert('change', b.primaryChangeId, b.targetLabel)
+            "
+          >
+            <ac-icon name="rotate-ccw" [size]="14" />
+            @if (b.isDraft) {
+              @if (b.changeCount > 1) {
+                <ng-container i18n="@@history.discardDraftBatch">Annuler le brouillon ({{ b.changeCount }})</ng-container>
+              } @else {
+                <ng-container i18n="@@history.discardDraft">Annuler le brouillon</ng-container>
+              }
+            } @else {
+              @if (b.changeCount > 1) {
+                <ng-container i18n="@@history.revertBatch">Annuler toute l’action ({{ b.changeCount }})</ng-container>
+              } @else {
+                <ng-container i18n="@@history.revertSingle">Annuler (Revert)</ng-container>
+              }
+            }
+          </button>
+        } @else {
+          <span class="ac-text-caption ac-text-muted ac-row">
+            <ac-icon name="lock" [size]="12" />
+            <ng-container i18n="@@history.noRevertPerm">Droits d’édition requis pour annuler</ng-container>
+          </span>
+        }
+      } @else if (b.revertDisabledReason) {
+        <span class="ac-text-caption ac-text-muted">{{ disabledReasonLabel(b.revertDisabledReason) }}</span>
+      }
+    </div>
+  </div>
+
+  @if (!compact()) {
+    <div class="cr-detail__meta ac-row ac-row--wrap ac-text-small ac-text-muted">
+      <span><strong>{{ b.actor }}</strong></span>
+      <span>·</span>
+      <span>{{ b.createdAt | date: 'yyyy-MM-dd HH:mm:ss' }}</span>
+      @if (b.reason) {
+        <span>·</span>
+        <span class="cr-detail__reason">« {{ b.reason }} »</span>
+      }
+      @if (b.batchId) {
+        <span>·</span>
+        <code>batch:{{ b.batchId.slice(0, 8) }}</code>
+      }
+    </div>
+  }
+
+  <!-- Revert chain navigation -->
+  @if (allRevertedTargets().length > 0 || revertedBy().length > 0) {
+    <div class="cr-detail__chain ac-row ac-row--wrap">
+      @for (rt of allRevertedTargets(); track rt.id) {
+        <button type="button" class="ac-chip" (click)="openChange.emit(rt.id)">
+          <ac-icon name="rotate-ccw" [size]="13" />
+          <span i18n="@@history.revertsLink">Annule #{{ rt.id }} ({{ rt.targetLabel }})</span>
+        </button>
+      }
+      @for (rb of revertedBy(); track rb.id) {
+        <button type="button" class="ac-chip" (click)="openChange.emit(rb.id)">
+          <ac-icon name="history" [size]="13" />
+          <span i18n="@@history.revertedByLink">Annulée par #{{ rb.id }}</span>
+        </button>
+      }
+    </div>
+  }
+
+  <!-- Inline Revert Preview / Conflict Blocker Panel -->
+  @if (revertTarget(); as rt) {
+    <section class="cr-revert-panel ac-stack ac-stack--sm" i18n-aria-label="@@history.revertPanelAria" aria-label="Prévisualisation de l’annulation">
+      <div class="ac-row ac-row--between">
+        <strong i18n="@@history.revertPanelTitle">Prévisualisation de l’annulation</strong>
+        <button type="button" class="ac-icon-button ac-icon-button--ghost ac-icon-button--sm" [disabled]="executingRevert()" (click)="cancelRevertPanel()" i18n-aria-label="@@common.close" aria-label="Fermer">
+          <ac-icon name="x" [size]="14" />
+        </button>
+      </div>
+
+      @if (checkingRevert()) {
+        <div class="ac-row">
+          <span class="ac-spinner" aria-hidden="true"></span>
+          <span class="ac-text-small" i18n="@@history.checkingRevert">Vérification des conflits et dépendances…</span>
+        </div>
+      } @else if (revertError(); as err) {
+        <div class="ac-notice ac-notice--danger" role="alert">
+          <ac-icon name="circle-alert" />
+          <div><p>{{ err }}</p></div>
+        </div>
+      } @else if (dryRunOutcome(); as outcome) {
+        @if (!outcome.ok && outcome.conflict; as conflict) {
+          <div class="ac-notice ac-notice--danger" role="alert">
+            <ac-icon name="circle-alert" />
+            <div class="ac-stack ac-stack--sm cr-conflict-body">
+              <p class="ac-notice__title">{{ conflictHeadline(conflict.errorCode) }}</p>
+              <p class="cr-no-margin">{{ conflict.message }}</p>
+
+              @if (conflict.conflictingFields.length > 0) {
+                <div class="ac-row ac-row--wrap">
+                  <span class="ac-text-caption ac-text-muted" i18n="@@history.conflictFields">Champs en conflit :</span>
+                  @for (f of conflict.conflictingFields; track f) {
+                    <code class="cr-code-pill">{{ f }}</code>
+                  }
+                </div>
+              }
+
+              @if (conflict.dependencies.length > 0) {
+                <ul class="cr-dep-list">
+                  @for (dep of conflict.dependencies; track dep.entityType + ':' + dep.entityKey) {
+                    <li><code>{{ dep.entityType }}</code> · {{ dep.detail }}</li>
+                  }
+                </ul>
+              }
+
+              @if (conflict.blockingChanges.length > 0) {
+                <div class="ac-stack ac-stack--sm">
+                  <span class="ac-text-small" i18n="@@history.revertBlockersFirst">Annulez d’abord ces modifications pour débloquer :</span>
+                  <div class="cr-blocker-list ac-stack ac-stack--sm">
+                    @for (bc of conflict.blockingChanges; track bc.id) {
+                      <div class="cr-blocker-card ac-row ac-row--between ac-row--wrap">
+                        <div class="ac-stack ac-stack--sm">
+                          <div class="ac-row ac-row--wrap">
+                            <strong>#{{ bc.id }}</strong>
+                            <span class="ac-tag">{{ bc.entityType }} · {{ bc.entityKey }}</span>
+                            @if (bc.releaseVersion) {
+                              <span class="ac-badge ac-badge--green">v{{ bc.releaseVersion }}</span>
+                            } @else {
+                              <span class="ac-badge ac-badge--orange" i18n="@@history.statusDraftShort">Draft</span>
+                            }
+                          </div>
+                          <span class="ac-text-caption ac-text-muted">
+                            {{ bc.actor }} · {{ bc.createdAt | date: 'yyyy-MM-dd HH:mm' }}
+                            @if (bc.reason) { · « {{ bc.reason }} » }
+                          </span>
+                        </div>
+                        <button
+                          type="button"
+                          class="ac-button ac-button--secondary ac-button--sm"
+                          (click)="bc.batchId ? openBatch.emit(bc.batchId) : openChange.emit(bc.id)"
+                        >
+                          <ng-container i18n="@@history.openBlocker">Voir &amp; annuler d’abord</ng-container>
+                          <ac-icon name="chevron-right" [size]="14" />
+                        </button>
+                      </div>
+                    }
+                  </div>
+                </div>
+              }
+            </div>
+          </div>
+        } @else if (!outcome.ok) {
+          <div class="ac-notice ac-notice--warning" role="alert">
+            <ac-icon name="circle-alert" />
+            <div class="ac-stack ac-stack--sm">
+              @if (outcome.error) {
+                <p class="cr-no-margin">{{ outcome.error }}</p>
+              } @else {
+                <p class="cr-no-margin" i18n="@@history.revertUnexpectedError">Impossible d’annuler cette modification.</p>
+              }
+              @if (outcome.missingDomains && outcome.missingDomains.length > 0) {
+                <p class="ac-text-small ac-text-muted cr-no-margin" i18n="@@history.missingDomainsLabel">Domaines requis manquants : {{ formatMissingDomains(outcome.missingDomains) }}</p>
+              }
+            </div>
+          </div>
+        } @else {
+          <div class="ac-notice" [class.ac-notice--warning]="outcome.mode === 'create_revert_draft'" role="status">
+            <ac-icon name="rotate-ccw" />
+            <div class="ac-stack ac-stack--sm">
+              @if (outcome.mode === 'discard_draft') {
+                <p class="ac-notice__title" i18n="@@history.confirmDraftTitle">Suppression d’un brouillon (aucune trace publiée)</p>
+                <p class="cr-no-margin" i18n="@@history.confirmDraftText">Les données seront restaurées à leur état précédent et ce brouillon ({{ outcome.revertedChangeIds.length }} ligne(s)) sera supprimé de la file d’attente.</p>
+              } @else {
+                <p class="ac-notice__title" i18n="@@history.confirmPublishedTitle">Annulation d’une modification publiée</p>
+                <p class="cr-no-margin" i18n="@@history.confirmPublishedText">Les données seront restaurées immédiatement et un nouveau brouillon d’annulation sera créé (publié lors de la prochaine release).</p>
+              }
+              @if (outcome.errataRestored.nonUniqueCount > 0 || outcome.errataRestored.uniqueCount > 0) {
+                <p class="ac-text-small cr-no-margin" i18n="@@history.confirmErrataRestore">Le statut « Erratée » sera aussi restauré sur {{ outcome.errataRestored.nonUniqueCount }} édition(s) et {{ outcome.errataRestored.uniqueCount }} unique(s).</p>
+              }
+              @if (outcome.visualsMarkedStale > 0) {
+                <p class="ac-text-small cr-no-margin" i18n="@@history.confirmStaleVisuals">{{ outcome.visualsMarkedStale }} visuel(s) communautaire(s) seront marqué(s) à régénérer.</p>
+              }
+            </div>
+          </div>
+
+          @if (outcome.mode === 'create_revert_draft') {
+            <div class="ac-field">
+              <label class="ac-field__label" [for]="revertReasonInputId" i18n="@@history.revertReasonLabel">Motif de l’annulation (facultatif)</label>
+              <input
+                [id]="revertReasonInputId"
+                class="ac-input"
+                maxlength="500"
+                [value]="revertReason()"
+                (input)="revertReason.set($any($event.target).value)"
+                i18n-placeholder="@@history.revertReasonPlaceholder"
+                placeholder="Ex. Erreur de saisie, retour à la version précédente…"
+              />
+            </div>
+          }
+
+          <div class="ac-row">
+            <button type="button" class="ac-button" [disabled]="executingRevert()" (click)="confirmRevert()">
+              <ac-icon [name]="executingRevert() ? 'loader-circle' : 'rotate-ccw'" [spin]="executingRevert()" [size]="14" />
+              @if (outcome.mode === 'discard_draft') {
+                <ng-container i18n="@@history.confirmDiscardBtn">Confirmer la suppression du brouillon</ng-container>
+              } @else {
+                <ng-container i18n="@@history.confirmRevertBtn">Confirmer l’annulation</ng-container>
+              }
+            </button>
+            <button type="button" class="ac-button ac-button--ghost" [disabled]="executingRevert()" (click)="cancelRevertPanel()" i18n="@@common.cancel">
+              Annuler
+            </button>
+          </div>
+        }
+      }
+    </section>
+  }
+
+  <!-- Toggle technical / raw JSON controls -->
+  <div class="ac-row ac-row--wrap">
+    <label class="ac-check">
+      <input type="checkbox" [checked]="showTechnical()" (change)="showTechnical.set($any($event.target).checked)" />
+      <span class="ac-text-small" i18n="@@history.showTechnical">Afficher les champs techniques</span>
+    </label>
+    <label class="ac-check">
+      <input type="checkbox" [checked]="showRawJson()" (change)="toggleRawJson($any($event.target).checked)" />
+      <span class="ac-text-small" i18n="@@history.showRawJson">Afficher le JSON brut (avant / après)</span>
+    </label>
+  </div>
+
+  <!-- Individual changes inside this action / batch -->
+  @if (b.changeCount > b.changes.length) {
+    <div class="ac-notice" role="status">
+      <ac-icon name="circle-alert" />
+      <p class="ac-text-small cr-no-margin" i18n="@@history.batchTruncatedNotice">Aperçu tronqué : affichage de {{ b.changes.length }} ligne(s) sur {{ b.changeCount }} au total. Les totaux et le revert couvrent bien l’ensemble du lot.</p>
+    </div>
+  }
+  <div class="ac-stack ac-stack--sm">
+    @for (item of displayedChanges(); track item.id) {
+      <article class="cr-change-card ac-stack ac-stack--sm" [class.cr-change-card--focused]="focusChangeId() === item.id">
+        <header class="cr-change-card__header ac-row ac-row--between ac-row--wrap">
+          <div class="ac-row ac-row--wrap">
+            <button type="button" class="cr-id-link" (click)="openChange.emit(item.id)"><code>#{{ item.id }}</code></button>
+            <span class="ac-tag">{{ operationLabel(item.operation) }}</span>
+            <span class="ac-badge">{{ item.entityType }}</span>
+            <strong class="cr-change-card__target">{{ item.targetLabel }}</strong>
+            @if (item.cardLevel) {
+              <span class="ac-tag">{{ levelLabel(item.cardLevel) }}</span>
+            }
+            @if (item.revertedChangeId) {
+              <button type="button" class="ac-chip" (click)="openChange.emit(item.revertedChangeId!)">
+                <ac-icon name="rotate-ccw" [size]="12" />
+                <span i18n="@@history.revertsShort">Annule #{{ item.revertedChangeId }}</span>
+              </button>
+            }
+            @if (item.isReverted && item.revertedByChangeId) {
+              <button type="button" class="ac-chip" (click)="openChange.emit(item.revertedByChangeId!)">
+                <span i18n="@@history.revertedByShort">Annulée par #{{ item.revertedByChangeId }}</span>
+              </button>
+            }
+          </div>
+
+          <div class="ac-row">
+            @if (b.changeCount > 1 && item.reversible && hasEditPerm(item.owningDomain)) {
+              <button
+                type="button"
+                class="ac-button ac-button--ghost ac-button--sm"
+                [disabled]="checkingRevert() || executingRevert()"
+                (click)="startRevert('change', item.id, item.targetLabel)"
+              >
+                <ac-icon name="rotate-ccw" [size]="13" />
+                <ng-container i18n="@@history.revertLineOnly">Annuler cette ligne</ng-container>
+              </button>
+            }
+          </div>
+        </header>
+
+        @let diffs = visibleDiffs(item);
+        @if (diffs.length > 0) {
+          <div class="ac-table-wrap">
+            <table class="ac-table cr-diff-table">
+              <thead>
+                <tr>
+                  <th scope="col" i18n="@@history.diffField">Champ</th>
+                  <th scope="col" i18n="@@history.diffBefore">Avant</th>
+                  <th scope="col" i18n="@@history.diffAfter">Après</th>
+                </tr>
+              </thead>
+              <tbody>
+                @for (d of diffs; track d.field) {
+                  <tr [class.cr-diff-row--tech]="d.isTechnical">
+                    <td class="cr-diff-field"><code>{{ d.field }}</code></td>
+                    <td class="cr-diff-before">
+                      @if (d.before !== null) {
+                        <span class="cr-diff-val cr-diff-val--before">{{ d.before }}</span>
+                      } @else {
+                        <span class="ac-text-muted">—</span>
+                      }
+                    </td>
+                    <td class="cr-diff-after">
+                      @if (d.after !== null) {
+                        <span class="cr-diff-val cr-diff-val--after">{{ d.after }}</span>
+                      } @else {
+                        <span class="ac-text-muted">—</span>
+                      }
+                    </td>
+                  </tr>
+                }
+              </tbody>
+            </table>
+          </div>
+        } @else {
+          <p class="ac-text-small ac-text-muted cr-no-margin">{{ item.summary }}</p>
+        }
+
+        @if (item.errataImpact; as imp) {
+          @if (imp.nonUniqueReferences.length > 0) {
+            <details class="cr-errata-refs">
+              <summary class="ac-text-small" i18n="@@history.errataRefsSummary">Éditions impactées par le changement de statut « Erratée » ({{ imp.nonUniqueCount }} non-unique(s), {{ imp.uniqueCount }} unique(s))</summary>
+              <div class="ac-row ac-row--wrap cr-errata-refs__list">
+                @for (ref of imp.nonUniqueReferences; track ref) {
+                  <code class="cr-code-pill">{{ ref }}</code>
+                }
+              </div>
+            </details>
+          }
+        }
+
+        @if (showRawJson()) {
+          @if (loadingRaw()) {
+            <div class="ac-row">
+              <span class="ac-spinner" aria-hidden="true"></span>
+              <span class="ac-text-small ac-text-muted" i18n="@@history.loadingRawJson">Chargement du JSON brut…</span>
+            </div>
+          } @else if (rawLoadError(); as rerr) {
+            <div class="ac-notice ac-notice--danger" role="alert">
+              <ac-icon name="circle-alert" />
+              <div><p>{{ rerr }}</p></div>
+            </div>
+          } @else if (hasRawJson(item)) {
+            <div class="cr-raw-json">
+              <div class="cr-raw-json__pane">
+                <span class="ac-field__label" i18n="@@history.rawBefore">JSON Avant</span>
+                <pre class="cr-code-block">{{ formatJson(rawBefore(item)) }}</pre>
+              </div>
+              <div class="cr-raw-json__pane">
+                <span class="ac-field__label" i18n="@@history.rawAfter">JSON Après</span>
+                <pre class="cr-code-block">{{ formatJson(rawAfter(item)) }}</pre>
+              </div>
+            </div>
+          }
+        }
+      </article>
+    }
+  </div>
+</div>

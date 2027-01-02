@@ -65,6 +65,7 @@ export class CardsSection {
   protected readonly totalPages = computed(() => Math.max(1, Math.ceil(this.total() / Math.max(1, this.pageSize()))));
 
   constructor() {
+    void this.store.ensureReferentialsLoaded();
     effect(() => {
       const s = this.nav.state();
       if (s.section === 'cardref-cards' && !s.creating && !s.familyId && !s.printRef) {
@@ -113,16 +114,16 @@ export class CardsSection {
         // fall through to family search
       }
     }
-    this.nav.openSearch(q, this.typeFilter(), 1);
+    this.nav.openSearch(q, this.typeFilter(), 1, true);
   }
 
   protected onTypeChange(type: string): void {
     this.typeFilter.set(type);
-    this.nav.openSearch(this.qInput().trim(), type, 1);
+    this.nav.openSearch(this.qInput().trim(), type, 1, true);
   }
 
   protected goToPage(p: number): void {
-    this.nav.openSearch(this.qInput().trim(), this.typeFilter(), p);
+    this.nav.openSearch(this.qInput().trim(), this.typeFilter(), p, true);
   }
 
   protected familyName(f: CardFamily): string {

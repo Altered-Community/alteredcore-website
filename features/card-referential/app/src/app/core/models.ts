@@ -12,7 +12,15 @@ export const LANG_TO_LOCALE: Record<PreviewLang, CardLocale> = {
   it: 'it_IT',
 };
 
-export type AdminSectionSlug = 'cardref-cards' | 'cardref-effects' | 'cardref-catalog';
+export type AdminSectionSlug = 'cardref-cards' | 'cardref-effects' | 'cardref-catalog' | 'cardref-history';
+
+export type ChangeCategory = 'form' | 'rewording' | 'correction' | 'balancing';
+export type ErrataMode = 'auto' | 'forceTrue' | 'forceFalse';
+export type HistoryDomain = 'cards' | 'effects' | 'catalog' | 'lore_rulings' | 'formats_banlists';
+export type HistoryStatusFilter = '' | 'draft' | 'published' | 'reverted';
+export type HistoryLifecycleFilter = '' | 'draft' | 'published';
+export type HistoryRevertStateFilter = '' | 'active' | 'reverted' | 'revert_action';
+export type HistorySourceFilter = '' | 'admin' | 'import';
 
 export interface SectionPerm {
   access: boolean;
@@ -34,8 +42,11 @@ export interface AdminContext {
     catalog: SectionPerm;
     lore: SectionPerm;
     rulings: SectionPerm;
+    history?: SectionPerm;
     releases: SectionPerm;
     index?: SectionPerm;
+    formats?: SectionPerm;
+    banlists?: SectionPerm;
   };
 }
 
@@ -166,6 +177,7 @@ export interface CardPrint {
   collectorNumberFormatted: string | null;
   isPublic: boolean;
   isOwnerless: boolean;
+  isErrated?: boolean;
   reprintOf: string | null;
   mainCost: number | null;
   recallCost: number | null;
@@ -268,6 +280,168 @@ export interface PagedResponse<T> {
   page: number;
   pageSize: number;
   items: T[];
+}
+
+export interface FieldDiffDto {
+  field: string;
+  before: string | null;
+  after: string | null;
+  isTechnical: boolean;
+}
+
+export interface ErrataImpactDto {
+  newValue: boolean;
+  nonUniqueCount: number;
+  uniqueCount: number;
+  nonUniqueReferences: string[];
+}
+
+export interface ChangeHistoryItemDto {
+  id: number;
+  createdAt: string;
+  actor: string;
+  actorId: string | null;
+  reason: string | null;
+  entityType: string;
+  entityKey: string;
+  operation: 'create' | 'update' | 'delete' | string;
+  category: ChangeCategory | null;
+  batchId: string | null;
+  revertedChangeId: number | null;
+  revertedByChangeId: number | null;
+  isReverted: boolean;
+  releaseId: number | null;
+  releaseVersion: number | null;
+  domain: HistoryDomain;
+  cardLevel: 1 | 2 | 3 | null;
+  owningDomain: string;
+  reversible: boolean;
+  revertDisabledReason: string | null;
+  cardFamilyId: number | null;
+  cardFamilyName: Record<string, string> | null;
+  printReference: string | null;
+  targetLabel: string;
+  summary: string;
+  errataImpact: ErrataImpactDto | null;
+  diffs: FieldDiffDto[] | null;
+  before: string | null;
+  after: string | null;
+}
+
+export interface HistoryActionGroupDto {
+  actionId: string;
+  batchId: string | null;
+  primaryChangeId: number;
+  createdAt: string;
+  actor: string;
+  actorId: string | null;
+  reason: string | null;
+  category: ChangeCategory | null;
+  releaseId: number | null;
+  releaseVersion: number | null;
+  domain: HistoryDomain;
+  cardLevel: 1 | 2 | 3 | null;
+  owningDomains: string[];
+  isDraft: boolean;
+  isReverted: boolean;
+  isRevertAction: boolean;
+  reversible: boolean;
+  revertDisabledReason: string | null;
+  cardFamilyId: number | null;
+  cardFamilyName: Record<string, string> | null;
+  printReference: string | null;
+  targetLabel: string;
+  summary: string;
+  changeCount: number;
+  errataImpact: ErrataImpactDto | null;
+  changes: ChangeHistoryItemDto[];
+}
+
+export interface HistoryListResponse {
+  total: number;
+  page: number;
+  pageSize: number;
+  draftCount: number;
+  items: HistoryActionGroupDto[];
+}
+
+export interface HistoryQueryParams {
+  domain?: string | null;
+  level?: number | null;
+  familyId?: number | null;
+  printReference?: string | null;
+  entityType?: string | null;
+  entityKey?: string | null;
+  status?: string | null;
+  revertState?: string | null;
+  releaseVersion?: number | null;
+  category?: string | null;
+  actorId?: string | null;
+  source?: string | null;
+  q?: string | null;
+  page?: number;
+  pageSize?: number;
+}
+
+export interface ChangeDetailResponse {
+  change: ChangeHistoryItemDto;
+  batch: HistoryActionGroupDto;
+  revertedTarget: ChangeHistoryItemDto | null;
+  revertedBy: ChangeHistoryItemDto[];
+}
+
+export interface BatchDetailResponse {
+  batch: HistoryActionGroupDto;
+  revertedTargets: ChangeHistoryItemDto[];
+  revertedBy: ChangeHistoryItemDto[];
+}
+
+export interface RevertBlockingChangeDto {
+  id: number;
+  batchId: string | null;
+  createdAt: string;
+  actor: string;
+  entityType: string;
+  entityKey: string;
+  operation: string;
+  reason: string | null;
+  category: string | null;
+  releaseVersion: number | null;
+  conflictingFields: string[];
+}
+
+export interface RevertDependencyDto {
+  entityType: string;
+  entityKey: string;
+  detail: string;
+}
+
+export interface RevertConflictDto {
+  errorCode: string;
+  message: string;
+  targetChangeId: number;
+  entityType: string;
+  entityKey: string;
+  conflictingFields: string[];
+  blockingChanges: RevertBlockingChangeDto[];
+  dependencies: RevertDependencyDto[];
+}
+
+export interface RevertOutcomeDto {
+  ok: boolean;
+  statusCode: number;
+  mode: 'discard_draft' | 'create_revert_draft' | 'error' | string;
+  dryRun: boolean;
+  revertedChangeIds: number[];
+  createdChangeIds: number[];
+  createdBatchId: string | null;
+  owningDomains: string[];
+  requiresPublishPerm: boolean;
+  errataRestored: { nonUniqueCount: number; uniqueCount: number };
+  visualsMarkedStale: number;
+  conflict?: RevertConflictDto | null;
+  error?: string | null;
+  missingDomains?: string[] | null;
 }
 
 export interface EffectLineInput {
