@@ -48,6 +48,13 @@ $expectedAuth = [
         'state' => ['auth' => null,   'methods' => ['GET']],
         'vote'  => ['auth' => 'user', 'methods' => ['POST']],
     ],
+    'card-referential' => [
+        'context'       => ['auth' => 'admin', 'methods' => ['GET']],
+        'cardapi'       => ['auth' => 'admin', 'methods' => ['GET', 'POST', 'PUT', 'PATCH', 'DELETE']],
+        'upload-images' => ['auth' => 'admin', 'methods' => ['POST']],
+        'upload-logo'   => ['auth' => 'admin', 'methods' => ['POST']],
+        'source-art'    => ['auth' => 'admin', 'methods' => ['GET']],
+    ],
 ];
 
 foreach ($expectedAuth as $domain => $endpoints) {

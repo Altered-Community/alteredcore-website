@@ -14,7 +14,10 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && crConfigured() && ($_POST['action']
         $errors[] = $e;
     } else {
         $version = (int) ($_POST['releaseVersion'] ?? 0);
-        $r = crRequest('POST', '/api/admin/search-index', [], $version > 0 ? ['releaseVersion' => $version] : new stdClass());
+        $mode = (($_POST['mode'] ?? '') === 'nonunique') ? 'nonunique' : 'full';
+        $payload = ['mode' => $mode];
+        if ($version > 0) $payload['releaseVersion'] = $version;
+        $r = crRequest('POST', '/api/admin/search-index', [], $payload);
         if ($r['ok']) {
             flash(crT('flash_index_queued', (int) ($r['data']['id'] ?? 0), (int) ($r['data']['releaseVersion'] ?? $version)));
             redirect(crAdminUrl(CR_SECTION_INDEX));
@@ -118,7 +121,10 @@ $lastOk    = array_values(array_filter($builds, static fn($b) => ($b['status'] ?
                     <?php endforeach; ?>
                 </select>
             </div>
-            <div><button type="submit" class="ac-button"><?= ac_icon('refresh-cw') ?> <?= h(crT('index_build')) ?></button></div>
+            <div class="ac-row">
+                <button type="submit" name="mode" value="nonunique" class="ac-button"><?= ac_icon('zap') ?> <?= h(crT('index_build_fast')) ?></button>
+                <button type="submit" name="mode" value="full" class="ac-button ac-button--secondary"><?= ac_icon('refresh-cw') ?> <?= h(crT('index_build')) ?></button>
+            </div>
         </form>
     <?php endif; ?>
 </section>
@@ -129,15 +135,16 @@ $lastOk    = array_values(array_filter($builds, static fn($b) => ($b['status'] ?
 <div class="ac-table-wrap">
     <table class="ac-table">
         <thead><tr>
-            <th scope="col" class="ac-table__num">#</th><th scope="col"><?= h(crT('release')) ?></th><th scope="col"><?= h(crT('status')) ?></th>
+            <th scope="col" class="ac-table__num">#</th><th scope="col"><?= h(crT('release')) ?></th><th scope="col"><?= h(crT('index_mode')) ?></th><th scope="col"><?= h(crT('status')) ?></th>
             <th scope="col"><?= h(crT('by')) ?></th><th scope="col"><?= h(crT('created_at')) ?></th><th scope="col"><?= h(crT('duration')) ?></th>
             <th scope="col" class="ac-table__num"><?= h(crT('archive_size')) ?></th><th scope="col"></th>
         </tr></thead>
         <tbody>
-        <?php foreach ($builds as $b): ?>
+        <?php foreach ($builds as $b): $isFast = (($b['mode'] ?? 'Full') === 'NonUnique'); ?>
             <tr>
                 <td class="ac-table__num"><?= (int) $b['id'] ?></td>
                 <td>v<?= (int) $b['releaseVersion'] ?></td>
+                <td><span class="ac-badge<?= $isFast ? ' ac-badge--green' : '' ?>"><?= h(crT($isFast ? 'index_mode_fast' : 'index_mode_full')) ?></span></td>
                 <td><?= crStatusBadge((string) $b['status']) ?><?php if (!empty($b['error'])): ?><p class="ac-field__error mb-0 cr-wrap"><?= h(mb_strimwidth((string) $b['error'], 0, 160, '…')) ?></p><?php endif; ?></td>
                 <td><?= h((string) ($b['actor'] ?? '')) ?></td>
                 <td><?= h(crDate($b['createdAt'] ?? null)) ?></td>

@@ -1,0 +1,154 @@
+<div class="ac-stack">
+  <header class="ac-page-header">
+    <div>
+      <h1 class="ac-page-header__title">
+        <ac-icon name="layers" [size]="24" />
+        <ng-container i18n="@@cards.title">Référentiel · Cartes</ng-container>
+      </h1>
+      <p class="ac-page-header__subtitle" i18n="@@cards.subtitle">
+        Familles, variantes C/R1/R2/E, éditions et rendu communautaire 5 langues.
+      </p>
+    </div>
+    <div class="ac-page-header__actions">
+      @if (canAccessReleases() && mode() !== 'forge') {
+        <a
+          [class]="releaseBadgeCount() > 0 ? 'ac-button' : 'ac-button ac-button--secondary'"
+          [href]="nav.phpSectionUrl('cardref-releases')"
+          [title]="releasesButtonTitle()"
+        >
+          <ac-icon name="git-branch" />
+          <ng-container i18n="@@links.releases">Releases</ng-container>
+          <span class="ac-count">{{ releaseBadgeCount() }}</span>
+        </a>
+      }
+      @if (canEdit() && mode() !== 'create') {
+        <button type="button" class="ac-button ac-button--secondary" (click)="nav.openCreateFamily()">
+          <ac-icon name="plus" />
+          <ng-container i18n="@@cards.newFanCard">Nouvelle carte FAN_</ng-container>
+        </button>
+      }
+    </div>
+  </header>
+
+  @switch (mode()) {
+    @case ('create') {
+      <ac-create-family
+        (cancelled)="nav.openSearch()"
+        (created)="nav.openFamily($event.familyId, $event.printRef); refreshStatusCounts()"
+      />
+    }
+    @case ('forge') {
+      <ac-card-forge
+        [familyId]="nav.state().familyId"
+        [initialPrintRef]="nav.state().printRef"
+        [releaseBadgeCount]="releaseBadgeCount()"
+        [releasesButtonTitle]="releasesButtonTitle()"
+        (backToList)="nav.openSearch(); refreshStatusCounts()"
+        (staleChanged)="refreshStatusCounts()"
+      />
+    }
+    @default {
+      <form class="ac-card" (submit)="onSearchSubmit($event)">
+        <div class="cr-search-grid">
+          <div class="ac-field">
+            <label class="ac-field__label" for="cr-cards-q" i18n="@@common.search">Recherche</label>
+            <div class="ac-input-icon">
+              <ac-icon name="search" />
+              <input
+                id="cr-cards-q"
+                type="search"
+                class="ac-input"
+                [value]="qInput()"
+                (input)="qInput.set($any($event.target).value)"
+                i18n-placeholder="@@cards.searchPlaceholder"
+                placeholder="Nom de carte (toutes langues) ou référence (ALT_… / FAN_…)"
+              />
+            </div>
+          </div>
+          <div class="ac-field">
+            <label class="ac-field__label" for="cr-cards-type" i18n="@@common.cardType">Type de carte</label>
+            <select id="cr-cards-type" class="ac-select" [value]="typeFilter()" (change)="onTypeChange($any($event.target).value)">
+              <option value="" [selected]="typeFilter() === ''" i18n="@@cards.allTypes">Tous les types</option>
+              @for (t of store.referentials()?.cardTypes ?? []; track t.reference) {
+                <option [value]="t.reference" [selected]="t.reference === typeFilter()">{{ refLabel(t) }}</option>
+              }
+            </select>
+          </div>
+          <button type="submit" class="ac-button">
+            <ac-icon name="search" />
+            <ng-container i18n="@@common.searchAction">Rechercher</ng-container>
+          </button>
+        </div>
+      </form>
+
+      @if (error(); as err) {
+        <div class="ac-notice ac-notice--danger" role="alert">
+          <ac-icon name="circle-alert" />
+          <div><p>{{ err }}</p></div>
+        </div>
+      } @else if (loading()) {
+        <div class="ac-stack" aria-busy="true">
+          <span class="ac-skeleton ac-skeleton--text" style="--ac-skeleton-width: 20%"></span>
+          <span class="ac-skeleton ac-skeleton--panel" style="height: 40vh"></span>
+        </div>
+      } @else if (items().length === 0) {
+        <div class="ac-empty">
+          <ac-icon name="search" [size]="32" />
+          <p class="ac-empty__title" i18n="@@cards.empty">Aucune famille trouvée.</p>
+        </div>
+      } @else {
+        <p class="ac-text-small ac-text-muted mb-0" i18n="@@cards.totalCount">{{ total() }} famille(s)</p>
+        <div class="ac-table-wrap">
+          <table class="ac-table">
+            <thead>
+              <tr>
+                <th scope="col" class="ac-table__num">#</th>
+                <th scope="col" i18n="@@common.name">Nom</th>
+                <th scope="col" i18n="@@cards.typeCol">Type</th>
+                <th scope="col" i18n="@@common.subTypes">Sous-types</th>
+              </tr>
+            </thead>
+            <tbody>
+              @for (f of items(); track f.id) {
+                <tr>
+                  <td class="ac-table__num">{{ f.id }}</td>
+                  <td>
+                    <button type="button" class="cr-link-btn" (click)="nav.openFamily(f.id)">
+                      {{ familyName(f) }}
+                    </button>
+                  </td>
+                  <td>{{ store.cardTypeName(f.cardTypeReference) }}</td>
+                  <td>{{ subTypesText(f) }}</td>
+                </tr>
+              }
+            </tbody>
+          </table>
+        </div>
+
+        @if (totalPages() > 1) {
+          <nav class="ac-row ac-row--between" aria-label="Pagination">
+            <button
+              type="button"
+              class="ac-button ac-button--secondary ac-button--sm"
+              [disabled]="nav.state().page <= 1"
+              (click)="goToPage(nav.state().page - 1)"
+            >
+              <ac-icon name="chevron-left" [size]="14" />
+              <ng-container i18n="@@common.prev">Précédent</ng-container>
+            </button>
+            <span class="ac-text-small ac-text-muted">{{ nav.state().page }} / {{ totalPages() }}</span>
+            <button
+              type="button"
+              class="ac-button ac-button--secondary ac-button--sm"
+              [disabled]="nav.state().page >= totalPages()"
+              (click)="goToPage(nav.state().page + 1)"
+            >
+              <ng-container i18n="@@common.next">Suivant</ng-container>
+              <ac-icon name="chevron-right" [size]="14" />
+            </button>
+          </nav>
+        }
+      }
+    }
+  }
+</div>

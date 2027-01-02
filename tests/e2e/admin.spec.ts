@@ -192,9 +192,13 @@ test.describe('Admin · tabs, internal links & Referential', () => {
       const p = await ctx.newPage();
       await p.goto('/admin/');
       await expect(p.locator('.admin-sidebar nav')).toBeVisible();
-      await p.goto('/admin/feature?section=cardref-cards');
-      const cardrefHtml = await p.content();
-      cardApiConfigured = !cardrefHtml.includes('CARDAPI_URL');
+      // Query the SPA context endpoint instead of scanning SSR HTML (SPA no longer embeds CARDAPI_URL text in SSR).
+      const cardrefCtxRes = await p.request.get('/api/card-referential/context', {
+        headers: { Accept: 'application/json' },
+      });
+      expect(cardrefCtxRes.status(), '/api/card-referential/context should return 200').toBe(200);
+      const cardrefCtx = (await cardrefCtxRes.json()) as { configured?: boolean };
+      cardApiConfigured = Boolean(cardrefCtx.configured);
       authCookies = await ctx.cookies();
     } finally {
       await ctx.close();

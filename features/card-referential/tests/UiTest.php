@@ -245,3 +245,9 @@ assertSame([], crLocaleChanges(['en_US' => 'Old'], ['en_US' => ['nested']]), 'cr
 $rulingsSrc = (string)file_get_contents(dirname(__DIR__) . '/admin/rulings.php');
 assertTrue(str_contains($rulingsSrc, "crT('ruling_not_found', \$rulingId)"), 'PFA-015: rulings.php passes $rulingId to ruling_not_found');
 assertTrue(!str_contains($rulingsSrc, "crT('ruling_not_found')"), 'PFA-015: no bare crT(ruling_not_found) without argument');
+
+// FAN_ ban-list entries & catalog change targets.
+assertSame('print', crBanEntryKind('FAN_RUA1_B_AX_01_C'), 'ban kind: FAN_ print');
+assertSame('unique', crBanEntryKind('FAN_RUA1_B_AX_01_U_42'), 'ban kind: FAN_ unique');
+assertSame(['cardref-catalog', []], crChangeTarget('set', 'RUA1'), 'target: set -> catalog');
+assertSame(['cardref-catalog', []], crChangeTarget('artist', '15'), 'target: artist -> catalog');
