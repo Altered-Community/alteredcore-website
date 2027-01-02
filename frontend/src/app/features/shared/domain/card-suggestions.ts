@@ -77,12 +77,16 @@ export function toSuggestions(cards: readonly Card[], query: string, locale: Loc
   const out = [...byCard.values()].map((card): CardSuggestion => {
     const reference = canonicalOf(card.reference);
     const p = printParts(reference);
+    const imgOpts =
+      card.hasCommunityImages || (card.imageVersion && card.imageVersion > 0)
+        ? { hasCommunityImages: card.hasCommunityImages, imageVersion: card.imageVersion }
+        : undefined;
     return {
       reference,
       name: localizedText(card.name, locale) || reference,
       rarity: p?.rarity ?? '',
       faction: card.faction?.code ?? p?.faction ?? '',
-      image: isUniqueReference(reference) ? uniqueArtSources(reference)[0] : cardImageUrl(reference, locale),
+      image: isUniqueReference(reference) ? uniqueArtSources(reference, 'T1', imgOpts)[0] : cardImageUrl(reference, locale, imgOpts),
     };
   });
   const starts = (s: CardSuggestion) => (q && normalizeSearch(s.name).startsWith(q) ? 0 : 1);
