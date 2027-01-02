@@ -8,3 +8,22 @@
   margin-inline: calc(-1 * var(--ac-page-padding));
   padding-inline: var(--ac-space-1);
 }
+
+/* Edge scroll affordance fade when tabs overflow horizontally (theme-agnostic alpha mask). */
+:host(.has-scroll-end) {
+  mask-image: linear-gradient(to right, currentColor calc(100% - var(--ac-space-8)), transparent);
+}
+
+:host(.has-scroll-start) {
+  mask-image: linear-gradient(to right, transparent, currentColor var(--ac-space-8));
+}
+
+:host(.has-scroll-start.has-scroll-end) {
+  mask-image: linear-gradient(
+    to right,
+    transparent,
+    currentColor var(--ac-space-8),
+    currentColor calc(100% - var(--ac-space-8)),
+    transparent
+  );
+}
