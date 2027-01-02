@@ -1404,13 +1404,30 @@ describe('Review regressions (security, fonts, rare-diff, frames, cdn, layout-fi
     }
   });
 
-  it('sanitizes official illustration segments, keeps COREKS unique T1 fallback, and validates logoExtension', () => {
+  it('sanitizes official illustration segments, prioritizes CORE before COREKS frameless art, and validates logoExtension', () => {
     const uniqueCoreks = cardIllustrationSources(
       { reference: 'ALT_COREKS_B_AX_04_U_42', set: { reference: 'COREKS' } },
       'T2',
       { cdnUrl: 'https://cdn.test' },
     );
+    expect(uniqueCoreks[0]).toBe('https://cdn.test/illustrations/CORE/ALT_CORE_B_AX_04_U_FRAMELESS_T2.webp');
+    expect(uniqueCoreks.indexOf('https://cdn.test/illustrations/CORE/ALT_CORE_B_AX_04_U_FRAMELESS_T2.webp')).toBeLessThan(
+      uniqueCoreks.indexOf('https://cdn.test/illustrations/COREKS/ALT_COREKS_B_AX_04_U_FRAMELESS_T2.webp'),
+    );
     expect(uniqueCoreks).toContain('https://cdn.test/illustrations/CORE/ALT_CORE_B_AX_04_U_FRAMELESS_T1.webp');
+    expect(uniqueCoreks.indexOf('https://cdn.test/illustrations/CORE/ALT_CORE_B_AX_04_U_FRAMELESS_T1.webp')).toBeLessThan(
+      uniqueCoreks.indexOf('https://cdn.test/illustrations/COREKS/ALT_COREKS_B_AX_04_U_FRAMELESS_T1.webp'),
+    );
+
+    const commonCoreks = cardIllustrationSources(
+      { reference: 'ALT_COREKS_B_AX_04_C', set: { reference: 'COREKS' } },
+      'T3',
+      { cdnUrl: 'https://cdn.test' },
+    );
+    expect(commonCoreks[0]).toBe('https://cdn.test/illustrations/CORE/ALT_CORE_B_AX_04_C_FRAMELESS_T3.webp');
+    expect(commonCoreks.indexOf('https://cdn.test/illustrations/CORE/ALT_CORE_B_AX_04_C_FRAMELESS_T1.webp')).toBeLessThan(
+      commonCoreks.indexOf('https://cdn.test/illustrations/COREKS/ALT_COREKS_B_AX_04_C_FRAMELESS_T1.webp'),
+    );
 
     const traversed = cardIllustrationSources(
       { reference: 'ALT_CORE_B_AX_04_C', set: { reference: '../evil' } },
